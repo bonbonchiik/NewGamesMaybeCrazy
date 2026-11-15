@@ -1102,6 +1102,8 @@
     state.bossSpawned = false;
     state.won = false;
     state.wave = 0;
+    // Snapshot best before live Endless updates so NEW BEST still works on death
+    state.bestAtStart = (save.bestTime && save.bestTime[z.id]) || 0;
     state.levelQueue = 0;
     state.combo = 0;
     state.comboT = 0;
@@ -1136,7 +1138,7 @@
   function endRun(won) {
     if (state.mode === "result") return;
     const z = currentZone();
-    const prevBest = (save.bestTime && save.bestTime[z.id]) || 0;
+    const prevBest = state.bestAtStart != null ? state.bestAtStart : (save.bestTime && save.bestTime[z.id]) || 0;
     const keptRatio = won ? 1 : 0.72;
     let gained = Math.floor(state.slimeRun * keptRatio * (save.hardMode ? 1.35 : 1));
     const farm = save.buildings.farm;
@@ -1216,6 +1218,8 @@
     r.doubled = true;
     save.slime += r.gained;
     save.totalSlime = (save.totalSlime || 0) + r.gained;
+    Meta.tickLogin(save);
+    if (save.dailyQuests) save.dailyQuests.slime = (save.dailyQuests.slime || 0) + r.gained;
     persist();
     const el = $("result-slime");
     if (el) el.textContent = `${r.gained * 2}${r.rareGained ? ` + ${r.rareGained} Rare` : ""} ★`;
