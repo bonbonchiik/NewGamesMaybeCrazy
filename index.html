@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2db028" />
+  <meta name="description" content="Bog King — spit slime, beat bosses, grow your camp. Bright swamp survivors." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'" />
+  <title>Bog King — Swamp Survivors</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div id="fx-flash" class="hidden"></div>
+    <div id="boss-banner" class="hidden"><span id="boss-banner-text">BOSS</span></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="bar-wrap hp">
+          <div class="bar-label">HP</div>
+          <div class="bar"><div id="hp-fill" class="fill"></div></div>
+        </div>
+        <div class="hud-center">
+          <div id="timer">0:00</div>
+          <div id="level-badge">Lv 1</div>
+          <div id="zone-badge">Bog Edge</div>
+        </div>
+        <div class="bar-wrap xp">
+          <div class="bar-label">XP</div>
+          <div class="bar"><div id="xp-fill" class="fill"></div></div>
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <div id="slime-count"><span class="slime-dot"></span> <span id="slime-num">0</span></div>
+        <div id="ability-icons"></div>
+        <div class="hud-actions">
+          <div id="dash-meter" title="Dash (Space / Shift)"><div id="dash-fill"></div></div>
+          <button id="btn-mute" type="button" aria-label="Mute">SND</button>
+          <button id="btn-pause" type="button" aria-label="Pause">II</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="joystick-zone" class="hidden">
+      <div id="joystick-base"><div id="joystick-knob"></div></div>
+    </div>
+    <button id="dash-btn" class="hidden" type="button" aria-label="Dash">DASH</button>
+
+    <section id="screen-title" class="screen title-screen">
+      <div class="daily-strip title-daily" id="daily-strip">
+        <div class="daily-info">
+          <span id="streak-label">Streak 1</span>
+          <span id="daily-label">Daily +30 slime</span>
+        </div>
+        <button id="btn-daily" class="btn gold" type="button">CLAIM</button>
+      </div>
+      <div class="title-hero">
+        <p class="eyebrow">swamp survivors</p>
+        <h1>Bog King</h1>
+        <p class="tagline" id="title-tagline">Spit slime. Beat the boss. Grow the camp.</p>
+        <div class="btn-row">
+          <button id="btn-play" class="btn primary btn-xl" type="button">PLAY</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-camp" class="btn ghost" type="button">Camp</button>
+          <button id="btn-howto" class="btn ghost" type="button">How to Play</button>
+        </div>
+        <p class="hint">WASD move · Space dash · auto attack · touch joystick</p>
+      </div>
+    </section>
+
+    <section id="screen-howto" class="screen hidden">
+      <div class="panel wide">
+        <h2>How to Play</h2>
+        <ul class="howto">
+          <li>Move and dodge — your swamp monster auto-spits slime.</li>
+          <li>Dash (Space / Shift) through packs. You are invincible mid-dash.</li>
+          <li>Collect slime orbs and pick upgrades that change your build.</li>
+          <li>Survive until the zone boss, defeat it, unlock the next map.</li>
+          <li>Spend slime at Camp on buildings, gear, and pets.</li>
+          <li>Clear the final zone to unlock Endless Bog and Hard Mode.</li>
+        </ul>
+        <button id="btn-howto-back" class="btn primary" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section id="screen-base" class="screen hidden">
+      <div class="base-layout">
+        <header class="base-header">
+          <div>
+            <p class="eyebrow">camp</p>
+            <h2 id="base-title">Campfire in a Puddle</h2>
+            <p class="rank-line" id="rank-line">Rank 1 · 0 XP</p>
+          </div>
+          <div class="currency-stack">
+            <div class="base-slime" id="base-slime"><span class="slime-dot"></span> 0</div>
+            <div class="base-rare" id="base-rare">Rare 0</div>
+          </div>
+        </header>
+
+        <div class="goal-banner" id="goal-banner">Next: Survive Bog Edge and beat the Hunter King</div>
+        <div class="daily-quests" id="daily-quests"></div>
+        <div class="zone-strip" id="zone-strip"></div>
+
+        <div class="base-stage" id="base-stage" aria-hidden="true">
+          <div class="pond"></div>
+          <div class="campfire" id="viz-fire"></div>
+          <div class="building viz hut locked" id="viz-hut"></div>
+          <div class="building viz farm locked" id="viz-farm"></div>
+          <div class="building viz totem locked" id="viz-totem"></div>
+          <div class="building viz forge locked" id="viz-forge"></div>
+          <div class="building viz nest locked" id="viz-nest"></div>
+          <div class="mushrooms" id="viz-mush"></div>
+          <div class="critters" id="viz-critters"></div>
+          <div class="bridge" id="viz-bridge"></div>
+        </div>
+
+        <div class="tab-row" id="base-tabs">
+          <button class="tab active" type="button" data-tab="build">Build</button>
+          <button class="tab" type="button" data-tab="gear">Gear</button>
+          <button class="tab" type="button" data-tab="nest">Nest</button>
+          <button class="tab" type="button" data-tab="milestones">Goals</button>
+        </div>
+        <div class="build-grid" id="build-grid"></div>
+
+        <div class="run-options">
+          <label class="hard-toggle hidden" id="hard-wrap">
+            <input type="checkbox" id="hard-mode" />
+            Hard Mode (more loot, more pain)
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start-run" class="btn primary btn-xl" type="button">Start Run</button>
+          <button id="btn-base-menu" class="btn ghost" type="button">Title</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-levelup" class="screen hidden">
+      <div class="panel wide glow levelup-panel">
+        <p class="eyebrow">level up</p>
+        <h2>Pick an Upgrade</h2>
+        <p class="subhint">Chase synergies — builds beat raw numbers.</p>
+        <div class="upgrade-grid" id="upgrade-grid"></div>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="screen hidden">
+      <div class="panel">
+        <h2>Paused</h2>
+        <div class="btn-row col">
+          <button id="btn-resume" class="btn primary btn-xl" type="button">Resume</button>
+          <button id="btn-abandon" class="btn ghost" type="button">Quit to Camp (keep loot)</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-result" class="screen hidden">
+      <div class="panel slam-in">
+        <p class="eyebrow" id="result-eyebrow">run over</p>
+        <div id="new-best" class="new-best hidden">NEW BEST</div>
+        <h2 id="result-title">Defeat</h2>
+        <p class="tagline" id="result-text">You dragged some slime back to camp.</p>
+        <ul class="stats" id="result-stats"></ul>
+        <p class="goal-banner small" id="result-goal"></p>
+        <div class="btn-row col">
+          <button id="btn-double" class="btn gold btn-xl" type="button">×2 SLIME</button>
+          <button id="btn-retry" class="btn primary btn-xl" type="button">PLAY AGAIN</button>
+          <button id="btn-to-base" class="btn ghost" type="button">Camp</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <script src="js/meta.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
