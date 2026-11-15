@@ -2071,9 +2071,9 @@
     drawCuteTree(W * 0.28, H * 0.88, 1.3, "mush", 11);
     drawCuteTree(W * 0.72, H * 0.9, 1.4, "round", 5);
 
-    // Capybara-style mascot: sunburst BEHIND, then body (upper-mid so title CTAs don't cover it)
+    // Mascot in the flex gap between daily chip and CTAs (scales with canvas height)
     const bx = W * 0.5;
-    const by = H * 0.38 + Math.sin(state.time * 3.2) * 12;
+    const by = Math.min(H * 0.42, H * 0.28 + 90) + Math.sin(state.time * 3.2) * 10;
     ctx.save();
     ctx.translate(bx, by);
     ctx.rotate(state.time * 0.35);
