@@ -402,7 +402,7 @@ window.BogMeta = (() => {
     if ((save.zoneClears[3] || 0) < 1) return "Next: Clear Hunter Camp";
     if ((save.zoneClears[4] || 0) < 1) return "Next: Clear Sunken Ruins";
     if ((save.zoneClears[5] || 0) < 1) return "Next: Defeat the True Bog King";
-    if ((save.zoneClears[6] || 0) < 1) return "Next: Enter Endless Bog and survive 2:30";
+    if ((save.zoneClears[6] || 0) < 1) return "Next: Enter Endless Bog and clear a Horror wave (3:00)";
     if (save.rank < 20) return `Next: Push Swamp Rank (now ${save.rank}) — endless & hard clears`;
     if (!Object.values(save.hardClears || {}).some((v) => v >= 1)) return "Next: Hard-clear any zone for rare slime";
     return "Next: Keep climbing Endless / Hard for rare slime & gear";

@@ -788,16 +788,19 @@
         state.slimeRun += waveBonus;
         floatText(e.x, e.y - 40, `WAVE ${state.wave} +${waveBonus}`, "#ffd23a");
         toast(`Wave ${state.wave} cleared — next Horror at ${formatTime(BOSS_AT)}`);
-        // Track live best so Survive 3:00 milestone can unlock mid-run
+        // First Horror clear counts as "clearing" Endless for camp goals / zone chip
+        if ((save.zoneClears[z.id] || 0) < 1) {
+          save.zoneClears[z.id] = 1;
+          if (save.hardMode) save.hardClears[z.id] = (save.hardClears[z.id] || 0) + 1;
+        } else {
+          save.zoneClears[z.id] = (save.zoneClears[z.id] || 0) + 1;
+          if (save.hardMode) save.hardClears[z.id] = (save.hardClears[z.id] || 0) + 1;
+        }
         if (typeof save.bestTime !== "object" || save.bestTime === null) save.bestTime = Meta.defaultSave().bestTime;
         save.bestTime[z.id] = Math.max(save.bestTime[z.id] || 0, state.time);
         const ms = Meta.claimMilestones(save);
-        if (ms.length) {
-          toast(`Milestone: ${ms[0].label}`);
-          persist();
-        } else {
-          persist();
-        }
+        if (ms.length) toast(`Milestone: ${ms[0].label}`);
+        persist();
         return;
       }
       state.won = true;
