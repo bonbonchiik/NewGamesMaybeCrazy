@@ -188,7 +188,7 @@
           <div class="btn-row"><button class="big" onclick="startGame()">PLAY</button></div>
         </div>
       </div>
-      <div id="menu" class="overlay"><div class="card"><div class="tag">STORE MENU</div><h1 style="font-size:36px">EXTRAS</h1><div class="btn-row" style="margin-bottom:12px"><button class="big ghost" onclick="openPanel('skins')">OUTFITS</button><button class="big ghost" onclick="openPanel('decor')">DECOR</button><button class="big ghost" onclick="openPanel('wheel')">LUCKY WHEEL</button></div><div class="btn-row"><button class="big ghost" id="sfxBtn" onclick="toggleSfx()">SFX ON</button><button class="big ghost" id="bgmBtn" onclick="toggleBgm()">BGM ON</button><button class="big" onclick="toggleMenu()">BACK</button></div><div class="btn-row" style="margin-top:10px"><button class="big gold" onclick="resetSave()">RESET SAVE</button></div></div></div>
+      <div id="menu" class="overlay"><div class="card"><div class="tag">STORE MENU</div><h1 style="font-size:36px">EXTRAS</h1><div class="btn-row" style="margin-bottom:12px"><button class="big ghost" onclick="openPanel('skins')">OUTFITS</button><button class="big ghost" onclick="openPanel('decor')">DECOR</button><button class="big ghost" onclick="openPanel('wheel')">LUCKY WHEEL</button></div><div class="btn-row"><button class="big ghost" id="sfxBtn" onclick="toggleSfx()">SFX ON</button><button class="big ghost" id="bgmBtn" onclick="toggleBgm()">BGM ON</button><button class="big" onclick="toggleMenu()">BACK</button></div><div class="btn-row" style="margin-top:10px"><button class="big ghost" onclick="resetSave()">RESET SAVE…</button></div></div></div>
       <div id="skins" class="overlay"><div class="card"><div class="tag">UNIFORMS</div><h1 style="font-size:34px">OUTFITS</h1><div id="skinsGrid" class="grid"></div><button class="big" onclick="closePanels()">CLOSE</button></div></div>
       <div id="decor" class="overlay"><div class="card"><div class="tag">INTERIOR</div><h1 style="font-size:34px">DECOR</h1><div id="decorGrid" class="grid"></div><button class="big" onclick="closePanels()">CLOSE</button></div></div>
       <div id="wheel" class="overlay"><div class="card"><div class="tag">SUPPLY DROP</div><h1 style="font-size:34px">LUCKY WHEEL</h1><p id="wheelResult">Ready to spin.</p><div class="btn-row"><button class="big" id="freeSpin" onclick="spinWheel(false)">FREE SPIN</button><button class="big gold" onclick="spinWheel(true)">SPIN + REWARD</button><button class="big ghost" onclick="closePanels()">CLOSE</button></div></div></div>
@@ -210,7 +210,18 @@
   const WORLD_W = 980, WORLD_H = 520;
   const SHIFT_DURATION = 180;
 
-  let cgSdk = null, isAdPlaying = false;
+  let cgSdk = null, isAdPlaying = false, sdkReady = false, hostMute = false;
+  const cgStart = () => { try { cgSdk?.game?.gameplayStart?.(); } catch(e){} };
+  const cgStop = () => { try { cgSdk?.game?.gameplayStop?.(); } catch(e){} };
+  const cgHappy = () => { try { cgSdk?.game?.happyTime?.(); } catch(e){} };
+
+  function applyHostMute(settings) {
+    try {
+      const muted = !!(settings?.muteAudio ?? cgSdk?.game?.settings?.muteAudio);
+      hostMute = muted;
+    } catch (e) { /* keep prior hostMute */ }
+  }
+
   async function initSDK() {
     try {
       if (window.CrazyGames && window.CrazyGames.SDK) {
@@ -218,13 +229,15 @@
         await cgSdk.init();
         cgSdk.game?.sdkGameLoadingStart?.();
         cgSdk.game?.sdkGameLoadingStop?.();
+        applyHostMute(cgSdk.game?.settings);
+        try {
+          cgSdk.game?.addSettingsChangeListener?.((settings) => applyHostMute(settings));
+        } catch (e) {}
       }
     } catch (e) { cgSdk = null; }
+    finally { sdkReady = true; }
   }
-  initSDK();
-  const cgStart = () => { try { cgSdk?.game?.gameplayStart?.(); } catch(e){} };
-  const cgStop = () => { try { cgSdk?.game?.gameplayStop?.(); } catch(e){} };
-  const cgHappy = () => { try { cgSdk?.game?.happyTime?.(); } catch(e){} };
+
   function requestAd(type, cb) {
     if (isAdPlaying) return;
     try {
@@ -239,11 +252,11 @@
     } catch (e) { isAdPlaying = false; cb?.(true); }
   }
 
-  // Audio
+  // Audio — host mute (CrazyGames portal) always wins over in-game toggles
   let sfxOn = true, bgmOn = true, audioCtx = null;
   function getAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
   function beep(freq=440, dur=0.08, type='square', gain=0.03) {
-    if (!sfxOn || document.hidden) return;
+    if (hostMute || !sfxOn || document.hidden) return;
     try {
       const c = getAudio(), o = c.createOscillator(), g = c.createGain();
       o.type = type; o.frequency.value = freq; g.gain.value = gain;
@@ -348,16 +361,25 @@
     try { cgSdk?.data?.setItem?.(SAVE_KEY, payload); } catch(e){}
   }
   function load(){
+    let raw = null;
+    // Prefer cloud save after SDK init; always fall back to localStorage
+    if (cgSdk?.data?.getItem) {
+      try { raw = cgSdk.data.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    }
+    if (!raw) {
+      try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    }
+    if (!raw) return;
     try {
-      let raw = null;
-      try { raw = cgSdk?.data?.getItem?.(SAVE_KEY); } catch(e){}
-      if (!raw) raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return;
       const d = JSON.parse(raw);
       money = d.money ?? money; shiftNumber = d.shiftNumber ?? 1;
       storeLevel = d.storeLevel ?? 1; storeXp = d.storeXp ?? 0; storeXpNext = d.storeXpNext ?? 100;
       currentSkinId = d.currentSkinId || 'default';
-      if (d.upgrades) Object.keys(upgrades).forEach(k => { if (d.upgrades[k]) upgrades[k].level = d.upgrades[k].level || d.upgrades[k] || 1; });
+      if (d.upgrades) Object.keys(upgrades).forEach(k => {
+        const v = d.upgrades[k];
+        if (v == null) return;
+        upgrades[k].level = typeof v === 'object' ? (v.level || 1) : (v || 1);
+      });
       if (Array.isArray(d.unlockedSkins)) SKINS.forEach(s => { if (d.unlockedSkins.includes(s.id)) s.unlocked=true; });
       if (Array.isArray(d.unlockedDecors)) DECORS.forEach(s => { if (d.unlockedDecors.includes(s.id)) s.unlocked=true; });
       if (Array.isArray(d.unlockedItems)) ITEMS.forEach(i => { if (d.unlockedItems.includes(i.id)) i.unlocked=true; });
@@ -366,7 +388,9 @@
       player.maxCarry = 1 + Math.floor(upgrades.space.level/2);
       helper.active = upgrades.staff.level >= 3;
       helper.speed = upgrades.staff.level >= 4 ? 210 : 160;
-    } catch(e){}
+      const sfxBtn = document.getElementById('sfxBtn'); if (sfxBtn) sfxBtn.textContent = 'SFX ' + (sfxOn ? 'ON' : 'OFF');
+      const bgmBtn = document.getElementById('bgmBtn'); if (bgmBtn) bgmBtn.textContent = 'BGM ' + (bgmOn ? 'ON' : 'OFF');
+    } catch (e) {}
   }
 
   function addXp(n, feverGain=0){
@@ -493,6 +517,7 @@
   window.toggleSfx = function(){ sfxOn=!sfxOn; document.getElementById('sfxBtn').textContent='SFX '+(sfxOn?'ON':'OFF'); save(); };
   window.toggleBgm = function(){ bgmOn=!bgmOn; document.getElementById('bgmBtn').textContent='BGM '+(bgmOn?'ON':'OFF'); save(); };
   window.resetSave = function(){
+    if (!confirm('Reset all Night Shift progress? This cannot be undone.')) return;
     try{ localStorage.removeItem(SAVE_KEY);}catch(e){}
     try{ cgSdk?.data?.removeItem?.(SAVE_KEY);}catch(e){}
     location.reload();
@@ -567,7 +592,11 @@
     setText('descStaff', upgrades.staff.level>=4 ? 'Pro helper' : upgrades.staff.level>=3 ? 'Train helper' : upgrades.staff.level>=2 ? 'Hire helper' : 'Prep hire');
   }
 
-  window.startGame = function(){
+  window.startGame = async function(){
+    if (!sdkReady) {
+      showToast('Loading…');
+      await initReady;
+    }
     document.getElementById('boot').classList.remove('show');
     load(); rebuildStore();
     // ensure starter stock so first action is clear
@@ -1087,8 +1116,13 @@
     const knob=document.getElementById('stickKnob'); knob.style.left='35px'; knob.style.top='35px';
   });
 
-  // loop
-  load(); rebuildStore(); updateHUD();
+  // Boot: wait for CrazyGames SDK init before first load (cloud data preloads during init)
+  const initReady = initSDK().then(() => {
+    load();
+    rebuildStore();
+    updateHUD();
+  });
+
   let last=performance.now();
   function frame(now){
     const dt=Math.min(0.05,(now-last)/1000); last=now;
@@ -1096,9 +1130,6 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-
-  // expose
-  window.startGame = startGame;
 })();
 </script>
 </body>
