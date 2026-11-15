@@ -46,7 +46,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #0e1428;
+  background: #2db028;
   color: var(--cream);
   font-family: var(--font-body);
   user-select: none;
@@ -59,17 +59,18 @@ html, body {
   height: 100%;
   display: grid;
   place-items: center;
+  /* Slice Master playground chrome — bright sky, not dark dashboard */
   background:
-    radial-gradient(ellipse at 50% 0%, #2a4a78 0%, #121a34 55%, #0a1020 100%);
+    radial-gradient(ellipse at 50% 0%, #7ed8ff 0%, #3ad4c4 42%, #2db028 100%);
 }
 
 #game {
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
-  background: #1a9aaa;
+  background: #2db028;
   border: 5px solid #101018;
   border-radius: 14px;
-  box-shadow: var(--bevel), 0 0 0 4px #5ec8ff;
+  box-shadow: var(--bevel), 0 0 0 5px #ffd23a, 0 0 0 10px #101018;
   display: block;
 }
 

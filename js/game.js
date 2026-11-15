@@ -1842,7 +1842,7 @@
     if (hpWrap) hpWrap.classList.toggle("pulse", p.hp / p.maxHp < 0.28);
   }
 
-  // ---------- Draw (remake: Slice Master brightness + Shell Shockers outlines) ----------
+  // ---------- Draw (vault visuals: Slice Master grass + Snake.io grid + Capybara outlines) ----------
   const INK = "#101018";
 
   function inkStroke(lw = 3.5) {
@@ -1853,11 +1853,27 @@
     ctx.stroke();
   }
 
+  // Slice Master soft green ground-shadow (not black mush)
   function softShadow(x, y, rx, ry) {
-    ctx.fillStyle = "rgba(16,16,24,0.28)";
+    ctx.fillStyle = "rgba(20, 90, 40, 0.32)";
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  function drawHexCell(cx, cy, r, stroke) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i + Math.PI / 6;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
 
   function blob(cx, cy, rx, ry, fill, rot = 0, outline = 3.2) {
@@ -1982,85 +1998,131 @@
   }
 
   function drawMenuBackdrop() {
-    // Slice Master–bright playground sky → teal swamp
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#6ad4ff");
-    g.addColorStop(0.4, "#3ad4c4");
-    g.addColorStop(0.72, "#2db058");
-    g.addColorStop(1, "#1a7a38");
-    ctx.fillStyle = g;
+    // Slice Master title playground: flat sky → neon grass
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#7ed8ff");
+    sky.addColorStop(0.45, "#a8ecff");
+    sky.addColorStop(0.55, "#5adf58");
+    sky.addColorStop(1, "#2db028");
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    // fluffy clouds
-    for (let i = 0; i < 6; i++) {
-      const x = ((i * 220 + state.time * 12) % (W + 120)) - 60;
-      const y = 40 + (i % 3) * 36;
-      blob(x, y, 48, 18, "rgba(255,255,255,0.85)", 0, 0);
-      blob(x + 28, y + 4, 34, 14, "rgba(255,255,255,0.8)", 0, 0);
+    // sun
+    ctx.fillStyle = "#ffe566";
+    ctx.beginPath();
+    ctx.arc(W * 0.82, H * 0.16, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // fluffy Slice Master clouds
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 260 + state.time * 18) % (W + 160)) - 80;
+      const y = 50 + (i % 3) * 28;
+      blob(x, y, 56, 22, "#fffdf5", 0, 0);
+      blob(x + 32, y + 4, 40, 18, "#fffdf5", 0, 0);
+      blob(x - 24, y + 6, 28, 14, "#fffdf5", 0, 0);
     }
 
-    // distant hills
-    ctx.fillStyle = "#1a8a48";
+    // rolling hills + snow caps (Slice Master)
+    ctx.fillStyle = "#3adf58";
     ctx.beginPath();
-    ctx.moveTo(0, H * 0.58);
-    for (let i = 0; i <= 16; i++) {
-      const x = (i / 16) * W;
-      ctx.lineTo(x, H * 0.58 - 20 - hash(i, 2) * 50);
+    ctx.moveTo(0, H * 0.55);
+    for (let i = 0; i <= 18; i++) {
+      const x = (i / 18) * W;
+      ctx.lineTo(x, H * 0.55 - 18 - hash(i, 4) * 55);
     }
     ctx.lineTo(W, H);
     ctx.lineTo(0, H);
     ctx.fill();
+    // snow caps
+    for (let i = 1; i < 17; i += 3) {
+      const x = (i / 18) * W;
+      const y = H * 0.55 - 18 - hash(i, 4) * 55;
+      ctx.fillStyle = "#fffdf5";
+      ctx.beginPath();
+      ctx.moveTo(x - 22, y + 8);
+      ctx.lineTo(x, y - 6);
+      ctx.lineTo(x + 22, y + 8);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    drawCuteTree(W * 0.16, H * 0.78, 1.9, "round", 3);
-    drawCuteTree(W * 0.84, H * 0.8, 1.7, "pine", 7);
-    drawCuteTree(W * 0.5, H * 0.86, 1.5, "mush", 11);
+    // near grass band
+    ctx.fillStyle = "#7dff4a";
+    ctx.fillRect(0, H * 0.72, W, H * 0.28);
+    // grass tile checker (Escape Tsunami / Slice Master readable ground)
+    for (let x = 0; x < W; x += 48) {
+      for (let y = Math.floor(H * 0.72); y < H; y += 48) {
+        if (((x / 48 + y / 48) | 0) % 2 === 0) {
+          ctx.fillStyle = "rgba(45, 176, 40, 0.18)";
+          ctx.fillRect(x, y, 48, 48);
+        }
+      }
+    }
 
-    // bouncing slime mascot (Capybara clarity)
+    drawCuteTree(W * 0.12, H * 0.76, 1.6, "pine", 3);
+    drawCuteTree(W * 0.88, H * 0.78, 1.8, "pine", 7);
+    drawCuteTree(W * 0.28, H * 0.88, 1.3, "mush", 11);
+    drawCuteTree(W * 0.72, H * 0.9, 1.4, "round", 5);
+
+    // Capybara-style mascot: sunburst BEHIND, then body
     const bx = W * 0.5;
-    const by = H * 0.48 + Math.sin(state.time * 3.2) * 10;
-    softShadow(bx, by + 34, 40, 12);
-    const squash = 1 + Math.sin(state.time * 3.2) * 0.06;
-    blob(bx, by, 42 * squash, 34 / squash, "#7dff4a", 0, 4.5);
-    blob(bx - 10, by - 4, 18, 12, "#c8ff90", -0.2, 0);
-    // eyes
-    blob(bx + 12, by - 8, 10, 12, "#fffdf5", 0, 2.5);
-    blob(bx + 26, by + 2, 8, 10, "#fffdf5", 0, 2.5);
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(bx + 14, by - 6, 4, 0, Math.PI * 2);
-    ctx.arc(bx + 28, by + 3, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-    // smile
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(bx + 16, by + 10, 8, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-
-    // sunburst rays behind
+    const by = H * 0.5 + Math.sin(state.time * 3.2) * 12;
     ctx.save();
-    ctx.globalAlpha = 0.18;
     ctx.translate(bx, by);
-    ctx.rotate(state.time * 0.4);
+    ctx.rotate(state.time * 0.35);
+    ctx.globalAlpha = 0.35;
     ctx.fillStyle = "#ffd23a";
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(Math.PI / 6);
+    for (let i = 0; i < 16; i++) {
+      ctx.rotate(Math.PI / 8);
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(8, 90);
-      ctx.lineTo(-8, 90);
+      ctx.lineTo(10, 110);
+      ctx.lineTo(-10, 110);
       ctx.fill();
     }
     ctx.restore();
+
+    softShadow(bx, by + 38, 48, 14);
+    const squash = 1 + Math.sin(state.time * 3.2) * 0.07;
+    // Shell Shockers / Capybara thick outline body
+    blob(bx, by, 48 * squash, 38 / squash, "#7dff4a", 0, 5.5);
+    blob(bx - 12, by - 6, 20, 14, "#c8ff90", -0.2, 0);
+    // cheek blush
+    blob(bx + 8, by + 8, 7, 4, "rgba(255,120,140,0.45)", 0, 0);
+    // giant sticker eyes
+    blob(bx + 14, by - 10, 12, 14, "#fffdf5", 0, 3.2);
+    blob(bx + 32, by + 2, 10, 12, "#fffdf5", 0, 3);
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(bx + 16, by - 8, 5, 0, Math.PI * 2);
+    ctx.arc(bx + 34, by + 4, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    // eye shine
+    ctx.fillStyle = "#fffdf5";
+    ctx.beginPath();
+    ctx.arc(bx + 14, by - 10, 1.8, 0, Math.PI * 2);
+    ctx.arc(bx + 32, by + 2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    // smile
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(bx + 18, by + 12, 10, 0.15, Math.PI - 0.15);
+    ctx.stroke();
   }
 
   function drawMap() {
     const cam = state.camera;
-    // bright teal water base (Snake.io playground)
-    ctx.fillStyle = "#1a9aaa";
+    const z = currentZone();
+    const pal = z.palette || ["#2db028", "#7dff4a", "#1a8a48"];
+    // Slice Master neon grass base (not murky teal)
+    ctx.fillStyle = pal[0] || "#2db028";
     ctx.fillRect(cam.x - 2, cam.y - 2, W + 4, H + 4);
 
-    const step = 64;
+    const step = 56;
     const x0 = Math.floor(cam.x / step) * step - step;
     const y0 = Math.floor(cam.y / step) * step - step;
     for (let y = y0; y < cam.y + H + step * 2; y += step) {
@@ -2069,29 +2131,60 @@
         const iy = (y / step) | 0;
         const h = hash(ix, iy);
         const h2 = hash(ix + 3, iy - 2);
-        const ox = (h - 0.5) * 22;
-        const oy = (h2 - 0.5) * 22;
 
-        if (h < 0.28) {
-          blob(x + 32 + ox, y + 36 + oy, 40 + h * 12, 22 + h2 * 8, h < 0.1 ? "#0e7880" : "#2ad4c4", h, 0);
-        } else if (h > 0.72) {
-          blob(x + 28 + ox, y + 30 + oy, 34 + h * 8, 20 + h2 * 6, h > 0.9 ? "#7dff4a" : "#2db028", h2, 0);
-        } else if (h2 > 0.84) {
-          blob(x + 26 + ox, y + 38 + oy, 16 + h * 6, 9 + h2 * 4, "#c47838", 0, 0);
+        // checker grass tiles (Escape Tsunami readability)
+        if (((ix + iy) & 1) === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.07)";
+          ctx.fillRect(x, y, step, step);
+        } else {
+          ctx.fillStyle = "rgba(0,0,0,0.05)";
+          ctx.fillRect(x, y, step, step);
         }
 
-        // hex dots
-        if (((ix + iy) & 1) === 0) {
-          ctx.fillStyle = "rgba(255,255,255,0.1)";
+        // Snake.io soft glow spots
+        if (h > 0.92) {
+          const grd = ctx.createRadialGradient(x + 28, y + 28, 2, x + 28, y + 28, 36);
+          grd.addColorStop(0, "rgba(255,255,255,0.28)");
+          grd.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = grd;
           ctx.beginPath();
-          ctx.arc(x + 32, y + 32, 2.2, 0, Math.PI * 2);
+          ctx.arc(x + 28, y + 28, 36, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        // sparse teal puddles (bog flavor without mudding the whole map)
+        if (h < 0.12) {
+          blob(x + 28 + (h - 0.5) * 10, y + 30, 22 + h * 20, 12 + h2 * 8, pal[2] || "#1a8a78", 0, 0);
+          blob(x + 28, y + 30, 10, 5, "rgba(255,255,255,0.2)", 0, 0);
+        } else if (h2 > 0.9) {
+          // bright lime patches
+          blob(x + 28, y + 28, 18, 10, pal[1] || "#7dff4a", 0, 0);
         }
       }
     }
-    ctx.strokeStyle = "rgba(16,16,24,0.2)";
-    ctx.lineWidth = 12;
-    ctx.strokeRect(12, 12, MAP.w - 24, MAP.h - 24);
+
+    // Snake.io honeycomb grid overlay
+    const hexR = 28;
+    const hexH = hexR * 1.732;
+    const hx0 = Math.floor(cam.x / (hexR * 1.5)) * (hexR * 1.5) - hexR * 1.5;
+    const hy0 = Math.floor(cam.y / hexH) * hexH - hexH;
+    ctx.globalAlpha = 0.22;
+    for (let y = hy0; y < cam.y + H + hexH * 2; y += hexH) {
+      for (let x = hx0; x < cam.x + W + hexR * 3; x += hexR * 1.5) {
+        const row = Math.round(y / hexH);
+        const ox = row % 2 === 0 ? 0 : hexR * 0.75;
+        drawHexCell(x + ox, y, hexR, "rgba(16,16,24,0.55)");
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // map border
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, MAP.w - 16, MAP.h - 16);
+    ctx.strokeStyle = pal[1] || "#7dff4a";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, MAP.w - 28, MAP.h - 28);
   }
 
   function drawDecor() {
@@ -2461,41 +2554,49 @@
     }
 
     const bob = Math.sin(p.bob) * 2.8;
-    softShadow(p.x, p.y + p.r * 0.78, p.r * 1.1, p.r * 0.4);
+    softShadow(p.x, p.y + p.r * 0.78, p.r * 1.15, p.r * 0.42);
 
     ctx.save();
     ctx.translate(p.x, p.y + bob);
-    ctx.rotate(p.facing * 0.15);
+    ctx.rotate(p.facing * 0.12);
 
     const flash = p.hitFlash > 0 || (p.inv > 0 && ((state.time * 22) | 0) % 2 === 0);
-    const squash = flash ? 1.12 : 1 + Math.sin(p.bob) * 0.04;
-    blob(0, 0, p.r * 1.25 * squash, p.r / squash, flash ? "#f2ffe0" : "#7dff4a", 0, 4);
-    blob(-4, 1, p.r * 0.55, p.r * 0.4, flash ? "#e8ffd0" : "#c8ff90", -0.25, 0);
+    const squash = flash ? 1.12 : 1 + Math.sin(p.bob) * 0.05;
+    // Capybara clarity: fat body + thick Shell Shockers outline
+    blob(0, 0, p.r * 1.3 * squash, p.r * 1.05 / squash, flash ? "#f2ffe0" : "#7dff4a", 0, 5);
+    blob(-5, 0, p.r * 0.6, p.r * 0.45, flash ? "#e8ffd0" : "#c8ff90", -0.2, 0);
+    blob(6, 8, 6, 3.5, "rgba(255,120,140,0.4)", 0, 0);
 
-    // sticker eyes
-    blob(p.r * 0.35, -5, 6.5, 7.5, "#fffdf5", 0, 2.4);
-    blob(p.r * 0.72, 2, 5.5, 6.2, "#fffdf5", 0, 2.2);
+    // giant sticker eyes (readable at a glance like Capybara)
+    blob(p.r * 0.32, -6, 8, 9.5, "#fffdf5", 0, 3);
+    blob(p.r * 0.78, 1, 7, 8, "#fffdf5", 0, 2.8);
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(p.r * 0.45, -4, 2.8, 0, Math.PI * 2);
-    ctx.arc(p.r * 0.8, 3, 2.3, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.42, -5, 3.4, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.86, 2, 2.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fffdf5";
+    ctx.beginPath();
+    ctx.arc(p.r * 0.36, -7, 1.4, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.8, 0, 1.2, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.arc(p.r * 0.55, 9, 6, 0.15, Math.PI - 0.15);
+    ctx.arc(p.r * 0.55, 10, 7, 0.2, Math.PI - 0.2);
     ctx.stroke();
 
-    blob(-p.r * 0.55, p.r * 0.55 + Math.sin(p.bob * 1.5) * 2, 4.5, 6.5, "#5adf40", 0, 2);
+    // little foot
+    blob(-p.r * 0.55, p.r * 0.6 + Math.sin(p.bob * 1.5) * 2, 5, 7, "#5adf40", 0, 2.4);
 
     if (abilityLvl("armor") > 0) {
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 3 + abilityLvl("armor") * 0.5;
+      ctx.lineWidth = 3.5 + abilityLvl("armor") * 0.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, p.r + 9, p.r + 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, p.r + 10, p.r + 7, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = "#e0a060";
+      ctx.strokeStyle = "#ffd23a";
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
