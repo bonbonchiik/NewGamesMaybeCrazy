@@ -2,7 +2,7 @@
 
 Browser swamp survivors with deep base progression. Clear zones, raise Swamp Rank, unlock gear/pets/abilities, then push Endless and Hard Mode.
 
-**Look:** painted cardboard / storybook cutouts (kraft panels, ink outlines, willow–oak–mushroom canopy props) — same visual language as the project's cardboard magic-trees art.
+**Look:** CrazyGames-hit cartoon chrome — thick black outlines, bubbly Luckiest Guy titles, saturated teal swamp, chunky lime CTAs (patterns from the CrazyGames vault screenshots: Shell Shockers / Smash Karts / Capybara / .io HUDs).
 
 ## Play
 

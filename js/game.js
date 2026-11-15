@@ -1683,16 +1683,10 @@
     if (hpWrap) hpWrap.classList.toggle("pulse", p.hp / p.maxHp < 0.28);
   }
 
-  // ---------- Draw (cardboard storybook cutouts) ----------
-  const INK = "#241810";
-  let barkPat = null;
-  const barkImg = new Image();
-  barkImg.onload = () => {
-    try { barkPat = ctx.createPattern(barkImg, "repeat"); } catch (_) { barkPat = null; }
-  };
-  barkImg.src = "assets/cardboard/oak_bark.png";
+  // ---------- Draw (CrazyGames cartoon / .io thick-outline) ----------
+  const INK = "#0a0a0e";
 
-  function inkStroke(lw = 2.5) {
+  function inkStroke(lw = 3) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = lw;
     ctx.lineJoin = "round";
@@ -1701,13 +1695,13 @@
   }
 
   function softShadow(x, y, rx, ry) {
-    ctx.fillStyle = "rgba(36,24,16,0.22)";
+    ctx.fillStyle = "rgba(10,10,14,0.28)";
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  function paperBlob(cx, cy, rx, ry, fill, rot = 0, outline = 2.4) {
+  function paperBlob(cx, cy, rx, ry, fill, rot = 0, outline = 3) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);
@@ -1723,7 +1717,7 @@
     for (let i = 0; i < n; i++) {
       const a = hash((seed * 17 + i) | 0, (seed * 31 + i * 3) | 0) * Math.PI * 2;
       const d = hash((seed * 7 + i * 5) | 0, (seed + i) | 0) * r * 0.85;
-      const s = 1.2 + hash(i, seed) * 2.2;
+      const s = 1.4 + hash(i, seed) * 2.4;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, s, 0, Math.PI * 2);
@@ -1731,63 +1725,52 @@
     }
   }
 
-  function drawCardboardTree(x, y, s, variant, seed) {
+  function drawCartoonTree(x, y, s, variant, seed) {
     softShadow(x, y + 4 * s, 16 * s, 5 * s);
-    // trunk
-    ctx.fillStyle = barkPat || "#8a6238";
+    ctx.fillStyle = "#c47838";
     ctx.beginPath();
-    ctx.moveTo(x - 4 * s, y);
-    ctx.lineTo(x + 4 * s, y);
-    ctx.lineTo(x + 3 * s, y - 28 * s);
-    ctx.lineTo(x - 3 * s, y - 28 * s);
+    ctx.moveTo(x - 5 * s, y);
+    ctx.lineTo(x + 5 * s, y);
+    ctx.lineTo(x + 3.5 * s, y - 30 * s);
+    ctx.lineTo(x - 3.5 * s, y - 30 * s);
     ctx.closePath();
     ctx.fill();
-    inkStroke(2.2);
+    inkStroke(2.6);
 
     if (variant === "willow") {
-      // layered teal circles like crooked willow
-      const cols = ["#3a7a6e", "#4a9a88", "#6ab8a4", "#2d5c55"];
+      const cols = ["#1a9a88", "#2ecfc0", "#5aefd8", "#0e7068"];
       for (let i = 0; i < 7; i++) {
         const a = hash(seed, i) * Math.PI * 2;
         const d = 6 + hash(i, seed + 2) * 14;
         paperBlob(
           x + Math.cos(a) * d * s,
-          y - 36 * s + Math.sin(a) * d * 0.55 * s,
-          (10 + hash(i + 3, seed) * 8) * s,
-          (8 + hash(i + 5, seed) * 6) * s,
+          y - 38 * s + Math.sin(a) * d * 0.55 * s,
+          (11 + hash(i + 3, seed) * 8) * s,
+          (9 + hash(i + 5, seed) * 6) * s,
           cols[i % cols.length],
           a * 0.2,
-          2
+          2.4
         );
       }
-      speckles(x, y - 36 * s, 18 * s, 8, "rgba(242,230,212,0.75)", seed);
     } else if (variant === "treeMush") {
-      // mushroom canopy — peach / coral dome
-      paperBlob(x, y - 34 * s, 22 * s, 14 * s, "#d47848", 0, 2.6);
-      paperBlob(x, y - 36 * s, 14 * s, 8 * s, "#e8a060", 0, 2);
-      speckles(x, y - 36 * s, 16 * s, 10, "rgba(242,230,212,0.85)", seed + 9);
-      // stem ring
-      ctx.fillStyle = "#e8d4b0";
-      ctx.beginPath();
-      ctx.ellipse(x, y - 22 * s, 6 * s, 2.5 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      inkStroke(1.8);
+      paperBlob(x, y - 34 * s, 24 * s, 15 * s, "#ff6a3a", 0, 3);
+      paperBlob(x, y - 36 * s, 14 * s, 8 * s, "#ffb040", 0, 2.2);
+      speckles(x, y - 36 * s, 16 * s, 9, "#fff8e0", seed + 9);
     } else {
-      // oak — moss green overlapping blobs + amber dots
-      const cols = ["#3d6a38", "#5a8a48", "#7aaa58", "#2a5028"];
+      const cols = ["#2db028", "#6dff4a", "#3adf58", "#1a7a28"];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + hash(seed, i);
         paperBlob(
-          x + Math.cos(a) * 8 * s,
-          y - 38 * s + Math.sin(a) * 6 * s,
-          (12 + (i % 3) * 3) * s,
-          (10 + (i % 2) * 3) * s,
+          x + Math.cos(a) * 9 * s,
+          y - 40 * s + Math.sin(a) * 6 * s,
+          (13 + (i % 3) * 3) * s,
+          (11 + (i % 2) * 3) * s,
           cols[i % cols.length],
           a * 0.15,
-          2.2
+          2.6
         );
       }
-      speckles(x, y - 38 * s, 16 * s, 7, "#f0c070", seed + 4);
+      speckles(x, y - 40 * s, 16 * s, 6, "#ffd23a", seed + 4);
     }
   }
 
@@ -1834,61 +1817,63 @@
   }
 
   function drawMenuBackdrop() {
-    // soft storybook sky → marsh horizon (from willow/oak backdrops)
+    // bright teal .io playground (Snake.io / Capybara energy)
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#a8b4c4");
-    g.addColorStop(0.42, "#8a9aa8");
-    g.addColorStop(0.55, "#5a7a6e");
-    g.addColorStop(1, "#3a5a48");
+    g.addColorStop(0, "#5ec8ff");
+    g.addColorStop(0.45, "#2ecfc0");
+    g.addColorStop(0.7, "#2a9a58");
+    g.addColorStop(1, "#1a6a40");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    // distant treeline silhouettes
-    ctx.fillStyle = "#2d4a42";
-    ctx.beginPath();
-    ctx.moveTo(0, H * 0.55);
-    for (let i = 0; i <= 24; i++) {
-      const x = (i / 24) * W;
-      const h = 18 + hash(i, 3) * 40;
-      ctx.lineTo(x, H * 0.55 - h);
+    // hex-ish dots like snake.io
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    for (let y = 20; y < H; y += 28) {
+      for (let x = 20; x < W; x += 28) {
+        ctx.beginPath();
+        ctx.arc(x + ((y / 28) | 0) % 2 * 14, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.lineTo(W, H);
-    ctx.lineTo(0, H);
+
+    drawCartoonTree(W * 0.18, H * 0.82, 2.0, "oak", 11);
+    drawCartoonTree(W * 0.82, H * 0.84, 1.7, "willow", 22);
+    drawCartoonTree(W * 0.5, H * 0.88, 1.5, "treeMush", 33);
+
+    // bouncing slime mascot
+    const bx = W * 0.5;
+    const by = H * 0.55 + Math.sin(state.time * 3) * 8;
+    softShadow(bx, by + 28, 34, 10);
+    paperBlob(bx, by, 36, 30, "#6dff4a", 0, 4);
+    paperBlob(bx - 8, by - 2, 16, 12, "#b8ff90", -0.2, 0);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.ellipse(bx + 10, by - 6, 8, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx + 22, by + 2, 6, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    inkStroke(2.5);
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(bx + 12, by - 4, 3.5, 0, Math.PI * 2);
+    ctx.arc(bx + 24, by + 3, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // kraft ground strip
-    ctx.fillStyle = "#c4a878";
-    ctx.fillRect(0, H * 0.78, W, H * 0.22);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, H * 0.78);
-    ctx.lineTo(W, H * 0.78);
-    ctx.stroke();
-
-    // center prop trees
-    drawCardboardTree(W * 0.22, H * 0.78, 2.1, "oak", 11);
-    drawCardboardTree(W * 0.78, H * 0.8, 1.8, "willow", 22);
-    drawCardboardTree(W * 0.5, H * 0.82, 1.4, "treeMush", 33);
-
-    // floating spores
-    for (let i = 0; i < 36; i++) {
-      const x = (i * 137 + state.time * 22) % W;
-      const y = (i * 89 + Math.sin(state.time * 0.8 + i) * 18) % (H * 0.7);
-      ctx.fillStyle = i % 3 === 0 ? "rgba(240,192,112,0.7)" : "rgba(242,230,212,0.55)";
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 151 + state.time * 40) % W;
+      const y = (i * 97 + Math.sin(state.time + i) * 20) % (H * 0.55);
+      ctx.fillStyle = i % 2 ? "#ffd23a" : "#fff8e0";
       ctx.beginPath();
-      ctx.arc(x, y, 1.5 + (i % 3), 0, Math.PI * 2);
+      ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   function drawMap() {
     const cam = state.camera;
-    // painted swamp wash
-    ctx.fillStyle = "#4a7a68";
+    ctx.fillStyle = "#1a8a78";
     ctx.fillRect(cam.x - 2, cam.y - 2, W + 4, H + 4);
 
-    const step = 80;
+    const step = 72;
     const x0 = Math.floor(cam.x / step) * step - step;
     const y0 = Math.floor(cam.y / step) * step - step;
     for (let y = y0; y < cam.y + H + step * 2; y += step) {
@@ -1897,24 +1882,27 @@
         const iy = (y / step) | 0;
         const h = hash(ix, iy);
         const h2 = hash(ix + 3, iy - 2);
-        const ox = (h - 0.5) * 30;
-        const oy = (h2 - 0.5) * 30;
+        const ox = (h - 0.5) * 26;
+        const oy = (h2 - 0.5) * 26;
 
-        if (h < 0.3) {
-          // teal water cutout
-          paperBlob(x + 36 + ox, y + 42 + oy, 48 + h * 16, 26 + h2 * 10, h < 0.12 ? "#3a6a68" : "#4a8a7a", h, 0);
-          speckles(x + 36 + ox, y + 42 + oy, 28, 4, "rgba(200,230,220,0.25)", ix + iy);
-        } else if (h > 0.68) {
-          // moss patch
-          paperBlob(x + 30 + ox, y + 34 + oy, 40 + h * 12, 24 + h2 * 8, h > 0.88 ? "#5a9a58" : "#3a7a48", h2, 0);
-        } else if (h2 > 0.8) {
-          // kraft mud island
-          paperBlob(x + 28 + ox, y + 40 + oy, 22 + h * 10, 12 + h2 * 6, "#a88858", 0, 0);
+        if (h < 0.32) {
+          paperBlob(x + 36 + ox, y + 42 + oy, 46 + h * 14, 24 + h2 * 10, h < 0.12 ? "#0e7068" : "#2ecfc0", h, 0);
+        } else if (h > 0.7) {
+          paperBlob(x + 30 + ox, y + 34 + oy, 38 + h * 10, 22 + h2 * 8, h > 0.88 ? "#6dff4a" : "#2db028", h2, 0);
+        } else if (h2 > 0.82) {
+          paperBlob(x + 28 + ox, y + 40 + oy, 20 + h * 8, 11 + h2 * 5, "#c47838", 0, 0);
+        }
+
+        // subtle grid dots
+        if (((ix + iy) & 1) === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.beginPath();
+          ctx.arc(x + 36, y + 36, 2, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
     }
-    // map border as ink frame
-    ctx.strokeStyle = "rgba(36,24,16,0.35)";
+    ctx.strokeStyle = "rgba(10,10,14,0.25)";
     ctx.lineWidth = 10;
     ctx.strokeRect(10, 10, MAP.w - 20, MAP.h - 20);
   }
@@ -1924,35 +1912,35 @@
     for (const d of state.decor) {
       if (d.x < cam.x - 60 || d.x > cam.x + W + 60 || d.y < cam.y - 80 || d.y > cam.y + H + 40) continue;
       if (d.kind === "willow" || d.kind === "oak" || d.kind === "treeMush") {
-        drawCardboardTree(d.x, d.y, 0.55 + d.s * 0.45, d.kind === "treeMush" ? "treeMush" : d.kind, (d.a * 40) | 0);
+        drawCartoonTree(d.x, d.y, 0.55 + d.s * 0.45, d.kind === "treeMush" ? "treeMush" : d.kind, (d.a * 40) | 0);
       } else if (d.kind === "reed") {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.4;
         const sway = Math.sin(state.time + d.a) * 5;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(d.x, d.y);
         ctx.quadraticCurveTo(d.x + sway, d.y - 16 * d.s, d.x + sway * 0.3, d.y - 30 * d.s);
         ctx.stroke();
-        ctx.strokeStyle = "#4a8a48";
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "#6dff4a";
+        ctx.lineWidth = 2.2;
         ctx.stroke();
       } else if (d.kind === "lily") {
         softShadow(d.x, d.y + 2, 11 * d.s, 4 * d.s);
-        paperBlob(d.x, d.y, 12 * d.s, 7 * d.s, "#5a9a58", d.a, 2);
-        paperBlob(d.x, d.y, 3, 3, "#f0c070", 0, 1.5);
+        paperBlob(d.x, d.y, 12 * d.s, 7 * d.s, "#3adf58", d.a, 2.4);
+        paperBlob(d.x, d.y, 3.2, 3.2, "#ffd23a", 0, 1.8);
       } else if (d.kind === "mush") {
         softShadow(d.x, d.y + 4, 8 * d.s, 3 * d.s);
-        ctx.fillStyle = barkPat || "#8a6238";
+        ctx.fillStyle = "#c47838";
         ctx.beginPath();
         ctx.rect(d.x - 2.5, d.y - 6, 5, 10);
         ctx.fill();
-        inkStroke(1.8);
-        paperBlob(d.x, d.y - 10, 9 * d.s, 6 * d.s, "#e8a060", 0, 2.2);
-        speckles(d.x, d.y - 10, 7 * d.s, 4, "rgba(242,230,212,0.9)", (d.a * 20) | 0);
+        inkStroke(2);
+        paperBlob(d.x, d.y - 10, 10 * d.s, 7 * d.s, "#ff6a3a", 0, 2.6);
+        speckles(d.x, d.y - 10, 7 * d.s, 4, "#fff8e0", (d.a * 20) | 0);
       } else {
-        ctx.fillStyle = `rgba(242,230,212,${0.35 + Math.sin(state.time * 2.5 + d.a) * 0.2})`;
+        ctx.fillStyle = `rgba(255,210,58,${0.45 + Math.sin(state.time * 2.5 + d.a) * 0.25})`;
         ctx.beginPath();
-        ctx.arc(d.x, d.y - Math.sin(state.time * 2 + d.a) * 8, 2.5, 0, Math.PI * 2);
+        ctx.arc(d.x, d.y - Math.sin(state.time * 2 + d.a) * 8, 3, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1963,7 +1951,7 @@
       softShadow(o.x, o.y + o.r * 0.55, o.r * 0.95, o.r * 0.38);
 
       if (o.kind === "stump") {
-        ctx.fillStyle = barkPat || "#8a6238";
+        ctx.fillStyle = "#c47838";
         ctx.beginPath();
         ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
         ctx.fill();
@@ -2010,13 +1998,13 @@
     for (const m of state.mines) {
       if (m.dead) continue;
       softShadow(m.x, m.y + 8, 12, 4.5);
-      ctx.fillStyle = barkPat || "#8a6238";
+      ctx.fillStyle = "#c47838";
       ctx.beginPath();
       ctx.rect(m.x - 3, m.y - 4, 6, 12);
       ctx.fill();
       inkStroke(1.8);
       const pulse = m.arm > 0 ? 1 : 1 + Math.sin(m.pulse) * 0.08;
-      paperBlob(m.x, m.y - 8, 14 * pulse, 9 * pulse, m.arm > 0 ? "#c4a060" : "#e8a060", 0, 2.4);
+      paperBlob(m.x, m.y - 8, 14 * pulse, 9 * pulse, m.arm > 0 ? "#c4a060" : "#ffb040", 0, 2.4);
       speckles(m.x, m.y - 8, 10 * pulse, 5, "rgba(242,230,212,0.85)", (m.x + m.y) | 0);
       if (m.arm <= 0) {
         ctx.strokeStyle = "rgba(232,160,96,0.45)";
@@ -2033,18 +2021,18 @@
       const by = Math.sin(pk.bob) * 3;
       if (pk.chest) {
         softShadow(pk.x, pk.y + 10, 14, 4.5);
-        ctx.fillStyle = "#8a6238";
+        ctx.fillStyle = "#c47838";
         roundRect(pk.x - 13, pk.y - 6 + by, 26, 16, 4);
         ctx.fill();
         inkStroke(2.2);
-        ctx.fillStyle = "#e8a060";
+        ctx.fillStyle = "#ffb040";
         roundRect(pk.x - 13, pk.y - 12 + by, 26, 8, 4);
         ctx.fill();
         inkStroke(2);
         paperBlob(pk.x, pk.y - 2 + by, 3.5, 3.5, "#f0c070", 0, 1.5);
       } else {
         paperBlob(pk.x, pk.y + by, pk.r * 1.8, pk.r * 1.8, pk.rare ? "rgba(232,160,96,0.25)" : "rgba(106,184,74,0.22)", 0, 0);
-        paperBlob(pk.x, pk.y + by, pk.r, pk.r, pk.rare ? "#e8a060" : "#6ab84a", 0, 2);
+        paperBlob(pk.x, pk.y + by, pk.r, pk.r, pk.rare ? "#ffb040" : "#6dff4a", 0, 2);
         paperBlob(pk.x - 2, pk.y - 2 + by, pk.r * 0.4, pk.r * 0.4, pk.rare ? "#ffe08a" : "#d8ffb0", 0, 0);
       }
     }
@@ -2055,10 +2043,10 @@
     paperBlob(egg.x, egg.y, egg.r * 0.82, egg.r, "#b8e090", 0, 2.6);
     paperBlob(egg.x - 3, egg.y - 4, egg.r * 0.4, egg.r * 0.45, "#e8ffd0", 0, 0);
     speckles(egg.x, egg.y, egg.r * 0.7, 5, "rgba(240,192,112,0.7)", 5);
-    ctx.fillStyle = "#d6bc94";
+    ctx.fillStyle = "#243058";
     roundRectPath(egg.x - 20, egg.y - 34, 40, 6, 4);
     ctx.fill();
-    ctx.fillStyle = "#e8a060";
+    ctx.fillStyle = "#ffb040";
     roundRectPath(egg.x - 20, egg.y - 34, 40 * (egg.hp / egg.maxHp), 6, 4);
     ctx.fill();
     ctx.strokeStyle = INK;
@@ -2066,7 +2054,7 @@
     roundRectPath(egg.x - 20, egg.y - 34, 40, 6, 4);
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = "600 12px Fredoka, sans-serif";
+    ctx.font = "600 12px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${Math.ceil(egg.timer)}s`, egg.x, egg.y + 36);
   }
@@ -2137,7 +2125,7 @@
         ctx.moveTo(5, 2);
         ctx.lineTo(e.r + 16, 2);
         ctx.stroke();
-        paperBlob(e.r + 16, 2, 3, 3, "#e8a060", 0, 1.4);
+        paperBlob(e.r + 16, 2, 3, 3, "#ffb040", 0, 1.4);
       } else if (e.type === "brute") {
         paperBlob(0, 0, e.r, e.r, col, 0, 2.6);
         ctx.fillStyle = INK;
@@ -2164,7 +2152,7 @@
         ctx.fill();
       } else {
         paperBlob(-6, 3, e.r * 0.7, e.r * 0.55, col, 0, 2);
-        paperBlob(2, 2, e.r * 0.85, e.r * 0.65, e.flash > 0 ? "#f6eee0" : "#9ad868", 0, 2);
+        paperBlob(2, 2, e.r * 0.85, e.r * 0.65, e.flash > 0 ? "#f6eee0" : "#b8ff90", 0, 2);
         paperBlob(e.r * 0.45, 1, e.r * 0.55, e.r * 0.5, col, 0, 1.8);
         ctx.fillStyle = INK;
         ctx.beginPath();
@@ -2203,8 +2191,8 @@
     softShadow(e.x, e.y + 28, 46, 12);
     ctx.save();
     ctx.translate(e.x, e.y + bob);
-    // kraft cardboard boat
-    ctx.fillStyle = barkPat || "#8a6238";
+    // cartoon boat
+    ctx.fillStyle = "#c47838";
     ctx.beginPath();
     ctx.ellipse(0, 14, 46, 18, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -2249,7 +2237,7 @@
     const bw = 420;
     const x = (W - bw) / 2;
     const y = 58;
-    ctx.fillStyle = "#d6bc94";
+    ctx.fillStyle = "#243058";
     roundRectPath(x, y, bw, 18, 10);
     ctx.fill();
     ctx.fillStyle = "#c44a38";
@@ -2260,7 +2248,7 @@
     roundRectPath(x, y, bw, 18, 10);
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = "600 14px Fredoka, sans-serif";
+    ctx.font = "600 14px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(e.name || "Boss", W / 2, y - 8);
   }
@@ -2279,7 +2267,7 @@
     ctx.fillStyle = "#d4a040";
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
-    ctx.font = "600 22px Fredoka, sans-serif";
+    ctx.font = "600 22px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     ctx.strokeText(`COMBO x${state.combo}`, W / 2, H - 56);
     ctx.fillText(`COMBO x${state.combo}`, W / 2, H - 56);
@@ -2327,10 +2315,10 @@
     // cardboard slime blob — layered like canopy paint
     ctx.beginPath();
     ctx.ellipse(0, 0, p.r * 1.2, p.r, 0, 0, Math.PI * 2);
-    ctx.fillStyle = flash ? "#f2ffe0" : "#5a9a48";
+    ctx.fillStyle = flash ? "#f2ffe0" : "#6dff4a";
     ctx.fill();
-    inkStroke(2.8);
-    paperBlob(-3, 1, p.r * 0.55, p.r * 0.4, flash ? "#e8ffd0" : "#9ad868", -0.25, 0);
+    inkStroke(3.2);
+    paperBlob(-3, 1, p.r * 0.55, p.r * 0.4, flash ? "#e8ffd0" : "#b8ff90", -0.25, 0);
     speckles(0, 0, p.r * 0.9, 6, "rgba(200,240,160,0.55)", (p.x + p.y) | 0);
 
     // eyes — cutout stickers
@@ -2421,7 +2409,7 @@
   function drawPet(pet) {
     const bob = Math.sin(pet.bob) * 3;
     softShadow(pet.x, pet.y + 12, 12, 4.5);
-    paperBlob(pet.x, pet.y + bob, pet.r, pet.r, "#6ab84a", 0, 2.2);
+    paperBlob(pet.x, pet.y + bob, pet.r, pet.r, "#6dff4a", 0, 2.2);
     paperBlob(pet.x - 2, pet.y - 2 + bob, pet.r * 0.45, pet.r * 0.4, "#b8e888", 0, 0);
     ctx.fillStyle = INK;
     ctx.beginPath();
@@ -2466,7 +2454,7 @@
   }
 
   function drawFloats() {
-    ctx.font = "600 15px Fredoka, sans-serif";
+    ctx.font = "600 15px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     for (const f of state.floats) {
       ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
