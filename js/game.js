@@ -1705,7 +1705,7 @@
     ctx.fillStyle = "#f0b43a";
     ctx.fillRect(egg.x - 20, egg.y - 34, 40 * (egg.hp / egg.maxHp), 6);
     ctx.fillStyle = "rgba(228,245,216,0.9)";
-    ctx.font = "700 12px Figtree";
+    ctx.font = "700 12px Russo One, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${Math.ceil(egg.timer)}s`, egg.x, egg.y + 36);
   }
@@ -1945,7 +1945,7 @@
     roundRectPath(x, y, bw, 18, 8);
     ctx.stroke();
     ctx.fillStyle = "#e4f5d8";
-    ctx.font = "800 13px Figtree";
+    ctx.font = "400 13px Russo One, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Hunter King", W / 2, y - 8);
   }
@@ -1962,7 +1962,7 @@
 
   function drawCombo() {
     ctx.fillStyle = "rgba(240,180,58,0.95)";
-    ctx.font = "800 22px Figtree";
+    ctx.font = "400 22px Russo One, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`COMBO x${state.combo}`, W / 2, H - 56);
   }
@@ -2141,7 +2141,7 @@
   }
 
   function drawFloats() {
-    ctx.font = "800 15px Figtree";
+    ctx.font = "400 15px Russo One, sans-serif";
     ctx.textAlign = "center";
     for (const f of state.floats) {
       ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
