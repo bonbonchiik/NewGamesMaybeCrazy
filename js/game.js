@@ -347,12 +347,66 @@
   };
 
   const RUN_TIPS = [
-    "Dash (Space) through packs — you're invincible mid-dash.",
-    "Hide behind stumps from gunner shots.",
-    "Poison Trail + mines = kite into explosions.",
-    "Chests heal — risk the detour when low.",
-    "Combos drop extra slime. Keep the chain going!",
+    "KEEP MOVING — packs hate a still King!",
+    "DASH THROUGH PACKS — invincible mid-dash.",
+    "HIDE BEHIND STUMPS from gunner shots.",
+    "TRAIL + MINES = kite into BOOM.",
+    "CHESTS HEAL — risk the detour!",
+    "COMBOS DROP EXTRA SLIME — keep the chain!",
   ];
+
+  const TITLE_LINES = [
+    "Spit slime. Beat the boss. Grow the camp.",
+    "Think like a puddle. Strike like a king.",
+    "One more run. The bog remembers.",
+    "Mud, spit, glory. In that order.",
+  ];
+
+  function refreshDailyUI() {
+    Meta.tickLogin(save);
+    const streakEl = $("streak-label");
+    const dailyEl = $("daily-label");
+    const btn = $("btn-daily");
+    if (streakEl) streakEl.textContent = `Streak ${save.streak || 1}`;
+    const amt = Meta.dailyRewardAmount(save);
+    if (dailyEl) {
+      dailyEl.textContent = save.dailyClaimed
+        ? `Claimed · come back tomorrow`
+        : `Daily +${amt} slime${(save.streak || 0) >= 7 ? " + Rare" : ""}`;
+    }
+    if (btn) {
+      btn.disabled = !!save.dailyClaimed;
+      btn.textContent = save.dailyClaimed ? "DONE" : "CLAIM";
+    }
+    const dq = $("daily-quests");
+    if (dq) {
+      const p = Meta.dailyQuestProgress(save);
+      dq.innerHTML = `
+        <div class="daily-quest${p.kills.cur >= p.kills.need ? " done" : ""}"><span class="dq-title">Kill ${p.kills.need}</span>${Math.min(p.kills.cur, p.kills.need)}/${p.kills.need}</div>
+        <div class="daily-quest${p.runs.cur >= p.runs.need ? " done" : ""}"><span class="dq-title">Runs ${p.runs.need}</span>${Math.min(p.runs.cur, p.runs.need)}/${p.runs.need}</div>
+        <div class="daily-quest${p.slime.cur >= p.slime.need ? " done" : ""}"><span class="dq-title">Bank ${p.slime.need}</span>${Math.min(p.slime.cur, p.slime.need)}/${p.slime.need}</div>
+        ${
+          p.done && !p.claimed
+            ? `<button id="btn-claim-quests" class="btn gold" type="button">Claim quests · 80 + Rare</button>`
+            : p.claimed
+              ? `<div class="daily-quest done" style="grid-column:1/-1;text-align:center">Daily quests claimed</div>`
+              : ""
+        }
+      `;
+      const cq = $("btn-claim-quests");
+      if (cq) {
+        cq.addEventListener("click", () => {
+          const r = Meta.claimDailyQuests(save);
+          if (!r) return;
+          persist();
+          refreshDailyUI();
+          renderBase();
+          toast(`Quests done! +${r.slime} slime + ${r.rare} Rare`);
+          SFX.upgrade();
+        });
+      }
+    }
+  }
 
   function showScreen(name) {
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle("hidden", k !== name));
@@ -803,7 +857,14 @@
     }
     if (p.hp <= 0) {
       p.hp = 0;
-      endRun(false);
+      // Vault juice: slam + freeze + shake before result
+      shake(18);
+      hitstop(0.22);
+      flash("hurt", 0.28);
+      ring(p.x, p.y, "#ff4a5a", 70);
+      if (typeof starBurst === "function") starBurst(p.x, p.y, "#ff8c2a", 14);
+      burst(p.x, p.y, "#ff6b4a", 22, 220);
+      setTimeout(() => endRun(false), 240);
     }
   }
 
@@ -1072,6 +1133,7 @@
   function endRun(won) {
     if (state.mode === "result") return;
     const z = currentZone();
+    const prevBest = (save.bestTime && save.bestTime[z.id]) || 0;
     const keptRatio = won ? 1 : 0.72;
     let gained = Math.floor(state.slimeRun * keptRatio * (save.hardMode ? 1.35 : 1));
     const farm = save.buildings.farm;
@@ -1091,14 +1153,25 @@
     save.totalKills = (save.totalKills || 0) + state.killed;
     save.totalSlime = (save.totalSlime || 0) + gained;
     if (typeof save.bestTime !== "object" || save.bestTime === null) save.bestTime = Meta.defaultSave().bestTime;
+    const newBest = state.time > prevBest;
     save.bestTime[z.id] = Math.max(save.bestTime[z.id] || 0, state.time);
+    Meta.trackDailyRun(save, { kills: state.killed, slime: gained });
     const rankGain = Math.floor(8 + state.time * 0.35 + state.killed * 0.08 + (won ? 25 : 0));
     const rankUps = Meta.addRankXp(save, rankGain);
     Meta.syncUnlocks(save);
     const ms = Meta.claimMilestones(save);
     persist();
 
-    state.result = { won, gained, rareGained, time: state.time, killed: state.killed, slimeRun: state.slimeRun };
+    state.result = {
+      won,
+      gained,
+      rareGained,
+      time: state.time,
+      killed: state.killed,
+      slimeRun: state.slimeRun,
+      doubled: false,
+      newBest,
+    };
     state.mode = "result";
     $("result-eyebrow").textContent = won ? "zone cleared" : z.endless ? "endless deepens" : "run over";
     $("result-title").textContent = won ? "Victory!" : z.endless ? "Bog Claims You" : "Defeat";
@@ -1106,19 +1179,51 @@
       ? `${z.boss} down. ${z.id < 6 ? "Next zone unlocked!" : "Endless deepens."}`
       : z.endless
         ? `Survived ${formatTime(state.time)}${state.wave ? ` · ${state.wave} Horror wave${state.wave > 1 ? "s" : ""}` : ""}. Slime hauled home.`
-        : "You dragged some slime back to camp.";
+        : pick([
+            "You dragged some slime back to camp.",
+            "The bog chewed you up. Try again, King.",
+            "Mud in the eyes. PLAY AGAIN.",
+          ]);
     $("result-stats").innerHTML = `
       <li><span>Zone</span><span>${z.name}</span></li>
-      <li><span>Time</span><span>${formatTime(state.time)}</span></li>
+      <li><span>Time</span><span>${formatTime(state.time)}${newBest ? " ★" : ""}</span></li>
+      <li><span>Best</span><span>${formatTime(save.bestTime[z.id] || 0)}</span></li>
       ${z.endless ? `<li><span>Horror waves</span><span>${state.wave || 0}</span></li>` : ""}
       <li><span>Kills</span><span>${state.killed}</span></li>
-      <li><span>Slime banked</span><span>${gained}${rareGained ? ` + ${rareGained} Rare` : ""}</span></li>
+      <li><span>Slime banked</span><span id="result-slime">${gained}${rareGained ? ` + ${rareGained} Rare` : ""}</span></li>
       <li><span>Rank XP</span><span>+${rankGain}${rankUps ? ` · Rank up x${rankUps}!` : ""}</span></li>
     `;
+    const nb = $("new-best");
+    if (nb) nb.classList.toggle("hidden", !newBest);
+    const dbl = $("btn-double");
+    if (dbl) {
+      dbl.disabled = false;
+      dbl.textContent = "×2 SLIME";
+      dbl.classList.remove("hidden");
+    }
     if ($("result-goal")) $("result-goal").textContent = Meta.nextGoal(save);
     if (ms.length) toast(`Milestone: ${ms[0].label}`);
     if (!won) SFX.lose();
     showScreen("result");
+  }
+
+  function doubleSlimeReward() {
+    const r = state.result;
+    if (!r || r.doubled || state.mode !== "result") return;
+    r.doubled = true;
+    save.slime += r.gained;
+    save.totalSlime = (save.totalSlime || 0) + r.gained;
+    persist();
+    const el = $("result-slime");
+    if (el) el.textContent = `${r.gained * 2}${r.rareGained ? ` + ${r.rareGained} Rare` : ""} ★`;
+    const dbl = $("btn-double");
+    if (dbl) {
+      dbl.disabled = true;
+      dbl.textContent = "DOUBLED!";
+    }
+    toast(`×2! +${r.gained} slime`);
+    SFX.upgrade();
+    shake(6);
   }
 
   function togglePause() {
@@ -1484,11 +1589,17 @@
         gainXp(Math.ceil((pk.xp || 1) * st.xpMul));
         if (st.leech > 0 && !pk.chest) p.hp = Math.min(p.maxHp, p.hp + st.leech * 2);
         if (pk.chest) {
-          burst(pk.x, pk.y, "#f0b43a", 16, 180);
-          floatText(pk.x, pk.y, "Chest!", "#f0b43a");
+          // Vault chest juice: slam → shockwave → stars → dust
+          hitstop(0.08);
+          shake(8);
+          flash("level", 0.16);
+          ring(pk.x, pk.y, "#ffd23a", 55);
+          if (typeof starBurst === "function") starBurst(pk.x, pk.y, "#ffd23a", 12);
+          burst(pk.x, pk.y, "#f0b43a", 22, 220);
+          burst(pk.x, pk.y, "#fff8e0", 10, 90);
+          floatText(pk.x, pk.y - 18, "CHEST!", "#ffd23a");
           p.hp = Math.min(p.maxHp, p.hp + 24);
-          shake(4);
-          flash("heal", 0.12);
+          state.slimeRun += 8;
           SFX.upgrade();
         }
       }
@@ -2518,6 +2629,7 @@
     $("base-slime").innerHTML = `<span class="slime-dot"></span> ${save.slime}`;
     if ($("base-rare")) $("base-rare").textContent = `Rare ${save.rare || 0}`;
     if ($("goal-banner")) $("goal-banner").textContent = Meta.nextGoal(save);
+    refreshDailyUI();
     renderZones();
 
     $("viz-hut").classList.toggle("unlocked", save.buildings.hut > 0);
@@ -2745,6 +2857,8 @@
   $("btn-base-menu").addEventListener("click", () => {
     SFX.ui();
     state.mode = "title";
+    if ($("title-tagline")) $("title-tagline").textContent = pick(TITLE_LINES);
+    refreshDailyUI();
     showScreen("title");
   });
   $("btn-pause").addEventListener("click", togglePause);
@@ -2761,6 +2875,25 @@
   $("btn-abandon").addEventListener("click", () => endRun(false));
   $("btn-to-base").addEventListener("click", goBase);
   $("btn-retry").addEventListener("click", startRun);
+  if ($("btn-double")) {
+    $("btn-double").addEventListener("click", () => {
+      SFX.ui();
+      doubleSlimeReward();
+    });
+  }
+  if ($("btn-daily")) {
+    $("btn-daily").addEventListener("click", () => {
+      const r = Meta.claimDaily(save);
+      if (!r) {
+        toast("Already claimed today");
+        return;
+      }
+      persist();
+      refreshDailyUI();
+      toast(`Daily +${r.amount} slime · streak ${r.streak}${r.rareBonus ? " + Rare!" : ""}`);
+      SFX.upgrade();
+    });
+  }
 
   document.querySelectorAll("#base-tabs .tab").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -2776,6 +2909,10 @@
   }
 
   Meta.syncUnlocks(save);
+  Meta.tickLogin(save);
+  persist();
+  if ($("title-tagline")) $("title-tagline").textContent = pick(TITLE_LINES);
+  refreshDailyUI();
   showScreen("title");
   state.mode = "title";
 })();

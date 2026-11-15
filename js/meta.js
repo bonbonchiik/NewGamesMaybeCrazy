@@ -258,7 +258,88 @@ window.BogMeta = (() => {
       milestones: [],
       lastFarmAt: Date.now(),
       hardMode: false,
+      // Vault retention: daily claim + streak + 3 daily bog quests
+      dailyDay: "",
+      dailyClaimed: false,
+      streak: 0,
+      bestStreak: 0,
+      lastLoginDay: "",
+      dailyQuests: { day: "", kills: 0, runs: 0, slime: 0, claimed: false },
     };
+  }
+
+  function utcDayKey(ts = Date.now()) {
+    return new Date(ts).toISOString().slice(0, 10);
+  }
+
+  /** Login streak + roll daily quests if the UTC day rolled. */
+  function tickLogin(save) {
+    const day = utcDayKey();
+    if (save.lastLoginDay === day) {
+      if (!save.dailyQuests || save.dailyQuests.day !== day) {
+        save.dailyQuests = { day, kills: 0, runs: 0, slime: 0, claimed: false };
+      }
+      return { day, streakNew: false };
+    }
+    const yesterday = utcDayKey(Date.now() - 86400000);
+    if (save.lastLoginDay === yesterday) save.streak = (save.streak || 0) + 1;
+    else save.streak = 1;
+    save.bestStreak = Math.max(save.bestStreak || 0, save.streak);
+    save.lastLoginDay = day;
+    if (save.dailyDay !== day) {
+      save.dailyDay = day;
+      save.dailyClaimed = false;
+    }
+    save.dailyQuests = { day, kills: 0, runs: 0, slime: 0, claimed: false };
+    return { day, streakNew: true };
+  }
+
+  function dailyRewardAmount(save) {
+    return 25 + Math.min(40, (save.streak || 1) * 5);
+  }
+
+  function claimDaily(save) {
+    tickLogin(save);
+    if (save.dailyClaimed) return null;
+    const amount = dailyRewardAmount(save);
+    save.dailyClaimed = true;
+    save.slime += amount;
+    if ((save.streak || 0) >= 7) save.rare = (save.rare || 0) + 1;
+    return { amount, streak: save.streak, rareBonus: (save.streak || 0) >= 7 };
+  }
+
+  const DAILY_TARGETS = { kills: 40, runs: 2, slime: 60 };
+
+  function dailyQuestProgress(save) {
+    tickLogin(save);
+    const q = save.dailyQuests;
+    return {
+      kills: { cur: q.kills || 0, need: DAILY_TARGETS.kills },
+      runs: { cur: q.runs || 0, need: DAILY_TARGETS.runs },
+      slime: { cur: q.slime || 0, need: DAILY_TARGETS.slime },
+      done:
+        (q.kills || 0) >= DAILY_TARGETS.kills &&
+        (q.runs || 0) >= DAILY_TARGETS.runs &&
+        (q.slime || 0) >= DAILY_TARGETS.slime,
+      claimed: !!q.claimed,
+    };
+  }
+
+  function claimDailyQuests(save) {
+    const p = dailyQuestProgress(save);
+    if (!p.done || p.claimed) return null;
+    save.dailyQuests.claimed = true;
+    save.slime += 80;
+    save.rare = (save.rare || 0) + 1;
+    return { slime: 80, rare: 1 };
+  }
+
+  function trackDailyRun(save, { kills, slime }) {
+    tickLogin(save);
+    const q = save.dailyQuests;
+    q.kills = (q.kills || 0) + (kills || 0);
+    q.runs = (q.runs || 0) + 1;
+    q.slime = (q.slime || 0) + (slime || 0);
   }
 
   function rankXpNeeded(rank) {
@@ -385,6 +466,7 @@ window.BogMeta = (() => {
     GEAR,
     PETS,
     MILESTONES,
+    DAILY_TARGETS,
     defaultSave,
     rankXpNeeded,
     syncUnlocks,
@@ -394,5 +476,12 @@ window.BogMeta = (() => {
     collectIdle,
     claimMilestones,
     addRankXp,
+    utcDayKey,
+    tickLogin,
+    dailyRewardAmount,
+    claimDaily,
+    dailyQuestProgress,
+    claimDailyQuests,
+    trackDailyRun,
   };
 })();
