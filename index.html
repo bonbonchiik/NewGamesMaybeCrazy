@@ -115,6 +115,7 @@
       box-shadow:0 5px 0 #1a1520; flex:1; min-width:140px;
     }
     .big:active { transform:translateY(3px); box-shadow:0 2px 0 #1a1520; }
+    .big:disabled { opacity:.65; cursor:wait; transform:none; box-shadow:0 5px 0 #1a1520; }
     .big.ghost { background:#e8edf7; }
     .big.gold { background:#ffd84d; }
     .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0 14px; }
@@ -185,7 +186,7 @@
           <div class="tut-icon">$</div>
           <div class="tut-title">TAP PLAY TO START</div>
           <p>WASD move · walk into boxes & shelves · checkout at the register</p>
-          <div class="btn-row"><button class="big" onclick="startGame()">PLAY</button></div>
+          <div class="btn-row"><button class="big" id="playBtn" onclick="startGame()">PLAY</button></div>
         </div>
       </div>
       <div id="menu" class="overlay"><div class="card"><div class="tag">STORE MENU</div><h1 style="font-size:36px">EXTRAS</h1><div class="btn-row" style="margin-bottom:12px"><button class="big ghost" onclick="openPanel('skins')">OUTFITS</button><button class="big ghost" onclick="openPanel('decor')">DECOR</button><button class="big ghost" onclick="openPanel('wheel')">LUCKY WHEEL</button></div><div class="btn-row"><button class="big ghost" id="sfxBtn" onclick="toggleSfx()">SFX ON</button><button class="big ghost" id="bgmBtn" onclick="toggleBgm()">BGM ON</button><button class="big" onclick="toggleMenu()">BACK</button></div><div class="btn-row" style="margin-top:10px"><button class="big ghost" onclick="resetSave()">RESET SAVE…</button></div></div></div>
@@ -592,25 +593,34 @@
     setText('descStaff', upgrades.staff.level>=4 ? 'Pro helper' : upgrades.staff.level>=3 ? 'Train helper' : upgrades.staff.level>=2 ? 'Hire helper' : 'Prep hire');
   }
 
+  let startingGame = false;
   window.startGame = async function(){
-    if (!sdkReady) {
-      showToast('Loading…');
-      await initReady;
+    if (gameStarted || startingGame) return;
+    startingGame = true;
+    const playBtn = document.getElementById('playBtn');
+    if (playBtn) { playBtn.disabled = true; playBtn.textContent = 'LOADING…'; }
+    try {
+      if (!sdkReady) await initReady;
+      document.getElementById('boot').classList.remove('show');
+      load(); rebuildStore();
+      // ensure starter stock so first action is clear
+      shelves.forEach(s => { if (s.stock < 2) s.stock = Math.max(2, Math.floor(s.maxStock/2)); });
+      // leave one shelf hungry for tutorial
+      if (shelves[0]) shelves[0].stock = Math.max(0, shelves[0].stock-3);
+      gameStarted=true; paused=false; shiftEnded=false; shiftTime=0; shiftEarned=0; served=0; missed=0;
+      freeSpin=true; customers=[]; raccoons=[]; messes=[]; cashPiles=[]; particles=[]; floats=[];
+      player.x=490; player.y=300; player.carrying=[];
+      spawnT = 1.2; raccoonT = 28;
+      setObjective('Grab stock from the BACKROOM (left), fill empty shelves, then serve the register', 8);
+      cgStart(); updateHUD(); save();
+      try{ getAudio().resume?.(); }catch(e){}
+      showToast('Night #'+shiftNumber+' — keep shelves full');
+    } catch (e) {
+      startingGame = false;
+      if (playBtn) { playBtn.disabled = false; playBtn.textContent = 'PLAY'; }
+      showToast('Could not start — try again');
+      return;
     }
-    document.getElementById('boot').classList.remove('show');
-    load(); rebuildStore();
-    // ensure starter stock so first action is clear
-    shelves.forEach(s => { if (s.stock < 2) s.stock = Math.max(2, Math.floor(s.maxStock/2)); });
-    // leave one shelf hungry for tutorial
-    if (shelves[0]) shelves[0].stock = Math.max(0, shelves[0].stock-3);
-    gameStarted=true; paused=false; shiftEnded=false; shiftTime=0; shiftEarned=0; served=0; missed=0;
-    freeSpin=true; customers=[]; raccoons=[]; messes=[]; cashPiles=[]; particles=[]; floats=[];
-    player.x=490; player.y=300; player.carrying=[];
-    spawnT = 1.2; raccoonT = 28;
-    setObjective('Grab stock from the BACKROOM (left), fill empty shelves, then serve the register', 8);
-    cgStart(); updateHUD(); save();
-    try{ getAudio().resume?.(); }catch(e){}
-    showToast('Night #'+shiftNumber+' — keep shelves full');
   };
 
   function finishShift(){
