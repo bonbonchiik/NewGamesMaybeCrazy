@@ -9,6 +9,7 @@
   const SAVE_KEY = "bog_king_v3";
   const MAP = { w: 2400, h: 2400 };
   const Meta = window.BogMeta;
+  const SFX = window.BogAudio;
 
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -221,6 +222,10 @@
     }
     if ((e.code === "Escape" || e.code === "KeyP") && state.mode === "run") togglePause();
     else if (e.code === "Escape" && state.mode === "pause") togglePause();
+    if (e.code === "KeyM") {
+      const m = SFX.toggleMute();
+      if ($("btn-mute")) $("btn-mute").textContent = m ? "🔇" : "🔊";
+    }
   });
   window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
@@ -333,7 +338,21 @@
     won: false,
     combo: 0,
     comboT: 0,
+    hitstop: 0,
+    flashT: 0,
+    ripples: [],
+    tipI: 0,
+    tipT: 0,
+    slimeDisplay: 0,
   };
+
+  const RUN_TIPS = [
+    "Dash (Space) through packs — you're invincible mid-dash.",
+    "Hide behind stumps from gunner shots.",
+    "Poison Trail + mines = kite into explosions.",
+    "Chests heal — risk the detour when low.",
+    "Combos drop extra slime. Keep the chain going!",
+  ];
 
   function showScreen(name) {
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle("hidden", k !== name));
@@ -353,6 +372,31 @@
 
   function shake(amt = 6) {
     state.shake = Math.max(state.shake, amt);
+  }
+
+  function flash(kind = "hurt", t = 0.12) {
+    const el = $("fx-flash");
+    if (!el) return;
+    el.className = kind;
+    el.classList.remove("hidden");
+    state.flashT = t;
+  }
+
+  function hitstop(t = 0.04) {
+    state.hitstop = Math.max(state.hitstop, t);
+  }
+
+  function ripple(x, y, color = "rgba(120,180,160,0.35)") {
+    state.ripples.push({ x, y, r: 6, life: 0.45, color });
+  }
+
+  function showBossBanner(name) {
+    const el = $("boss-banner");
+    if (!el) return;
+    $("boss-banner-text").textContent = name.toUpperCase();
+    el.classList.remove("hidden");
+    clearTimeout(showBossBanner._t);
+    showBossBanner._t = setTimeout(() => el.classList.add("hidden"), 2200);
   }
 
   // ---------- Entities ----------
@@ -602,6 +646,9 @@
     state.enemies.push(boss);
     state.boss = boss;
     shake(10);
+    flash("boss", 0.22);
+    SFX.boss();
+    showBossBanner(z.boss);
     toast(`${z.boss} enters the fight!`);
   }
 
@@ -632,8 +679,9 @@
       e.x += n.x * knock;
       e.y += n.y * knock;
     }
-    if (dmg >= 4 && Math.random() < 0.35) {
-      floatText(e.x, e.y - e.r, `${Math.round(dmg)}`, "#d8ffb0");
+    if (dmg >= 3) {
+      SFX.hit();
+      if (Math.random() < 0.55) floatText(e.x, e.y - e.r, `${Math.round(dmg)}`, "#d8ffb0");
     }
     if (e.hp <= 0) killEnemy(e);
   }
@@ -643,8 +691,15 @@
     state.killed++;
     state.combo++;
     state.comboT = 1.6;
+    SFX.kill();
+    hitstop(e.boss ? 0.12 : 0.035);
     burst(e.x, e.y, e.color, 14, 200);
     ring(e.x, e.y, e.color, e.r * 2.2);
+    ripple(e.x, e.y, "rgba(180,220,140,0.4)");
+    if (state.combo === 5 || state.combo === 10 || state.combo === 20 || state.combo === 35) {
+      SFX.combo(state.combo);
+      toast(`COMBO x${state.combo}!`);
+    }
     dropLoot(e);
     if (ENEMY[e.type]?.deathPuddle) {
       state.puddles.push({
@@ -659,8 +714,10 @@
     }
     if (e.boss) {
       state.won = true;
-      save.bossKills++;
+      save.bossKills = (save.bossKills || 0) + 1;
       shake(16);
+      flash("level", 0.25);
+      SFX.win();
       endRun(true);
     }
   }
@@ -702,6 +759,9 @@
     p.inv = 0.65;
     p.hitFlash = 0.22;
     shake(7);
+    flash("hurt", 0.14);
+    SFX.hurt();
+    hitstop(0.05);
     burst(p.x, p.y, "#ff6b4a", 8);
     state.combo = 0;
     if (st.thorn > 0) {
@@ -735,6 +795,8 @@
     p.inv = Math.max(p.inv, 0.28);
     burst(p.x, p.y, "#8cff6e", 10, 120);
     ring(p.x, p.y, "rgba(140,255,110,0.5)", 30);
+    ripple(p.x, p.y);
+    SFX.dash();
   }
 
   function gainXp(amount) {
@@ -749,6 +811,9 @@
     }
     if (gained > 0) {
       state.levelQueue += gained;
+      SFX.level();
+      flash("level", 0.16);
+      shake(4);
       if (state.mode === "run") openLevelUp();
     }
   }
@@ -834,6 +899,7 @@
     }
     if (id === "armor") p.hp = Math.min(p.maxHp, p.hp + 14);
     updateAbilityIcons();
+    SFX.upgrade();
     toast(`${ABILITIES[id].icon} ${ABILITIES[id].name}`);
     if (state.levelQueue > 0) {
       openLevelUp();
@@ -963,6 +1029,12 @@
     updateAbilityIcons();
     showScreen("run");
     if ($("zone-badge")) $("zone-badge").textContent = z.name + (save.hardMode ? " HARD" : "");
+    state.slimeDisplay = 0;
+    state.ripples = [];
+    state.tipI = 0;
+    state.tipT = 12;
+    SFX.unlock();
+    SFX.ui();
     toast(`${z.name}: survive to ${formatTime(z.bossAt)}`);
   }
 
@@ -1011,6 +1083,7 @@
     `;
     if ($("result-goal")) $("result-goal").textContent = Meta.nextGoal(save);
     if (ms.length) toast(`Milestone: ${ms[0].label}`);
+    if (!won) SFX.lose();
     showScreen("result");
   }
 
@@ -1031,9 +1104,31 @@
       if (state.toastT <= 0) $("toast").classList.add("hidden");
     }
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+    if (state.flashT > 0) {
+      state.flashT -= dt;
+      if (state.flashT <= 0) {
+        const el = $("fx-flash");
+        if (el) el.classList.add("hidden");
+      }
+    }
     if (state.mode !== "run") return;
 
+    if (state.hitstop > 0) {
+      state.hitstop -= dt;
+      updateHud();
+      return;
+    }
+
     state.time += dt;
+    // coaching tips early in a run
+    if (state.tipT > 0) {
+      state.tipT -= dt;
+      if (state.tipT <= 0 && state.tipI < RUN_TIPS.length && state.time < 70) {
+        toast(RUN_TIPS[state.tipI]);
+        state.tipI++;
+        state.tipT = 18;
+      }
+    }
     if (state.comboT > 0) {
       state.comboT -= dt;
       if (state.comboT <= 0) state.combo = 0;
@@ -1059,6 +1154,7 @@
       if (moveInput.x || moveInput.y) p.facing = Math.atan2(moveInput.y, moveInput.x);
     }
     resolveSolid(p, p.r);
+    if ((moveInput.x || moveInput.y) && Math.random() < dt * 3.5) ripple(p.x, p.y + p.r * 0.4);
     if (p.inv > 0) p.inv -= dt;
     if (p.hitFlash > 0) p.hitFlash -= dt;
     p.trailGhosts = p.trailGhosts.filter((g) => {
@@ -1107,6 +1203,7 @@
         }
         p.spitCd = st.spitRate;
         p.facing = a;
+        if (Math.random() < 0.45) SFX.spit();
       }
     }
 
@@ -1329,6 +1426,13 @@
         const mul = 1 + (save.buildings.farm >= 2 ? 0.12 : 0);
         const val = Math.ceil(pk.value * mul);
         state.slimeRun += val;
+        SFX.pickup();
+        const slimeEl = $("slime-count");
+        if (slimeEl) {
+          slimeEl.classList.remove("pop");
+          void slimeEl.offsetWidth;
+          slimeEl.classList.add("pop");
+        }
         gainXp(Math.ceil((pk.xp || 1) * st.xpMul));
         if (st.leech > 0 && !pk.chest) p.hp = Math.min(p.maxHp, p.hp + st.leech * 2);
         if (pk.chest) {
@@ -1336,6 +1440,8 @@
           floatText(pk.x, pk.y, "Chest!", "#f0b43a");
           p.hp = Math.min(p.maxHp, p.hp + 24);
           shake(4);
+          flash("heal", 0.12);
+          SFX.upgrade();
         }
       }
     }
@@ -1447,11 +1553,17 @@
       r.r += 80 * dt;
     }
     state.rings = state.rings.filter((r) => r.life > 0);
+    for (const r of state.ripples) {
+      r.life -= dt;
+      r.r += 55 * dt;
+    }
+    state.ripples = state.ripples.filter((r) => r.life > 0);
     for (const f of state.floats) {
       f.life -= dt;
       f.y -= 28 * dt;
     }
     state.floats = state.floats.filter((f) => f.life > 0);
+    state.slimeDisplay = lerp(state.slimeDisplay, state.slimeRun, Math.min(1, 10 * dt));
 
     // camera
     const tx = p.x - W / 2;
@@ -1468,7 +1580,10 @@
     m.dead = true;
     burst(m.x, m.y, "#f0b43a", 22, 240);
     ring(m.x, m.y, "rgba(240,180,58,0.7)", m.blast);
+    ripple(m.x, m.y, "rgba(240,180,58,0.45)");
     shake(8);
+    hitstop(0.05);
+    SFX.explode();
     for (const e of state.enemies) {
       if (e.hp <= 0) continue;
       if (Math.hypot(e.x - m.x, e.y - m.y) < m.blast + e.r) hurtEnemy(e, m.dmg, 26, m);
@@ -1555,9 +1670,14 @@
     $("xp-fill").style.transform = `scaleX(${clamp(p.xp / p.xpNext, 0, 1)})`;
     $("timer").textContent = formatTime(state.time);
     $("level-badge").textContent = `Lv ${p.level}`;
-    $("slime-count").innerHTML = `<span class="slime-dot"></span> ${state.slimeRun}`;
+    const sn = $("slime-num");
+    if (sn) sn.textContent = `${Math.round(state.slimeDisplay)}`;
+    else $("slime-count").innerHTML = `<span class="slime-dot"></span> ${state.slimeRun}`;
     const dashMax = playerStats().dashCd;
     $("dash-fill").style.transform = `scaleY(${1 - clamp(p.dashCd / Math.max(0.75, dashMax), 0, 1)})`;
+    // low HP pulse
+    const hpWrap = document.querySelector(".bar-wrap.hp");
+    if (hpWrap) hpWrap.classList.toggle("pulse", p.hp / p.maxHp < 0.28);
   }
 
   // ---------- Draw ----------
@@ -1591,6 +1711,7 @@
     if (abilityLvl("orbit") > 0) drawOrbit();
     if (abilityLvl("echo") > 0 && state.player.echo) drawEcho(state.player.echo);
     if (state.boss?.hp > 0) drawSpotlight(state.boss);
+    drawRipples();
     drawParticles();
     drawRings();
     drawFloats();
@@ -2341,6 +2462,18 @@
     ctx.fill();
   }
 
+  function drawRipples() {
+    for (const r of state.ripples) {
+      ctx.globalAlpha = clamp(r.life / 0.45, 0, 1) * 0.55;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r, r.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function drawParticles() {
     for (const pt of state.particles) {
       ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
@@ -2556,6 +2689,7 @@
     Meta.claimMilestones(save);
     persist();
     renderBase();
+    SFX.upgrade();
     toast(`${b.name} upgraded!`);
   }
 
@@ -2581,6 +2715,7 @@
     Meta.claimMilestones(save);
     persist();
     renderBase();
+    SFX.upgrade();
     toast(`${g.name} → Lv ${save.gear[id]}`);
   }
 
@@ -2613,21 +2748,37 @@
   requestAnimationFrame(frame);
 
   // ---------- Wire UI ----------
-  $("btn-play").addEventListener("click", goBase);
+  const unlockAudio = () => SFX.unlock();
+  window.addEventListener("pointerdown", unlockAudio, { once: true });
+  window.addEventListener("keydown", unlockAudio, { once: true });
+
+  $("btn-play").addEventListener("click", () => {
+    SFX.ui();
+    goBase();
+  });
   $("btn-howto").addEventListener("click", () => {
+    SFX.ui();
     state.mode = "howto";
     showScreen("howto");
   });
   $("btn-howto-back").addEventListener("click", () => {
+    SFX.ui();
     state.mode = "title";
     showScreen("title");
   });
   $("btn-start-run").addEventListener("click", startRun);
   $("btn-base-menu").addEventListener("click", () => {
+    SFX.ui();
     state.mode = "title";
     showScreen("title");
   });
   $("btn-pause").addEventListener("click", togglePause);
+  if ($("btn-mute")) {
+    $("btn-mute").addEventListener("click", () => {
+      const m = SFX.toggleMute();
+      $("btn-mute").textContent = m ? "🔇" : "🔊";
+    });
+  }
   $("btn-resume").addEventListener("click", () => {
     state.mode = "run";
     showScreen("run");

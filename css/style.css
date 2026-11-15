@@ -79,6 +79,50 @@ html, body {
   background: rgba(8, 10, 6, 0.72);
   z-index: 5;
   overflow: auto;
+  animation: screen-in 0.18s steps(2);
+}
+
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#fx-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+#fx-flash.hurt { background: rgba(220, 50, 30, 0.28); }
+#fx-flash.level { background: rgba(140, 255, 110, 0.22); }
+#fx-flash.boss { background: rgba(240, 180, 60, 0.2); }
+#fx-flash.heal { background: rgba(100, 220, 140, 0.18); }
+
+#boss-banner {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  padding: 10px 22px;
+  background: #0a0a0a;
+  border: 4px solid #000;
+  outline: 3px solid var(--danger);
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 3vw, 1.6rem);
+  color: var(--gold);
+  text-shadow: 2px 2px 0 #000;
+  box-shadow: var(--hard);
+  animation: boss-slam 0.35s steps(3);
+  white-space: nowrap;
+}
+
+@keyframes boss-slam {
+  from { transform: translateX(-50%) scale(1.4); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
 }
 
 .mist { display: none; }
@@ -348,6 +392,7 @@ h2 { font-size: clamp(1.5rem, 4.5vw, 2.1rem); }
   background: radial-gradient(circle at 30% 30%, #c8f090, var(--slime-dk));
   border: 2px solid #000;
   display: inline-block;
+  transition: transform 0.12s steps(2);
 }
 
 #ability-icons {
@@ -416,21 +461,29 @@ h2 { font-size: clamp(1.5rem, 4.5vw, 2.1rem); }
   transform: scaleY(1);
 }
 
-#btn-pause {
-  width: 40px;
-  height: 40px;
+#btn-pause, #btn-mute {
+  width: 44px;
+  height: 44px;
   border-radius: 2px;
   border: 3px solid #000;
   background: linear-gradient(180deg, #4a3a28, #2e2218);
   color: var(--cream);
-  font-size: 0.8rem;
+  font-size: 1rem;
   cursor: pointer;
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
 }
 
-#btn-pause:active {
+#btn-pause:active, #btn-mute:active {
   transform: translate(2px, 2px);
   box-shadow: 0 0 0 #000;
+}
+
+#slime-count.pop .slime-dot {
+  transform: scale(1.35);
+}
+
+.bar-wrap.pulse {
+  outline: 2px solid var(--gold);
 }
 
 /* Joystick */

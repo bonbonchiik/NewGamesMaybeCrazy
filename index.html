@@ -14,6 +14,8 @@
 <body>
   <div id="app">
     <canvas id="game" width="1280" height="720"></canvas>
+    <div id="fx-flash" class="hidden"></div>
+    <div id="boss-banner" class="hidden"><span id="boss-banner-text">BOSS</span></div>
 
     <div id="hud" class="hidden">
       <div class="hud-top">
@@ -32,10 +34,11 @@
         </div>
       </div>
       <div class="hud-bottom">
-        <div id="slime-count"><span class="slime-dot"></span> 0</div>
+        <div id="slime-count"><span class="slime-dot"></span> <span id="slime-num">0</span></div>
         <div id="ability-icons"></div>
         <div class="hud-actions">
           <div id="dash-meter" title="Dash (Space / Shift)"><div id="dash-fill"></div></div>
+          <button id="btn-mute" type="button" aria-label="Mute">🔊</button>
           <button id="btn-pause" type="button" aria-label="Pause">❚❚</button>
         </div>
       </div>
@@ -163,6 +166,7 @@
   </div>
 
   <script src="js/meta.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
