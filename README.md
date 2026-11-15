@@ -1,30 +1,30 @@
-# Король топи
+# Bog King
 
-Браузерный survivors + база: маленький болотный монстр защищает поселение, собирает слизь и собирает билд из способностей.
+Browser swamp survivors + base builder. Survive waves as a bog monster, pick wild abilities, then spend slime upgrading your settlement.
 
-## Запуск
+## Play
 
-Открой `index.html` в браузере или подними локальный сервер:
+Open `index.html`, or:
 
 ```bash
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Затем открой `http://127.0.0.1:8000`.
+Then visit `http://127.0.0.1:8000`.
 
-## Управление
+## Controls
 
-- **ПК:** WASD / стрелки
-- **Телефон:** виртуальный джойстик
-- Атака автоматическая (плевок слизи)
-- Пауза: `Esc` / `P`
+- **Move:** WASD / arrow keys (virtual joystick on phone)
+- **Dash:** Space / Shift (DASH button on phone)
+- **Attack:** automatic slime spit
+- **Pause:** Esc / P
 
-## MVP
+## MVP features
 
-- Забег с растущей сложностью и боссом «Король охотников»
-- 6+ способностей с уровнями (мины, яд, язык, броня, мухи, жадная слизь…)
-- Враги: черви, псы, охотники, стрелки, токсики
-- События: сундуки и яйцо питомца
-- База с 3 постройками и сохранением в `localStorage`
+- Growing difficulty run + Hunter King boss (~2:00)
+- Abilities: mines, poison trail, tongue, armor, flies, greedy slime, size, speed
+- Enemies: grubs, hounds, hunters, gunners, bile blobs
+- Chests, egg pet event, dash, combos
+- Base with 3 buildings and local save
 
-Подходит для прототипа под CrazyGames / Яндекс Игры: один HTML-вход, без обязательных зависимостей.
+Built for CrazyGames / Yandex Games style browser embedding — single HTML entry, no build step.

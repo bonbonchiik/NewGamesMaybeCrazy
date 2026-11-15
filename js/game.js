@@ -6,10 +6,9 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  const SAVE_KEY = "swamp_king_v1";
-  const MAP = { w: 2200, h: 2200 };
-  const RUN_TARGET = 180; // seconds until boss window opens strongly
-  const BOSS_AT = 150;
+  const SAVE_KEY = "bog_king_v2";
+  const MAP = { w: 2400, h: 2400 };
+  const BOSS_AT = 120;
 
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -23,31 +22,27 @@
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rand = (a, b) => a + Math.random() * (b - a);
-  const randi = (a, b) => Math.floor(rand(a, b + 1));
-  const len = (x, y) => Math.hypot(x, y);
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
   const norm = (x, y) => {
     const l = Math.hypot(x, y) || 1;
     return { x: x / l, y: y / l };
   };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
-  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const shuffle = (arr) => {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
+  const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  const lerp = (a, b, t) => a + (b - a) * t;
   const formatTime = (t) => {
     const s = Math.floor(t);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${m}:${r.toString().padStart(2, "0")}`;
+    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
   };
 
-  // ---------- Meta / Save ----------
+  // Deterministic deco for map tiles
+  const hash = (x, y) => {
+    let n = x * 374761393 + y * 668265263;
+    n = (n ^ (n >> 13)) * 1274126177;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+  };
+
+  // ---------- Save ----------
   const defaultSave = () => ({
     slime: 0,
     bestTime: 0,
@@ -57,31 +52,37 @@
     unlockedAbilities: ["spit", "mine", "trail", "flies"],
   });
 
-  let save = loadSave();
   function loadSave() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem("swamp_king_v1");
       if (!raw) return defaultSave();
-      return { ...defaultSave(), ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return {
+        ...defaultSave(),
+        ...parsed,
+        buildings: { ...defaultSave().buildings, ...(parsed.buildings || {}) },
+        unlockedAbilities: parsed.unlockedAbilities || defaultSave().unlockedAbilities,
+      };
     } catch {
       return defaultSave();
     }
   }
+  let save = loadSave();
   function persist() {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   }
 
   const BUILDINGS = {
     hut: {
-      name: "Хижина шамана",
+      name: "Shaman Hut",
       icon: "🛖",
-      costs: [25, 60, 120],
+      costs: [22, 55, 110],
       desc: (lvl) =>
         [
-          "Построить: откроет Липкий язык и Грязевую броню.",
-          "Ур.1: язык и броня доступны. Далее — чаще редкие способности.",
-          "Ур.2: чаще редкие способности. Далее — старт ближе к 2 уровню.",
-          "Ур.3: старт ближе ко 2 уровню. Максимум.",
+          "Build: unlock Sticky Tongue & Mud Armor.",
+          "Lv1: tongue & armor unlocked. Next: rarer ability odds.",
+          "Lv2: better rare rolls. Next: start near level 2.",
+          "Lv3: start near level 2. Maxed.",
         ][Math.min(lvl, 3)],
       apply(lvl) {
         if (lvl >= 1) {
@@ -91,28 +92,28 @@
       },
     },
     farm: {
-      name: "Грибная ферма",
+      name: "Mushroom Farm",
       icon: "🍄",
-      costs: [20, 50, 100],
+      costs: [18, 45, 90],
       desc: (lvl) =>
         [
-          "Построить: +8 слизи после каждого забега.",
-          "Ур.1: +8 слизи после забега. Далее — +18 и +10% сбора.",
-          "Ур.2: +18 слизи и +10% сбора. Далее — +30 и радиус +20%.",
-          "Ур.3: +30 слизи и радиус сбора +20%. Максимум.",
+          "Build: +10 slime after every run.",
+          "Lv1: +10 slime/run. Next: +22 & +12% gather.",
+          "Lv2: +22 slime & +12% gather. Next: +36 & pickup radius.",
+          "Lv3: +36 slime & +25% pickup radius. Maxed.",
         ][Math.min(lvl, 3)],
       apply() {},
     },
     totem: {
-      name: "Тотем болота",
+      name: "Bog Totem",
       icon: "🗿",
-      costs: [30, 70, 140],
+      costs: [28, 65, 130],
       desc: (lvl) =>
         [
-          "Построить: +15% к макс. HP.",
-          "Ур.1: +15% HP. Далее — +12% к урону слизи.",
-          "Ур.2: +урону слизи. Далее — Жадная слизь и чаще яйцо.",
-          "Ур.3: Жадная слизь и выше шанс яйца. Максимум.",
+          "Build: +18% max HP.",
+          "Lv1: +18% HP. Next: +15% slime damage.",
+          "Lv2: +slime damage. Next: Greedy Slime & more egg events.",
+          "Lv3: Greedy Slime unlocked + egg chance. Maxed.",
         ][Math.min(lvl, 3)],
       apply(lvl) {
         if (lvl >= 3 && !save.unlockedAbilities.includes("greed")) {
@@ -122,71 +123,79 @@
     },
   };
 
-  // ---------- Abilities ----------
   const ABILITIES = {
     spit: {
       id: "spit",
-      name: "Плевок слизи",
+      name: "Slime Spit",
       icon: "💧",
       max: 5,
-      desc: (lvl) => `Автоатака. Урон и скорость растут. Ур. ${lvl}`,
+      desc: (lvl) => `Core auto-attack. More damage & fire rate. Lv ${lvl}`,
+      synergy: "Pairs with everything",
       always: true,
     },
     mine: {
       id: "mine",
-      name: "Грибная мина",
+      name: "Mushroom Mine",
       icon: "💣",
       max: 5,
-      desc: (lvl) => `Оставляет взрывной гриб. Больше мин и урона. Ур. ${lvl}`,
+      desc: (lvl) => `Drop exploding mushrooms. More mines & blast. Lv ${lvl}`,
+      synergy: "Great with Tongue + Trail",
     },
     trail: {
       id: "trail",
-      name: "Ядовитый след",
+      name: "Poison Trail",
       icon: "☠️",
       max: 5,
-      desc: (lvl) => `Лужи яда за тобой. Дольше и сильнее. Ур. ${lvl}`,
+      desc: (lvl) => `Leave toxic puddles that slow & melt. Lv ${lvl}`,
+      synergy: "Kite packs through your path",
     },
     tongue: {
       id: "tongue",
-      name: "Липкий язык",
+      name: "Sticky Tongue",
       icon: "👅",
       max: 5,
-      desc: (lvl) => `Притягивает врага и бьёт. Чаще и дальше. Ур. ${lvl}`,
+      desc: (lvl) => `Yank a foe in and smack them. Lv ${lvl}`,
+      synergy: "Pull elites into mines/poison",
     },
     armor: {
       id: "armor",
-      name: "Грязевая броня",
+      name: "Mud Armor",
       icon: "🛡️",
       max: 5,
-      desc: (lvl) => `Меньше входящего урона. Ур. ${lvl}`,
+      desc: (lvl) => `Take less damage. Small heal on pick. Lv ${lvl}`,
+      synergy: "Survive denser mid-game packs",
     },
     flies: {
       id: "flies",
-      name: "Болотные мухи",
+      name: "Bog Flies",
       icon: "🪰",
       max: 5,
-      desc: (lvl) => `Мухи кружат и жалят. Больше мух. Ур. ${lvl}`,
+      desc: (lvl) => `Orbiting flies that shred nearby enemies. Lv ${lvl}`,
+      synergy: "Insane with Size + Poison",
     },
     greed: {
       id: "greed",
-      name: "Жадная слизь",
+      name: "Greedy Slime",
       icon: "🧲",
       max: 5,
-      desc: (lvl) => `Радиус сбора слизи растёт. Ур. ${lvl}`,
+      desc: (lvl) => `Much larger slime pickup radius. Lv ${lvl}`,
+      synergy: "Fuel faster level-ups",
     },
     size: {
       id: "size",
-      name: "Разбухание",
+      name: "Swell Up",
       icon: "🟢",
       max: 4,
-      desc: (lvl) => `Ты больше, HP и ударная сила выше. Ур. ${lvl}`,
+      desc: (lvl) => `Grow bigger — more HP & impact. Lv ${lvl}`,
+      synergy: "Flies become a death cloud",
     },
     speed: {
       id: "speed",
-      name: "Топкие лапы",
+      name: "Boggy Legs",
       icon: "👟",
       max: 4,
-      desc: (lvl) => `Скорость движения. Ур. ${lvl}`,
+      desc: (lvl) => `Move faster through the muck. Lv ${lvl}`,
+      synergy: "Poison trail kiting machine",
     },
   };
 
@@ -196,14 +205,16 @@
   let joyActive = false;
   let joyId = null;
   const joy = { x: 0, y: 0 };
+  let dashPressed = false;
 
   window.addEventListener("keydown", (e) => {
     keys[e.code] = true;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
-      e.preventDefault();
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && state.mode === "run") {
+      dashPressed = true;
     }
-    if (e.code === "Escape" && state.mode === "run") togglePause();
-    if (e.code === "KeyP" && state.mode === "run") togglePause();
+    if ((e.code === "Escape" || e.code === "KeyP") && state.mode === "run") togglePause();
+    else if (e.code === "Escape" && state.mode === "pause") togglePause();
   });
   window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
@@ -212,11 +223,12 @@
   const joyZone = $("joystick-zone");
   const joyKnob = $("joystick-knob");
   const joyBase = $("joystick-base");
+  const dashBtn = $("dash-btn");
 
   function setJoy(dx, dy) {
-    const max = 34;
-    const l = Math.hypot(dx, dy);
-    const s = l > max ? max / l : 1;
+    const max = 36;
+    const l = Math.hypot(dx, dy) || 1;
+    const s = Math.min(1, max / l);
     joy.x = (dx * s) / max;
     joy.y = (dy * s) / max;
     joyKnob.style.transform = `translate(${dx * s}px, ${dy * s}px)`;
@@ -228,12 +240,9 @@
     joyId = null;
     joyKnob.style.transform = "translate(0,0)";
   }
-
   function joyPos(e) {
     const r = joyBase.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    return { x: e.clientX - cx, y: e.clientY - cy };
+    return { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
   }
 
   joyZone.addEventListener("pointerdown", (e) => {
@@ -254,6 +263,10 @@
   };
   joyZone.addEventListener("pointerup", endJoy);
   joyZone.addEventListener("pointercancel", endJoy);
+  dashBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    dashPressed = true;
+  });
 
   function isTouchUi() {
     return matchMedia("(hover: none), (pointer: coarse)").matches || window.innerWidth <= 720;
@@ -266,21 +279,26 @@
     if (keys.KeyS || keys.ArrowDown) y += 1;
     if (keys.KeyA || keys.ArrowLeft) x -= 1;
     if (keys.KeyD || keys.ArrowRight) x += 1;
-    if (joyActive || Math.abs(joy.x) + Math.abs(joy.y) > 0.05) {
+    if (joyActive || Math.abs(joy.x) + Math.abs(joy.y) > 0.04) {
       x += joy.x;
       y += joy.y;
     }
-    const n = norm(x, y);
-    moveInput.x = x === 0 && y === 0 ? 0 : n.x;
-    moveInput.y = x === 0 && y === 0 ? 0 : n.y;
+    if (x === 0 && y === 0) {
+      moveInput.x = 0;
+      moveInput.y = 0;
+    } else {
+      const n = norm(x, y);
+      moveInput.x = n.x;
+      moveInput.y = n.y;
+    }
   }
 
-  // ---------- Game state ----------
+  // ---------- State ----------
   const state = {
-    mode: "title", // title | base | run | levelup | pause | result
+    mode: "title",
     time: 0,
-    dt: 0,
     camera: { x: 0, y: 0 },
+    shake: 0,
     player: null,
     enemies: [],
     bullets: [],
@@ -289,8 +307,10 @@
     mines: [],
     puddles: [],
     particles: [],
-    obstacles: [],
+    rings: [],
     floats: [],
+    obstacles: [],
+    decor: [],
     egg: null,
     pet: null,
     boss: null,
@@ -299,49 +319,49 @@
     eventAcc: 0,
     killed: 0,
     slimeRun: 0,
-    slimeBanked: 0,
     levelChoices: [],
     levelQueue: 0,
     result: null,
     toastT: 0,
-    toastMsg: "",
     bossSpawned: false,
     won: false,
+    combo: 0,
+    comboT: 0,
   };
 
   function showScreen(name) {
-    Object.entries(screens).forEach(([k, el]) => {
-      el.classList.toggle("hidden", k !== name);
-    });
-    const inRun = name === "run" || name === "levelup" || name === "pause";
-    $("hud").classList.toggle("hidden", !inRun && name !== "levelup" && name !== "pause");
-    if (name === "run") $("hud").classList.remove("hidden");
-    if (name === "levelup" || name === "pause") $("hud").classList.remove("hidden");
+    Object.entries(screens).forEach(([k, el]) => el.classList.toggle("hidden", k !== name));
+    const inHud = name === "run" || name === "levelup" || name === "pause";
+    $("hud").classList.toggle("hidden", !inHud);
     joyZone.classList.toggle("hidden", name !== "run" || !isTouchUi());
+    dashBtn.classList.toggle("hidden", name !== "run" || !isTouchUi());
     if (name !== "run") resetJoy();
   }
 
   function toast(msg, t = 2.2) {
-    state.toastMsg = msg;
     state.toastT = t;
     const el = $("toast");
     el.textContent = msg;
     el.classList.remove("hidden");
   }
 
-  // ---------- World helpers ----------
+  function shake(amt = 6) {
+    state.shake = Math.max(state.shake, amt);
+  }
+
+  // ---------- Entities ----------
   function makePlayer() {
-    const hpBonus = 1 + save.buildings.totem * 0.15;
+    const hpBonus = 1 + save.buildings.totem * 0.18;
     const p = {
       x: MAP.w / 2,
       y: MAP.h / 2,
-      r: 16,
-      hp: 100 * hpBonus,
-      maxHp: 100 * hpBonus,
-      speed: 165,
+      r: 18,
+      hp: 110 * hpBonus,
+      maxHp: 110 * hpBonus,
+      speed: 185,
       level: 1,
       xp: 0,
-      xpNext: 8,
+      xpNext: 7,
       inv: 0,
       facing: 0,
       abilities: { spit: 1 },
@@ -351,11 +371,13 @@
       trailAcc: 0,
       flyAngle: 0,
       hitFlash: 0,
+      bob: 0,
+      dashCd: 0,
+      dashT: 0,
+      dashDir: { x: 1, y: 0 },
+      trailGhosts: [],
     };
-    if (save.buildings.hut >= 3) {
-      // start with bonus XP toward level 2
-      p.xp = p.xpNext - 1;
-    }
+    if (save.buildings.hut >= 3) p.xp = p.xpNext - 1;
     return p;
   }
 
@@ -364,7 +386,6 @@
   }
 
   function playerStats() {
-    const p = state.player;
     const spit = abilityLvl("spit");
     const armor = abilityLvl("armor");
     const size = abilityLvl("size");
@@ -372,54 +393,61 @@
     const greed = abilityLvl("greed");
     const trail = abilityLvl("trail");
     const flies = abilityLvl("flies");
-    const dmgMul = 1 + save.buildings.totem * 0.12 + size * 0.12;
-    const farmGreed = save.buildings.farm >= 2 ? 0.1 : 0;
-    const farmRad = save.buildings.farm >= 3 ? 0.2 : 0;
+    const mine = abilityLvl("mine");
+    const tongue = abilityLvl("tongue");
+    const dmgMul = 1 + save.buildings.totem * 0.15 + size * 0.14;
+    const farmGreed = save.buildings.farm >= 2 ? 0.12 : 0;
+    const farmRad = save.buildings.farm >= 3 ? 0.25 : 0;
     return {
-      spitDmg: (8 + spit * 4) * dmgMul,
-      spitRate: Math.max(0.18, 0.55 - spit * 0.06),
-      spitRange: 220 + spit * 25 + size * 15,
-      spitSpeed: 320 + spit * 20,
-      moveSpeed: p.speed * (1 + speed * 0.1) * (1 + size * 0.03),
-      radius: 16 + size * 3,
-      damageTaken: Math.max(0.35, 1 - armor * 0.12),
-      pickup: 70 * (1 + greed * 0.28 + farmRad) * (1 + farmGreed),
-      trailDmg: (6 + trail * 3) * dmgMul,
-      trailSlow: 0.45 + trail * 0.05,
-      mineDmg: (28 + abilityLvl("mine") * 12) * dmgMul,
-      mineR: 55 + abilityLvl("mine") * 8,
-      tongueDmg: (14 + abilityLvl("tongue") * 8) * dmgMul,
-      tongueRange: 140 + abilityLvl("tongue") * 25,
-      flyCount: Math.min(8, 2 + flies),
-      flyDmg: (4 + flies * 2.5) * dmgMul,
-      flyOrbit: 42 + flies * 8 + size * 4,
+      spitDmg: (10 + spit * 5) * dmgMul,
+      spitRate: Math.max(0.16, 0.48 - spit * 0.055),
+      spitRange: 250 + spit * 28 + size * 18,
+      spitSpeed: 380 + spit * 25,
+      moveSpeed: 185 * (1 + speed * 0.12) * (1 + size * 0.02),
+      radius: 18 + size * 3.5,
+      damageTaken: Math.max(0.32, 1 - armor * 0.13),
+      pickup: 85 * (1 + greed * 0.32 + farmRad) * (1 + farmGreed),
+      trailDmg: (8 + trail * 4) * dmgMul,
+      trailSlow: 0.4 + trail * 0.06,
+      mineDmg: (36 + mine * 14) * dmgMul,
+      mineR: 62 + mine * 10,
+      tongueDmg: (18 + tongue * 9) * dmgMul,
+      tongueRange: 160 + tongue * 28,
+      flyCount: Math.min(9, 2 + flies),
+      flyDmg: (5.5 + flies * 3) * dmgMul,
+      flyOrbit: 46 + flies * 9 + size * 5,
     };
   }
 
   function spawnObstacles() {
     const list = [];
-    for (let i = 0; i < 48; i++) {
-      const x = rand(120, MAP.w - 120);
-      const y = rand(120, MAP.h - 120);
-      if (Math.hypot(x - MAP.w / 2, y - MAP.h / 2) < 180) continue;
+    for (let i = 0; i < 56; i++) {
+      const x = rand(140, MAP.w - 140);
+      const y = rand(140, MAP.h - 140);
+      if (Math.hypot(x - MAP.w / 2, y - MAP.h / 2) < 220) continue;
       list.push({
         x,
         y,
-        r: rand(22, 40),
-        kind: Math.random() < 0.55 ? "stump" : "rock",
+        r: rand(24, 44),
+        kind: Math.random() < 0.5 ? "stump" : "rock",
+        rot: rand(0, Math.PI),
       });
     }
     return list;
   }
 
-  function solidAt(x, y, r, skipEgg = false) {
-    for (const o of state.obstacles) {
-      if (Math.hypot(o.x - x, o.y - y) < o.r + r) return true;
+  function spawnDecor() {
+    const list = [];
+    for (let i = 0; i < 120; i++) {
+      list.push({
+        x: rand(40, MAP.w - 40),
+        y: rand(40, MAP.h - 40),
+        kind: pick(["reed", "lily", "mush", "bubble"]),
+        s: rand(0.7, 1.4),
+        a: rand(0, Math.PI * 2),
+      });
     }
-    if (!skipEgg && state.egg && state.egg.alive) {
-      if (Math.hypot(state.egg.x - x, state.egg.y - y) < state.egg.r + r) return true;
-    }
-    return false;
+    return list;
   }
 
   function resolveSolid(ent, r) {
@@ -432,112 +460,75 @@
         ent.y = o.y + n.y * min;
       }
     }
-    ent.x = clamp(ent.x, r, MAP.w - r);
-    ent.y = clamp(ent.y, r, MAP.h - r);
+    ent.x = clamp(ent.x, r + 8, MAP.w - r - 8);
+    ent.y = clamp(ent.y, r + 8, MAP.h - r - 8);
   }
 
-  // ---------- Enemies ----------
   const ENEMY = {
-    grub: {
-      name: "Червь",
-      hp: 18,
-      speed: 70,
-      dmg: 8,
-      r: 12,
-      xp: 2,
-      slime: 1,
-      color: "#6bb86a",
-    },
-    dog: {
-      name: "Пёс",
-      hp: 22,
-      speed: 145,
-      dmg: 10,
-      r: 13,
-      xp: 3,
-      slime: 1,
-      color: "#c4a06a",
-    },
-    hunter: {
-      name: "Охотник",
-      hp: 70,
-      speed: 55,
-      dmg: 16,
-      r: 16,
-      xp: 6,
-      slime: 3,
-      color: "#8a5a3a",
-    },
+    grub: { name: "Bog Grub", hp: 14, speed: 78, dmg: 7, r: 13, xp: 2, slime: 1, color: "#6ecf6a" },
+    dog: { name: "Hound", hp: 20, speed: 165, dmg: 9, r: 14, xp: 3, slime: 1, color: "#d2a56a" },
+    hunter: { name: "Hunter", hp: 78, speed: 58, dmg: 14, r: 17, xp: 7, slime: 3, color: "#9a6340" },
     shooter: {
-      name: "Стрелок",
-      hp: 35,
-      speed: 60,
-      dmg: 8,
-      r: 14,
+      name: "Gunner",
+      hp: 32,
+      speed: 62,
+      dmg: 7,
+      r: 15,
       xp: 5,
       slime: 2,
-      color: "#5a6a8a",
+      color: "#6a7ea0",
       ranged: true,
-      range: 260,
-      shootCd: 1.6,
+      range: 280,
+      shootCd: 1.45,
     },
-    toxic: {
-      name: "Токсик",
-      hp: 40,
-      speed: 75,
-      dmg: 12,
-      r: 14,
-      xp: 5,
-      slime: 2,
-      color: "#c6d14a",
-      deathPuddle: true,
-    },
+    toxic: { name: "Bile Blob", hp: 38, speed: 80, dmg: 11, r: 15, xp: 5, slime: 2, color: "#c8d24a", deathPuddle: true },
   };
 
   function spawnEnemy(type, x, y) {
     const def = ENEMY[type];
+    const scale = 1 + state.time / 240;
     const e = {
       type,
       x,
       y,
       r: def.r,
-      hp: def.hp * (1 + state.time / 220),
-      maxHp: def.hp * (1 + state.time / 220),
+      hp: def.hp * scale,
+      maxHp: def.hp * scale,
       speed: def.speed,
       dmg: def.dmg,
       xp: def.xp,
       slime: def.slime,
       color: def.color,
-      cd: rand(0.2, 1),
+      cd: rand(0.15, 0.9),
       slow: 1,
       flash: 0,
-      pull: 0,
+      bob: rand(0, Math.PI * 2),
       boss: false,
     };
     state.enemies.push(e);
     return e;
   }
 
-  function spawnAroundPlayer(type, distMin = 380, distMax = 560) {
+  function spawnAroundPlayer(type, distMin = 420, distMax = 620) {
     const p = state.player;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const a = rand(0, Math.PI * 2);
       const d = rand(distMin, distMax);
-      const x = clamp(p.x + Math.cos(a) * d, 40, MAP.w - 40);
-      const y = clamp(p.y + Math.sin(a) * d, 40, MAP.h - 40);
-      if (!solidAt(x, y, 16)) return spawnEnemy(type, x, y);
+      const x = clamp(p.x + Math.cos(a) * d, 50, MAP.w - 50);
+      const y = clamp(p.y + Math.sin(a) * d, 50, MAP.h - 50);
+      if (Math.hypot(x - p.x, y - p.y) > 300) return spawnEnemy(type, x, y);
     }
-    return spawnEnemy(type, p.x + 400, p.y);
+    return spawnEnemy(type, p.x + 450, p.y);
   }
 
   function chooseEnemyType() {
     const t = state.time;
-    const pool = ["grub"];
-    if (t > 25) pool.push("dog", "dog");
-    if (t > 45) pool.push("hunter");
-    if (t > 70) pool.push("shooter", "dog");
-    if (t > 95) pool.push("toxic", "hunter", "shooter");
-    if (t > 120) pool.push("hunter", "shooter", "toxic", "dog");
+    const pool = ["grub", "grub"];
+    if (t > 18) pool.push("dog", "dog");
+    if (t > 35) pool.push("hunter");
+    if (t > 55) pool.push("shooter", "dog");
+    if (t > 75) pool.push("toxic", "hunter", "shooter");
+    if (t > 95) pool.push("hunter", "shooter", "toxic", "dog", "dog");
     return pick(pool);
   }
 
@@ -546,61 +537,62 @@
     state.bossSpawned = true;
     const p = state.player;
     const a = rand(0, Math.PI * 2);
-    const x = clamp(p.x + Math.cos(a) * 480, 80, MAP.w - 80);
-    const y = clamp(p.y + Math.sin(a) * 480, 80, MAP.h - 80);
     const boss = {
       type: "boss",
-      name: "Король охотников",
-      x,
-      y,
-      r: 34,
-      hp: 900,
-      maxHp: 900,
-      speed: 48,
-      dmg: 22,
-      xp: 40,
-      slime: 40,
+      name: "Hunter King",
+      x: clamp(p.x + Math.cos(a) * 520, 100, MAP.w - 100),
+      y: clamp(p.y + Math.sin(a) * 520, 100, MAP.h - 100),
+      r: 38,
+      hp: 1100,
+      maxHp: 1100,
+      speed: 52,
+      dmg: 20,
+      xp: 50,
+      slime: 50,
       color: "#3a2a1a",
       cd: 1,
       slow: 1,
       flash: 0,
-      pull: 0,
+      bob: 0,
       boss: true,
-      phase: 0,
       spotlightA: 0,
-      spotlightOn: true,
-      summonCd: 3,
+      summonCd: 2.5,
     };
     state.enemies.push(boss);
     state.boss = boss;
-    toast("Король охотников вышел на охоту!");
+    shake(10);
+    toast("The Hunter King enters the bog!");
   }
 
-  // ---------- Combat helpers ----------
+  // ---------- FX ----------
   function addParticle(x, y, color, life, vx, vy, size = 3) {
     state.particles.push({ x, y, color, life, max: life, vx, vy, size });
   }
-
-  function burst(x, y, color, n = 8) {
+  function burst(x, y, color, n = 10, speed = 160) {
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2);
-      const s = rand(40, 160);
-      addParticle(x, y, color, rand(0.25, 0.7), Math.cos(a) * s, Math.sin(a) * s, rand(2, 5));
+      const s = rand(speed * 0.3, speed);
+      addParticle(x, y, color, rand(0.25, 0.75), Math.cos(a) * s, Math.sin(a) * s, rand(2, 6));
     }
   }
-
-  function floatText(x, y, text, color = "#7dff6a") {
-    state.floats.push({ x, y, text, color, life: 0.9 });
+  function ring(x, y, color, r = 40) {
+    state.rings.push({ x, y, color, r, life: 0.35, max: 0.35 });
+  }
+  function floatText(x, y, text, color = "#8cff6e") {
+    state.floats.push({ x, y: y - 10, text, color, life: 0.85 });
   }
 
   function hurtEnemy(e, dmg, knock = 0, from = null) {
     if (e.hp <= 0) return;
     e.hp -= dmg;
-    e.flash = 0.12;
+    e.flash = 0.1;
     if (knock && from) {
       const n = norm(e.x - from.x, e.y - from.y);
       e.x += n.x * knock;
       e.y += n.y * knock;
+    }
+    if (dmg >= 4 && Math.random() < 0.35) {
+      floatText(e.x, e.y - e.r, `${Math.round(dmg)}`, "#d8ffb0");
     }
     if (e.hp <= 0) killEnemy(e);
   }
@@ -608,78 +600,107 @@
   function killEnemy(e) {
     e.hp = 0;
     state.killed++;
-    burst(e.x, e.y, e.color, 12);
+    state.combo++;
+    state.comboT = 1.6;
+    burst(e.x, e.y, e.color, 14, 200);
+    ring(e.x, e.y, e.color, e.r * 2.2);
     dropLoot(e);
-    if (e.deathPuddle || ENEMY[e.type]?.deathPuddle) {
+    if (ENEMY[e.type]?.deathPuddle) {
       state.puddles.push({
         x: e.x,
         y: e.y,
-        r: 42,
-        life: 4,
-        dmg: 10,
+        r: 46,
+        life: 4.5,
+        dmg: 11,
         enemy: true,
-        color: "rgba(180,170,40,0.35)",
+        color: "rgba(180,170,40,0.32)",
       });
     }
     if (e.boss) {
       state.won = true;
       save.bossKills++;
+      shake(16);
       endRun(true);
     }
   }
 
   function dropLoot(e) {
     const n = e.slime || 1;
-    for (let i = 0; i < n; i++) {
+    const comboBonus = state.combo >= 8 ? 1 : 0;
+    for (let i = 0; i < n + comboBonus; i++) {
       state.pickups.push({
-        x: e.x + rand(-10, 10),
-        y: e.y + rand(-10, 10),
-        r: 7,
+        x: e.x + rand(-14, 14),
+        y: e.y + rand(-14, 14),
+        r: 8,
         value: 1,
         xp: Math.ceil((e.xp || 2) / n),
         magnet: false,
+        bob: rand(0, 10),
       });
     }
-    if (Math.random() < 0.04) {
+    if (Math.random() < 0.05) {
       state.pickups.push({
         x: e.x,
         y: e.y,
-        r: 10,
-        value: 5,
-        xp: 8,
+        r: 11,
+        value: 6,
+        xp: 10,
         magnet: false,
         rare: true,
+        bob: 0,
       });
     }
   }
 
   function hurtPlayer(dmg) {
     const p = state.player;
-    if (p.inv > 0 || state.mode !== "run") return;
+    if (p.inv > 0 || p.dashT > 0 || state.mode !== "run") return;
     const st = playerStats();
     const dealt = Math.max(1, dmg * st.damageTaken);
     p.hp -= dealt;
-    p.inv = 0.55;
-    p.hitFlash = 0.2;
-    burst(p.x, p.y, "#e85a3a", 6);
+    p.inv = 0.65;
+    p.hitFlash = 0.22;
+    shake(7);
+    burst(p.x, p.y, "#ff6b4a", 8);
+    state.combo = 0;
     if (p.hp <= 0) {
       p.hp = 0;
       endRun(false);
     }
   }
 
+  function tryDash() {
+    const p = state.player;
+    if (!dashPressed) return;
+    dashPressed = false;
+    if (p.dashCd > 0 || p.dashT > 0) return;
+    let dx = moveInput.x;
+    let dy = moveInput.y;
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(p.facing);
+      dy = Math.sin(p.facing);
+    }
+    const n = norm(dx, dy);
+    p.dashDir = n;
+    p.dashT = 0.16;
+    p.dashCd = 1.35;
+    p.inv = Math.max(p.inv, 0.28);
+    burst(p.x, p.y, "#8cff6e", 10, 120);
+    ring(p.x, p.y, "rgba(140,255,110,0.5)", 30);
+  }
+
   function gainXp(amount) {
     const p = state.player;
     p.xp += amount;
-    let gainedLevels = 0;
+    let gained = 0;
     while (p.xp >= p.xpNext) {
       p.xp -= p.xpNext;
       p.level++;
-      p.xpNext = Math.floor(12 + p.level * 7 + p.level * p.level * 0.6);
-      gainedLevels++;
+      p.xpNext = Math.floor(8 + p.level * 5.5 + p.level * p.level * 0.45);
+      gained++;
     }
-    if (gainedLevels > 0) {
-      state.levelQueue += gainedLevels;
+    if (gained > 0) {
+      state.levelQueue += gained;
       if (state.mode === "run") openLevelUp();
     }
   }
@@ -702,25 +723,21 @@
     const pool = [];
     for (const id of Object.keys(ABILITIES)) {
       const ab = ABILITIES[id];
-      if (ab.always && (owned[id] || 0) >= ab.max) continue;
       if (!ab.always) {
         const unlocked = save.unlockedAbilities.includes(id) || id === "size" || id === "speed";
         if (!unlocked && !owned[id]) continue;
       }
       const lvl = owned[id] || 0;
       if (lvl >= ab.max) continue;
-      // weight new abilities a bit higher early, upgrades later
-      let w = lvl === 0 ? 1.3 : 1;
-      if (save.buildings.hut >= 2 && ["tongue", "armor", "mine", "trail", "flies"].includes(id)) w += 0.25;
+      let w = lvl === 0 ? 1.35 : 1;
+      if (save.buildings.hut >= 2 && ["tongue", "armor", "mine", "trail", "flies"].includes(id)) w += 0.3;
+      // nudge toward synergies already owned
+      if (owned.trail && (id === "mine" || id === "tongue" || id === "speed")) w += 0.35;
+      if (owned.flies && (id === "size" || id === "trail")) w += 0.35;
+      if (owned.mine && id === "tongue") w += 0.25;
       pool.push({ id, w });
     }
-    // ensure spit can upgrade
-    if (!pool.find((p) => p.id === "spit") && (owned.spit || 0) < ABILITIES.spit.max) {
-      pool.push({ id: "spit", w: 1 });
-    }
-    if (pool.length === 0) {
-      return [{ id: "spit", next: Math.min(ABILITIES.spit.max, (owned.spit || 1) + 1) }];
-    }
+    if (!pool.length) return [{ id: "spit", next: Math.min(5, (owned.spit || 1) + 1) }];
     const picks = [];
     const temp = pool.slice();
     for (let i = 0; i < 3 && temp.length; i++) {
@@ -749,8 +766,9 @@
       btn.innerHTML = `
         <div class="icon">${ab.icon}</div>
         <div class="name">${ab.name}</div>
-        <div class="lvl">${choice.next <= 1 ? "Новая способность" : "Уровень " + choice.next}</div>
+        <div class="lvl">${choice.next <= 1 ? "New ability" : "Level " + choice.next}</div>
         <div class="desc">${ab.desc(choice.next)}</div>
+        <div class="synergy">${ab.synergy || ""}</div>
       `;
       btn.addEventListener("click", () => pickUpgrade(choice.id));
       grid.appendChild(btn);
@@ -761,15 +779,12 @@
     const p = state.player;
     p.abilities[id] = (p.abilities[id] || 0) + 1;
     if (id === "size") {
-      const st = playerStats();
       const ratio = p.hp / p.maxHp;
-      p.maxHp = 100 * (1 + save.buildings.totem * 0.15) * (1 + abilityLvl("size") * 0.15);
-      p.hp = Math.min(p.maxHp, p.maxHp * ratio + 12);
-      p.r = st.radius;
+      p.maxHp = 110 * (1 + save.buildings.totem * 0.18) * (1 + abilityLvl("size") * 0.16);
+      p.hp = Math.min(p.maxHp, p.maxHp * ratio + 16);
+      p.r = playerStats().radius;
     }
-    if (id === "armor") {
-      p.hp = Math.min(p.maxHp, p.hp + 10);
-    }
+    if (id === "armor") p.hp = Math.min(p.maxHp, p.hp + 14);
     updateAbilityIcons();
     toast(`${ABILITIES[id].icon} ${ABILITIES[id].name}`);
     if (state.levelQueue > 0) {
@@ -796,64 +811,50 @@
       });
   }
 
-  // ---------- Events ----------
   function maybeSpawnChest() {
     const p = state.player;
     const a = rand(0, Math.PI * 2);
-    const d = rand(220, 380);
-    const x = clamp(p.x + Math.cos(a) * d, 60, MAP.w - 60);
-    const y = clamp(p.y + Math.sin(a) * d, 60, MAP.h - 60);
+    const d = rand(240, 400);
     state.pickups.push({
-      x,
-      y,
-      r: 14,
-      value: 8,
-      xp: 15,
+      x: clamp(p.x + Math.cos(a) * d, 70, MAP.w - 70),
+      y: clamp(p.y + Math.sin(a) * d, 70, MAP.h - 70),
+      r: 15,
+      value: 10,
+      xp: 18,
       chest: true,
       magnet: false,
+      bob: 0,
     });
-    toast("Сундук появился на болоте");
+    toast("A chest washed ashore");
   }
 
   function maybeSpawnEgg() {
     if (state.egg || state.pet) return;
-    const chance = 0.55 + (save.buildings.totem >= 3 ? 0.25 : 0);
+    const chance = 0.6 + (save.buildings.totem >= 3 ? 0.25 : 0);
     if (Math.random() > chance) return;
     const p = state.player;
     const a = rand(0, Math.PI * 2);
-    const x = clamp(p.x + Math.cos(a) * 300, 80, MAP.w - 80);
-    const y = clamp(p.y + Math.sin(a) * 300, 80, MAP.h - 80);
     state.egg = {
-      x,
-      y,
-      r: 18,
-      hp: 80,
-      maxHp: 80,
+      x: clamp(p.x + Math.cos(a) * 320, 90, MAP.w - 90),
+      y: clamp(p.y + Math.sin(a) * 320, 90, MAP.h - 90),
+      r: 20,
+      hp: 90,
+      maxHp: 90,
       alive: true,
-      timer: 28,
-      defended: 0,
+      timer: 24,
     };
-    toast("Защити яйцо болотного существа!");
+    toast("Protect the bog egg!");
   }
 
   function hatchPet() {
     state.egg = null;
-    state.pet = {
-      x: state.player.x,
-      y: state.player.y,
-      r: 12,
-      cd: 0,
-      angle: 0,
-    };
-    toast("Питомец вылупился!");
+    state.pet = { x: state.player.x, y: state.player.y, r: 13, cd: 0, bob: 0 };
+    toast("Pet hatched!");
+    shake(5);
   }
 
-  // ---------- Run lifecycle ----------
+  // ---------- Run ----------
   function startRun() {
-    // farm passive
-    const farm = save.buildings.farm;
-    // applied on end mostly; passive between runs already in slime bank via previous end
-
     state.mode = "run";
     state.time = 0;
     state.enemies = [];
@@ -863,37 +864,40 @@
     state.mines = [];
     state.puddles = [];
     state.particles = [];
+    state.rings = [];
     state.floats = [];
     state.obstacles = spawnObstacles();
+    state.decor = spawnDecor();
     state.egg = null;
     state.pet = null;
     state.boss = null;
     state.spawnAcc = 0;
-    state.chestAcc = 18;
-    state.eventAcc = 35;
+    state.chestAcc = 16;
+    state.eventAcc = 28;
     state.killed = 0;
     state.slimeRun = 0;
-    state.slimeBanked = 0;
     state.bossSpawned = false;
     state.won = false;
     state.levelQueue = 0;
+    state.combo = 0;
+    state.comboT = 0;
+    state.shake = 0;
     state.player = makePlayer();
     state.camera.x = state.player.x - W / 2;
     state.camera.y = state.player.y - H / 2;
     updateAbilityIcons();
     showScreen("run");
-    toast("Держись ближе к кочкам…");
+    toast("Stay mobile. Dash through gaps.");
   }
 
   function endRun(won) {
     if (state.mode === "result") return;
-    const keptRatio = won ? 1 : 0.65;
+    const keptRatio = won ? 1 : 0.7;
     let gained = Math.floor(state.slimeRun * keptRatio);
-    if (save.buildings.farm >= 1) gained += 8;
-    if (save.buildings.farm >= 2) gained += 10;
-    if (save.buildings.farm >= 3) gained += 12;
-    if (won) gained += 40;
-    state.slimeBanked = gained;
+    if (save.buildings.farm >= 1) gained += 10;
+    if (save.buildings.farm >= 2) gained += 12;
+    if (save.buildings.farm >= 3) gained += 14;
+    if (won) gained += 50;
     save.slime += gained;
     save.runs++;
     save.bestTime = Math.max(save.bestTime, state.time);
@@ -901,22 +905,18 @@
 
     state.result = { won, gained, time: state.time, killed: state.killed, slimeRun: state.slimeRun };
     state.mode = "result";
-    $("result-eyebrow").textContent = won ? "болото твоё" : "забег окончен";
-    $("result-title").textContent = won ? "Победа!" : "Поражение";
+    $("result-eyebrow").textContent = won ? "bog claimed" : "run over";
+    $("result-title").textContent = won ? "Victory!" : "Defeat";
     $("result-text").textContent = won
-      ? "Король охотников повержен. Редкая слизь твоя."
-      : "Ты утащил часть слизи обратно на базу.";
+      ? "Hunter King down. Rare slime is yours."
+      : "You dragged some slime back to camp.";
     $("result-stats").innerHTML = `
-      <li><span>Время</span><span>${formatTime(state.time)}</span></li>
-      <li><span>Убито</span><span>${state.killed}</span></li>
-      <li><span>Слизь забега</span><span>${state.slimeRun}</span></li>
-      <li><span>Получено на базу</span><span>● ${gained}</span></li>
+      <li><span>Time</span><span>${formatTime(state.time)}</span></li>
+      <li><span>Kills</span><span>${state.killed}</span></li>
+      <li><span>Slime found</span><span>${state.slimeRun}</span></li>
+      <li><span>Banked</span><span><span class="slime-dot"></span> ${gained}</span></li>
     `;
     showScreen("result");
-  }
-
-  function abandonRun() {
-    endRun(false);
   }
 
   function togglePause() {
@@ -935,37 +935,57 @@
       state.toastT -= dt;
       if (state.toastT <= 0) $("toast").classList.add("hidden");
     }
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
     if (state.mode !== "run") return;
 
     state.time += dt;
+    if (state.comboT > 0) {
+      state.comboT -= dt;
+      if (state.comboT <= 0) state.combo = 0;
+    }
+
     readMove();
+    tryDash();
     const p = state.player;
     const st = playerStats();
     p.r = st.radius;
+    p.bob += dt * 6;
+    p.dashCd = Math.max(0, p.dashCd - dt);
 
-    // move
-    p.x += moveInput.x * st.moveSpeed * dt;
-    p.y += moveInput.y * st.moveSpeed * dt;
-    if (moveInput.x || moveInput.y) p.facing = Math.atan2(moveInput.y, moveInput.x);
+    // dash movement
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.x += p.dashDir.x * 780 * dt;
+      p.y += p.dashDir.y * 780 * dt;
+      p.trailGhosts.push({ x: p.x, y: p.y, life: 0.25 });
+    } else {
+      p.x += moveInput.x * st.moveSpeed * dt;
+      p.y += moveInput.y * st.moveSpeed * dt;
+      if (moveInput.x || moveInput.y) p.facing = Math.atan2(moveInput.y, moveInput.x);
+    }
     resolveSolid(p, p.r);
     if (p.inv > 0) p.inv -= dt;
     if (p.hitFlash > 0) p.hitFlash -= dt;
+    p.trailGhosts = p.trailGhosts.filter((g) => {
+      g.life -= dt;
+      return g.life > 0;
+    });
 
-    // trail
+    // poison trail
     if (abilityLvl("trail") > 0) {
       p.trailAcc += dt;
-      const interval = Math.max(0.12, 0.28 - abilityLvl("trail") * 0.025);
-      if (p.trailAcc >= interval && (moveInput.x || moveInput.y)) {
+      const interval = Math.max(0.1, 0.24 - abilityLvl("trail") * 0.02);
+      if (p.trailAcc >= interval && ((moveInput.x || moveInput.y) || p.dashT > 0)) {
         p.trailAcc = 0;
         state.puddles.push({
           x: p.x,
           y: p.y,
-          r: 26 + abilityLvl("trail") * 4,
-          life: 2.2 + abilityLvl("trail") * 0.45,
+          r: 28 + abilityLvl("trail") * 5,
+          life: 2.6 + abilityLvl("trail") * 0.5,
           dmg: st.trailDmg,
           slow: st.trailSlow,
           enemy: false,
-          color: "rgba(80,200,70,0.28)",
+          color: "rgba(70,210,90,0.3)",
         });
       }
     }
@@ -975,16 +995,21 @@
     if (p.spitCd <= 0) {
       const target = nearestEnemy(p, st.spitRange);
       if (target) {
-        const a = angle(p, target);
-        state.bullets.push({
-          x: p.x,
-          y: p.y,
-          vx: Math.cos(a) * st.spitSpeed,
-          vy: Math.sin(a) * st.spitSpeed,
-          r: 6 + abilityLvl("size"),
-          dmg: st.spitDmg,
-          life: 1.1,
-        });
+        const a = angleTo(p, target);
+        const spread = abilityLvl("spit") >= 4 ? 0.12 : 0;
+        const shots = abilityLvl("spit") >= 5 ? 3 : 1;
+        for (let i = 0; i < shots; i++) {
+          const ang = a + (shots === 1 ? 0 : (i - 1) * spread);
+          state.bullets.push({
+            x: p.x + Math.cos(ang) * (p.r * 0.6),
+            y: p.y + Math.sin(ang) * (p.r * 0.6),
+            vx: Math.cos(ang) * st.spitSpeed,
+            vy: Math.sin(ang) * st.spitSpeed,
+            r: 7 + abilityLvl("size") * 0.8,
+            dmg: st.spitDmg,
+            life: 1.05,
+          });
+        }
         p.spitCd = st.spitRate;
         p.facing = a;
       }
@@ -996,16 +1021,17 @@
       const maxMines = 2 + abilityLvl("mine");
       if (p.mineCd <= 0 && state.mines.filter((m) => !m.dead).length < maxMines) {
         state.mines.push({
-          x: p.x + rand(-8, 8),
-          y: p.y + rand(-8, 8),
-          r: 12,
-          arm: 0.4,
-          life: 12,
+          x: p.x + rand(-10, 10),
+          y: p.y + rand(-10, 10),
+          r: 13,
+          arm: 0.35,
+          life: 14,
           dmg: st.mineDmg,
           blast: st.mineR,
           dead: false,
+          pulse: 0,
         });
-        p.mineCd = Math.max(1.4, 3.2 - abilityLvl("mine") * 0.3);
+        p.mineCd = Math.max(1.2, 2.9 - abilityLvl("mine") * 0.28);
       }
     }
 
@@ -1015,33 +1041,23 @@
       if (p.tongueCd <= 0) {
         const t = nearestEnemy(p, st.tongueRange);
         if (t) {
-          const pull = 90 + abilityLvl("tongue") * 20;
+          const pull = 110 + abilityLvl("tongue") * 25;
           const n = norm(p.x - t.x, p.y - t.y);
-          t.x += n.x * pull * dt * 18;
-          t.y += n.y * pull * dt * 18;
-          t.pull = 0.15;
+          t.x += n.x * pull * 0.35;
+          t.y += n.y * pull * 0.35;
           hurtEnemy(t, st.tongueDmg, 0, p);
-          // visual tongue particle line
-          for (let i = 0; i < 5; i++) {
-            const f = i / 4;
-            addParticle(
-              p.x + (t.x - p.x) * f,
-              p.y + (t.y - p.y) * f,
-              "#ff8aa0",
-              0.2,
-              0,
-              0,
-              3
-            );
+          for (let i = 0; i < 6; i++) {
+            const f = i / 5;
+            addParticle(p.x + (t.x - p.x) * f, p.y + (t.y - p.y) * f, "#ff9ab0", 0.18, 0, 0, 3.5);
           }
-          p.tongueCd = Math.max(1.1, 2.8 - abilityLvl("tongue") * 0.28);
+          p.tongueCd = Math.max(0.95, 2.5 - abilityLvl("tongue") * 0.28);
         }
       }
     }
 
     // flies
     if (abilityLvl("flies") > 0) {
-      p.flyAngle += dt * (2.4 + abilityLvl("flies") * 0.35);
+      p.flyAngle += dt * (2.6 + abilityLvl("flies") * 0.4);
       const count = st.flyCount;
       for (let i = 0; i < count; i++) {
         const a = p.flyAngle + (i / count) * Math.PI * 2;
@@ -1049,9 +1065,7 @@
         const fy = p.y + Math.sin(a) * st.flyOrbit;
         for (const e of state.enemies) {
           if (e.hp <= 0) continue;
-          if (Math.hypot(e.x - fx, e.y - fy) < e.r + 10) {
-            hurtEnemy(e, st.flyDmg * dt * 3.2, 0, p);
-          }
+          if (Math.hypot(e.x - fx, e.y - fy) < e.r + 12) hurtEnemy(e, st.flyDmg * dt * 3.5, 0, p);
         }
       }
     }
@@ -1059,32 +1073,32 @@
     // pet
     if (state.pet) {
       const pet = state.pet;
-      const dx = p.x - pet.x;
-      const dy = p.y - pet.y;
-      pet.x += dx * 3.2 * dt;
-      pet.y += dy * 3.2 * dt;
+      pet.bob += dt * 5;
+      pet.x += (p.x - 28 - pet.x) * 4 * dt;
+      pet.y += (p.y + 10 - pet.y) * 4 * dt;
       pet.cd -= dt;
       if (pet.cd <= 0) {
-        const t = nearestEnemy(pet, 180);
+        const t = nearestEnemy(pet, 200);
         if (t) {
-          hurtEnemy(t, 12 + save.buildings.totem * 2, 8, pet);
-          burst(t.x, t.y, "#9dff7a", 4);
-          pet.cd = 0.55;
+          hurtEnemy(t, 16 + save.buildings.totem * 3, 12, pet);
+          burst(t.x, t.y, "#9dff7a", 5);
+          pet.cd = 0.48;
         }
       }
     }
 
-    // bullets
+    // player bullets
     for (const b of state.bullets) {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
+      addParticle(b.x, b.y, "rgba(140,255,110,0.45)", 0.15, 0, 0, b.r * 0.5);
       for (const e of state.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
-          hurtEnemy(e, b.dmg, 10, b);
+          hurtEnemy(e, b.dmg, 12, b);
           b.life = 0;
-          burst(b.x, b.y, "#7dff6a", 5);
+          burst(b.x, b.y, "#8cff6e", 6, 100);
           break;
         }
       }
@@ -1096,11 +1110,12 @@
       if (m.dead) continue;
       m.arm -= dt;
       m.life -= dt;
+      m.pulse += dt * 5;
       if (m.life <= 0) m.dead = true;
       if (m.arm > 0) continue;
       for (const e of state.enemies) {
         if (e.hp <= 0) continue;
-        if (Math.hypot(e.x - m.x, e.y - m.y) < e.r + m.r + 8) {
+        if (Math.hypot(e.x - m.x, e.y - m.y) < e.r + m.r + 10) {
           explodeMine(m);
           break;
         }
@@ -1112,14 +1127,12 @@
     for (const pud of state.puddles) {
       pud.life -= dt;
       if (pud.enemy) {
-        if (Math.hypot(pud.x - p.x, pud.y - p.y) < pud.r + p.r) {
-          hurtPlayer(pud.dmg * dt);
-        }
+        if (Math.hypot(pud.x - p.x, pud.y - p.y) < pud.r + p.r * 0.6) hurtPlayer(pud.dmg * dt);
       } else {
         for (const e of state.enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - pud.x, e.y - pud.y) < e.r + pud.r) {
-            e.slow = Math.min(e.slow, pud.slow || 0.5);
+            e.slow = Math.min(e.slow, pud.slow || 0.45);
             hurtEnemy(e, pud.dmg * dt, 0, pud);
           }
         }
@@ -1131,34 +1144,33 @@
     for (const e of state.enemies) {
       if (e.hp <= 0) continue;
       e.flash = Math.max(0, e.flash - dt);
-      e.slow = Math.min(1, e.slow + dt * 0.6);
-      const speed = e.speed * e.slow;
+      e.slow = Math.min(1, e.slow + dt * 0.7);
+      e.bob += dt * 4;
+      const speed = e.speed * e.slow * (e.boss ? 1 : 1);
 
-      if (e.boss) {
-        updateBoss(e, dt);
-      } else if (ENEMY[e.type]?.ranged) {
+      if (e.boss) updateBoss(e, dt);
+      else if (ENEMY[e.type]?.ranged) {
         const d = dist(e, p);
         const def = ENEMY[e.type];
-        if (d > def.range * 0.75) {
+        if (d > def.range * 0.72) {
           const n = norm(p.x - e.x, p.y - e.y);
           e.x += n.x * speed * dt;
           e.y += n.y * speed * dt;
-        } else if (d < def.range * 0.45) {
+        } else if (d < def.range * 0.4) {
           const n = norm(e.x - p.x, e.y - p.y);
           e.x += n.x * speed * dt;
           e.y += n.y * speed * dt;
         }
-        // line of sight blocked by obstacles reduces shooting
         e.cd -= dt;
         if (e.cd <= 0 && d < def.range && hasLos(e, p)) {
-          const a = angle(e, p);
+          const a = angleTo(e, p);
           state.enemyShots.push({
             x: e.x,
             y: e.y,
-            vx: Math.cos(a) * 240,
-            vy: Math.sin(a) * 240,
-            r: 5,
-            dmg: 12,
+            vx: Math.cos(a) * 260,
+            vy: Math.sin(a) * 260,
+            r: 5.5,
+            dmg: 11,
             life: 2,
           });
           e.cd = def.shootCd;
@@ -1171,36 +1183,31 @@
 
       resolveSolid(e, e.r);
 
-      // contact damage
-      if (Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.r) {
+      if (Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.r * 0.85) {
         hurtPlayer(e.dmg);
         const push = norm(p.x - e.x, p.y - e.y);
-        p.x += push.x * 18;
-        p.y += push.y * 18;
+        p.x += push.x * 22;
+        p.y += push.y * 22;
       }
 
-      // egg damage
-      if (state.egg && state.egg.alive && Math.hypot(e.x - state.egg.x, e.y - state.egg.y) < e.r + state.egg.r) {
-        state.egg.hp -= e.dmg * dt * 0.8;
+      if (state.egg?.alive && Math.hypot(e.x - state.egg.x, e.y - state.egg.y) < e.r + state.egg.r) {
+        state.egg.hp -= e.dmg * dt * 0.75;
         if (state.egg.hp <= 0) {
-          state.egg.alive = false;
-          toast("Яйцо разбито…");
-          burst(state.egg.x, state.egg.y, "#e8a63a", 10);
+          toast("The egg was smashed…");
+          burst(state.egg.x, state.egg.y, "#f0b43a", 12);
           state.egg = null;
         }
       }
     }
     state.enemies = state.enemies.filter((e) => e.hp > 0);
 
-    // enemy shots
     for (const s of state.enemyShots) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.life -= dt;
-      // blocked by obstacles
-      if (solidAt(s.x, s.y, s.r, true)) {
+      if (solidAt(s.x, s.y, s.r)) {
         s.life = 0;
-        burst(s.x, s.y, "#aaa", 3);
+        burst(s.x, s.y, "#ccc", 4, 60);
         continue;
       }
       if (Math.hypot(s.x - p.x, s.y - p.y) < s.r + p.r) {
@@ -1212,46 +1219,43 @@
 
     // pickups
     for (const pk of state.pickups) {
+      pk.bob += dt * 4;
       const d = dist(pk, p);
       if (d < st.pickup) pk.magnet = true;
       if (pk.magnet) {
         const n = norm(p.x - pk.x, p.y - pk.y);
-        pk.x += n.x * 320 * dt;
-        pk.y += n.y * 320 * dt;
+        const spd = 360 + (st.pickup - d);
+        pk.x += n.x * spd * dt;
+        pk.y += n.y * spd * dt;
       }
-      if (d < p.r + pk.r + 4) {
+      if (d < p.r + pk.r + 6) {
         pk.dead = true;
-        const mul = 1 + (save.buildings.farm >= 2 ? 0.1 : 0);
+        const mul = 1 + (save.buildings.farm >= 2 ? 0.12 : 0);
         const val = Math.ceil(pk.value * mul);
         state.slimeRun += val;
         gainXp(pk.xp || 1);
         if (pk.chest) {
-          burst(pk.x, pk.y, "#e8a63a", 14);
-          floatText(pk.x, pk.y, "Сундук!", "#e8a63a");
-          // heal a bit
-          p.hp = Math.min(p.maxHp, p.hp + 20);
-        } else if (pk.rare) {
-          floatText(pk.x, pk.y, "+"+val, "#e8a63a");
+          burst(pk.x, pk.y, "#f0b43a", 16, 180);
+          floatText(pk.x, pk.y, "Chest!", "#f0b43a");
+          p.hp = Math.min(p.maxHp, p.hp + 24);
+          shake(4);
         }
       }
     }
     state.pickups = state.pickups.filter((pk) => !pk.dead);
 
-    // egg timer
-    if (state.egg && state.egg.alive) {
+    if (state.egg?.alive) {
       state.egg.timer -= dt;
-      // passive defend if player nearby and enemies thin
-      if (dist(state.egg, p) < 120) state.egg.defended += dt;
       if (state.egg.timer <= 0) hatchPet();
     }
 
-    // spawn waves
+    // spawn
     state.spawnAcc += dt;
-    const spawnEvery = Math.max(0.35, 1.35 - state.time / 180);
-    const batch = 1 + Math.floor(state.time / 40);
+    const spawnEvery = Math.max(0.28, 1.15 - state.time / 160);
+    const batch = 1 + Math.floor(state.time / 35);
     if (state.spawnAcc >= spawnEvery) {
       state.spawnAcc = 0;
-      const cap = 40 + Math.floor(state.time / 10);
+      const cap = 45 + Math.floor(state.time / 8);
       if (state.enemies.length < cap) {
         for (let i = 0; i < batch; i++) spawnAroundPlayer(chooseEnemyType());
       }
@@ -1259,38 +1263,41 @@
 
     state.chestAcc -= dt;
     if (state.chestAcc <= 0) {
-      state.chestAcc = rand(22, 34);
+      state.chestAcc = rand(20, 32);
       maybeSpawnChest();
     }
-
     state.eventAcc -= dt;
     if (state.eventAcc <= 0) {
       state.eventAcc = 9999;
       maybeSpawnEgg();
     }
-
     if (state.time >= BOSS_AT && !state.bossSpawned) spawnBoss();
 
-    // particles / floats
+    // fx
     for (const pt of state.particles) {
       pt.life -= dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= 0.96;
-      pt.vy *= 0.96;
+      pt.vx *= 0.95;
+      pt.vy *= 0.95;
     }
     state.particles = state.particles.filter((pt) => pt.life > 0);
+    for (const r of state.rings) {
+      r.life -= dt;
+      r.r += 80 * dt;
+    }
+    state.rings = state.rings.filter((r) => r.life > 0);
     for (const f of state.floats) {
       f.life -= dt;
-      f.y -= 24 * dt;
+      f.y -= 28 * dt;
     }
     state.floats = state.floats.filter((f) => f.life > 0);
 
     // camera
     const tx = p.x - W / 2;
     const ty = p.y - H / 2;
-    state.camera.x += (tx - state.camera.x) * Math.min(1, 6 * dt);
-    state.camera.y += (ty - state.camera.y) * Math.min(1, 6 * dt);
+    state.camera.x += (tx - state.camera.x) * Math.min(1, 7 * dt);
+    state.camera.y += (ty - state.camera.y) * Math.min(1, 7 * dt);
     state.camera.x = clamp(state.camera.x, 0, MAP.w - W);
     state.camera.y = clamp(state.camera.y, 0, MAP.h - H);
 
@@ -1299,59 +1306,53 @@
 
   function explodeMine(m) {
     m.dead = true;
-    burst(m.x, m.y, "#e8a63a", 18);
+    burst(m.x, m.y, "#f0b43a", 22, 240);
+    ring(m.x, m.y, "rgba(240,180,58,0.7)", m.blast);
+    shake(8);
     for (const e of state.enemies) {
       if (e.hp <= 0) continue;
-      if (Math.hypot(e.x - m.x, e.y - m.y) < m.blast + e.r) {
-        hurtEnemy(e, m.dmg, 22, m);
-      }
+      if (Math.hypot(e.x - m.x, e.y - m.y) < m.blast + e.r) hurtEnemy(e, m.dmg, 26, m);
     }
   }
 
   function updateBoss(e, dt) {
     const p = state.player;
-    e.spotlightA += dt * 0.9;
-    e.phase += dt;
+    e.spotlightA += dt * 0.95;
     const n = norm(p.x - e.x, p.y - e.y);
     e.x += n.x * e.speed * e.slow * dt;
     e.y += n.y * e.speed * e.slow * dt;
 
-    // spotlight cone damage
-    if (e.spotlightOn) {
-      const ang = e.spotlightA;
-      const dx = p.x - e.x;
-      const dy = p.y - e.y;
-      const d = Math.hypot(dx, dy);
-      const pa = Math.atan2(dy, dx);
-      let da = Math.abs(pa - ang);
-      while (da > Math.PI) da = Math.abs(da - Math.PI * 2);
-      if (d < 320 && da < 0.35) hurtPlayer(18 * dt);
-    }
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy);
+    const pa = Math.atan2(dy, dx);
+    let da = Math.abs(pa - e.spotlightA);
+    while (da > Math.PI) da = Math.abs(da - Math.PI * 2);
+    if (d < 340 && da < 0.32) hurtPlayer(16 * dt);
 
     e.summonCd -= dt;
     if (e.summonCd <= 0) {
-      e.summonCd = 5.5;
-      spawnEnemy("hunter", e.x + rand(-40, 40), e.y + rand(-40, 40));
-      spawnEnemy("dog", e.x + rand(-60, 60), e.y + rand(-60, 60));
-      toast("Король вызывает подручных!");
+      e.summonCd = 5;
+      spawnEnemy("hunter", e.x + rand(-50, 50), e.y + rand(-50, 50));
+      spawnEnemy("dog", e.x + rand(-70, 70), e.y + rand(-70, 70));
+      toast("The King summons help!");
     }
 
-    // periodic shots
     e.cd -= dt;
     if (e.cd <= 0) {
-      for (let i = 0; i < 5; i++) {
-        const a = e.spotlightA + (i - 2) * 0.2;
+      for (let i = 0; i < 6; i++) {
+        const a = e.spotlightA + (i - 2.5) * 0.18;
         state.enemyShots.push({
           x: e.x,
           y: e.y,
-          vx: Math.cos(a) * 210,
-          vy: Math.sin(a) * 210,
-          r: 6,
-          dmg: 14,
-          life: 2.2,
+          vx: Math.cos(a) * 230,
+          vy: Math.sin(a) * 230,
+          r: 6.5,
+          dmg: 13,
+          life: 2.3,
         });
       }
-      e.cd = 2.2;
+      e.cd = 2.0;
     }
   }
 
@@ -1369,11 +1370,16 @@
     return best;
   }
 
+  function solidAt(x, y, r) {
+    for (const o of state.obstacles) {
+      if (Math.hypot(o.x - x, o.y - y) < o.r + r) return true;
+    }
+    return false;
+  }
+
   function hasLos(a, b) {
-    // sample along line for obstacles
-    const steps = 8;
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
+    for (let i = 1; i < 8; i++) {
+      const t = i / 8;
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
       for (const o of state.obstacles) {
@@ -1388,109 +1394,209 @@
     $("hp-fill").style.transform = `scaleX(${clamp(p.hp / p.maxHp, 0, 1)})`;
     $("xp-fill").style.transform = `scaleX(${clamp(p.xp / p.xpNext, 0, 1)})`;
     $("timer").textContent = formatTime(state.time);
-    $("level-badge").textContent = `Ур. ${p.level}`;
-    $("slime-count").textContent = `● ${state.slimeRun}`;
+    $("level-badge").textContent = `Lv ${p.level}`;
+    $("slime-count").innerHTML = `<span class="slime-dot"></span> ${state.slimeRun}`;
+    $("dash-fill").style.transform = `scaleY(${1 - clamp(p.dashCd / 1.35, 0, 1)})`;
   }
 
-  // ---------- Render ----------
+  // ---------- Draw ----------
   function draw() {
     ctx.clearRect(0, 0, W, H);
-    if (state.mode === "title" || state.mode === "howto") {
-      drawTitleBackdrop();
-      return;
-    }
-    if (state.mode === "base" || state.mode === "result") {
-      drawTitleBackdrop();
+    if (state.mode === "title" || state.mode === "howto" || state.mode === "base" || state.mode === "result") {
+      drawMenuBackdrop();
       return;
     }
 
     const cam = state.camera;
+    const sx = state.shake ? rand(-state.shake, state.shake) : 0;
+    const sy = state.shake ? rand(-state.shake, state.shake) : 0;
+
     ctx.save();
-    ctx.translate(-cam.x, -cam.y);
+    ctx.translate(-cam.x + sx, -cam.y + sy);
 
     drawMap();
+    drawDecor();
     drawPuddles();
     drawObstacles();
     drawMines();
     drawPickups();
-    if (state.egg && state.egg.alive) drawEgg(state.egg);
+    if (state.egg?.alive) drawEgg(state.egg);
     drawEnemies();
     drawEnemyShots();
     drawBullets();
     if (state.pet) drawPet(state.pet);
     drawPlayer(state.player);
     if (abilityLvl("flies") > 0) drawFlies();
-    if (state.boss && state.boss.hp > 0) drawSpotlight(state.boss);
+    if (state.boss?.hp > 0) drawSpotlight(state.boss);
     drawParticles();
+    drawRings();
     drawFloats();
+    drawVignetteWorld();
 
     ctx.restore();
 
-    if (state.boss && state.boss.hp > 0) drawBossBar();
+    if (state.boss?.hp > 0) drawBossBar();
+    if (state.combo >= 5) drawCombo();
   }
 
-  function drawTitleBackdrop() {
-    const g = ctx.createRadialGradient(W * 0.5, H * 0.4, 40, W * 0.5, H * 0.5, W * 0.7);
-    g.addColorStop(0, "#1a4634");
-    g.addColorStop(0.5, "#0d241c");
-    g.addColorStop(1, "#071410");
+  function drawMenuBackdrop() {
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.35, 20, W * 0.5, H * 0.5, W * 0.75);
+    g.addColorStop(0, "#1c4e38");
+    g.addColorStop(0.45, "#0d261c");
+    g.addColorStop(1, "#06140f");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    // soft mushrooms
-    for (let i = 0; i < 18; i++) {
-      const x = (i * 97 + state.time * 8) % W;
-      const y = (i * 53) % H;
+
+    // soft mushrooms / fireflies
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 137 + state.time * 18) % W;
+      const y = (i * 89 + Math.sin(state.time + i) * 12) % H;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 10);
+      glow.addColorStop(0, i % 2 ? "rgba(240,180,58,0.55)" : "rgba(140,255,110,0.4)");
+      glow.addColorStop(1, "transparent");
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.fillStyle = i % 2 ? "rgba(232,166,58,0.25)" : "rgba(125,255,106,0.18)";
-      ctx.arc(x, y, 4 + (i % 4), 0, Math.PI * 2);
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   function drawMap() {
-    // tiled bog
     const cam = state.camera;
-    const x0 = Math.floor(cam.x / 80) * 80;
-    const y0 = Math.floor(cam.y / 80) * 80;
-    for (let y = y0; y < cam.y + H + 80; y += 80) {
-      for (let x = x0; x < cam.x + W + 80; x += 80) {
-        const n = Math.sin(x * 0.01) * Math.cos(y * 0.012);
-        const c = n > 0.15 ? "#16382c" : n < -0.2 ? "#0f2a28" : "#123226";
-        ctx.fillStyle = c;
-        ctx.fillRect(x, y, 80, 80);
-        if (((x / 80) | 0) % 3 === 0 && ((y / 80) | 0) % 2 === 0) {
-          ctx.fillStyle = "rgba(40, 90, 70, 0.35)";
+    // base wash
+    ctx.fillStyle = "#0e2c24";
+    ctx.fillRect(cam.x - 2, cam.y - 2, W + 4, H + 4);
+
+    const step = 72;
+    const x0 = Math.floor(cam.x / step) * step - step;
+    const y0 = Math.floor(cam.y / step) * step - step;
+    for (let y = y0; y < cam.y + H + step * 2; y += step) {
+      for (let x = x0; x < cam.x + W + step * 2; x += step) {
+        const ix = (x / step) | 0;
+        const iy = (y / step) | 0;
+        const h = hash(ix, iy);
+        const h2 = hash(ix + 3, iy - 2);
+        const ox = (h - 0.5) * 28;
+        const oy = (h2 - 0.5) * 28;
+
+        if (h < 0.28) {
+          const wg = ctx.createRadialGradient(x + 36 + ox, y + 40 + oy, 4, x + 36 + ox, y + 40 + oy, 55);
+          wg.addColorStop(0, "rgba(46,120,128,0.55)");
+          wg.addColorStop(0.55, "rgba(22,70,78,0.28)");
+          wg.addColorStop(1, "rgba(14,44,36,0)");
+          ctx.fillStyle = wg;
           ctx.beginPath();
-          ctx.ellipse(x + 40, y + 40, 28, 16, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + 36 + ox, y + 42 + oy, 52 + h * 18, 30 + h2 * 12, h, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (h > 0.62) {
+          const mg = ctx.createRadialGradient(x + 30 + ox, y + 34 + oy, 2, x + 30 + ox, y + 34 + oy, 48);
+          mg.addColorStop(0, h > 0.85 ? "rgba(52,130,78,0.55)" : "rgba(34,96,64,0.4)");
+          mg.addColorStop(1, "rgba(14,44,36,0)");
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.ellipse(x + 30 + ox, y + 34 + oy, 44 + h * 16, 28 + h2 * 10, h2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(18,58,46,${0.18 + h * 0.2})`;
+          ctx.beginPath();
+          ctx.ellipse(x + 34 + ox, y + 36 + oy, 38, 24, h, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // soft mud speckles
+        if (h2 > 0.75) {
+          ctx.fillStyle = "rgba(8,28,22,0.35)";
+          ctx.beginPath();
+          ctx.arc(x + 20 + ox, y + 50 + oy, 3 + h * 3, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
-    // border fog
-    ctx.strokeStyle = "rgba(125,255,106,0.08)";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, MAP.w - 8, MAP.h - 8);
+    ctx.strokeStyle = "rgba(140,255,110,0.05)";
+    ctx.lineWidth = 12;
+    ctx.strokeRect(8, 8, MAP.w - 16, MAP.h - 16);
+  }
+
+  function drawDecor() {
+    const cam = state.camera;
+    for (const d of state.decor) {
+      if (d.x < cam.x - 40 || d.x > cam.x + W + 40 || d.y < cam.y - 40 || d.y > cam.y + H + 40) continue;
+      if (d.kind === "reed") {
+        ctx.strokeStyle = "#2a6b40";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.quadraticCurveTo(d.x + Math.sin(state.time + d.a) * 4, d.y - 18 * d.s, d.x, d.y - 28 * d.s);
+        ctx.stroke();
+      } else if (d.kind === "lily") {
+        ctx.fillStyle = "rgba(50,120,70,0.55)";
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, 12 * d.s, 7 * d.s, d.a, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(240,180,58,0.7)";
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (d.kind === "mush") {
+        ctx.fillStyle = "#3a2818";
+        ctx.fillRect(d.x - 2, d.y - 4, 4, 8);
+        const glow = ctx.createRadialGradient(d.x, d.y - 8, 0, d.x, d.y - 8, 12);
+        glow.addColorStop(0, "rgba(240,180,58,0.85)");
+        glow.addColorStop(1, "transparent");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y - 8, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f0b43a";
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y - 8, 8 * d.s, 5 * d.s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(160,220,200,${0.15 + Math.sin(state.time * 3 + d.a) * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y - Math.sin(state.time * 2 + d.a) * 6, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   function drawObstacles() {
     for (const o of state.obstacles) {
+      // shadow
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(o.x, o.y + o.r * 0.55, o.r * 0.95, o.r * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       if (o.kind === "stump") {
-        ctx.fillStyle = "#3a2818";
+        const g = ctx.createRadialGradient(o.x - 6, o.y - 6, 4, o.x, o.y, o.r);
+        g.addColorStop(0, "#7a5230");
+        g.addColorStop(1, "#3a2414");
+        ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "#2a6b45";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#2f6b45";
+        ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r * 0.65, 0, Math.PI * 2);
+        ctx.arc(o.x, o.y, o.r * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(90,60,30,0.5)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, o.r * 0.35, 0, Math.PI * 2);
         ctx.stroke();
       } else {
-        ctx.fillStyle = "#4a5560";
+        ctx.fillStyle = "#5a6570";
         ctx.beginPath();
-        ctx.moveTo(o.x, o.y - o.r);
-        ctx.lineTo(o.x + o.r, o.y + o.r * 0.6);
-        ctx.lineTo(o.x - o.r, o.y + o.r * 0.6);
+        ctx.moveTo(o.x + Math.cos(o.rot) * o.r, o.y + Math.sin(o.rot) * o.r * 0.7);
+        ctx.lineTo(o.x + Math.cos(o.rot + 2.2) * o.r, o.y + Math.sin(o.rot + 2.2) * o.r * 0.7);
+        ctx.lineTo(o.x + Math.cos(o.rot + 4.1) * o.r, o.y + Math.sin(o.rot + 4.1) * o.r * 0.7);
         ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "rgba(200,210,220,0.25)";
+        ctx.beginPath();
+        ctx.arc(o.x - 4, o.y - 6, o.r * 0.25, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1498,28 +1604,40 @@
 
   function drawPuddles() {
     for (const pud of state.puddles) {
+      const alpha = clamp(pud.life / 2, 0.15, 0.55);
       ctx.beginPath();
-      ctx.fillStyle = pud.color;
-      ctx.arc(pud.x, pud.y, pud.r * (0.7 + 0.3 * (pud.life % 1)), 0, Math.PI * 2);
+      ctx.fillStyle = pud.color.replace(/[\d.]+\)$/, `${alpha})`);
+      ctx.ellipse(pud.x, pud.y, pud.r, pud.r * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = pud.enemy ? "rgba(200,180,40,0.35)" : "rgba(100,255,120,0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
   }
 
   function drawMines() {
     for (const m of state.mines) {
       if (m.dead) continue;
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
       ctx.beginPath();
-      ctx.fillStyle = m.arm > 0 ? "#7a5a20" : "#e8a63a";
-      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.ellipse(m.x, m.y + 8, 12, 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#2f6b45";
+      // stem
+      ctx.fillStyle = "#3a2818";
+      ctx.fillRect(m.x - 3, m.y - 4, 6, 12);
+      // cap
+      const pulse = m.arm > 0 ? 0 : 1 + Math.sin(m.pulse) * 0.08;
+      const g = ctx.createRadialGradient(m.x - 3, m.y - 10, 2, m.x, m.y - 8, 16);
+      g.addColorStop(0, m.arm > 0 ? "#c4a060" : "#ffe08a");
+      g.addColorStop(1, m.arm > 0 ? "#7a5020" : "#e09030");
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(m.x, m.y - 8, 10, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(m.x, m.y - 8, 14 * pulse, 9 * pulse, 0, 0, Math.PI * 2);
       ctx.fill();
       if (m.arm <= 0) {
-        ctx.strokeStyle = "rgba(232,166,58,0.35)";
+        ctx.strokeStyle = "rgba(240,180,58,0.3)";
         ctx.beginPath();
-        ctx.arc(m.x, m.y, m.blast * 0.35 + Math.sin(state.time * 6) * 3, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, 18 + Math.sin(m.pulse) * 3, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -1527,45 +1645,69 @@
 
   function drawPickups() {
     for (const pk of state.pickups) {
+      const by = Math.sin(pk.bob) * 3;
       if (pk.chest) {
-        ctx.fillStyle = "#8a5a20";
-        ctx.fillRect(pk.x - 12, pk.y - 8, 24, 16);
-        ctx.fillStyle = "#e8a63a";
-        ctx.fillRect(pk.x - 12, pk.y - 12, 24, 6);
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.beginPath();
+        ctx.ellipse(pk.x, pk.y + 10, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#8a5520";
+        ctx.fillRect(pk.x - 13, pk.y - 6 + by, 26, 16);
+        ctx.fillStyle = "#f0b43a";
+        ctx.fillRect(pk.x - 13, pk.y - 12 + by, 26, 8);
         ctx.fillStyle = "#ffe08a";
         ctx.beginPath();
-        ctx.arc(pk.x, pk.y - 2, 3, 0, Math.PI * 2);
+        ctx.arc(pk.x, pk.y - 2 + by, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        const glow = ctx.createRadialGradient(pk.x, pk.y + by, 0, pk.x, pk.y + by, 28);
+        glow.addColorStop(0, "rgba(240,180,58,0.25)");
+        glow.addColorStop(1, "transparent");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pk.x, pk.y + by, 28, 0, Math.PI * 2);
         ctx.fill();
       } else {
+        const glow = ctx.createRadialGradient(pk.x, pk.y + by, 0, pk.x, pk.y + by, pk.r * 2.5);
+        glow.addColorStop(0, pk.rare ? "rgba(240,180,58,0.55)" : "rgba(140,255,110,0.45)");
+        glow.addColorStop(1, "transparent");
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.fillStyle = pk.rare ? "#e8a63a" : "#7dff6a";
-        ctx.arc(pk.x, pk.y, pk.r, 0, Math.PI * 2);
+        ctx.arc(pk.x, pk.y + by, pk.r * 2.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        const g = ctx.createRadialGradient(pk.x - 2, pk.y - 2 + by, 1, pk.x, pk.y + by, pk.r);
+        g.addColorStop(0, pk.rare ? "#ffe08a" : "#d8ffb0");
+        g.addColorStop(1, pk.rare ? "#e09030" : "#3db85a");
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(pk.x - 2, pk.y - 2, pk.r * 0.35, 0, Math.PI * 2);
+        ctx.arc(pk.x, pk.y + by, pk.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
 
   function drawEgg(egg) {
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.beginPath();
-    ctx.fillStyle = "#d8f0c8";
-    ctx.ellipse(egg.x, egg.y, egg.r * 0.85, egg.r, 0, 0, Math.PI * 2);
+    ctx.ellipse(egg.x, egg.y + 14, 16, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#7dff6a";
+    const g = ctx.createRadialGradient(egg.x - 4, egg.y - 6, 2, egg.x, egg.y, egg.r);
+    g.addColorStop(0, "#f2ffe0");
+    g.addColorStop(1, "#9dcc7a");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(egg.x, egg.y, egg.r * 0.82, egg.r, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#8cff6e";
     ctx.lineWidth = 2;
     ctx.stroke();
-    // hp
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(egg.x - 18, egg.y - 28, 36, 5);
-    ctx.fillStyle = "#e8a63a";
-    ctx.fillRect(egg.x - 18, egg.y - 28, 36 * (egg.hp / egg.maxHp), 5);
-    ctx.fillStyle = "rgba(216,240,200,0.8)";
-    ctx.font = "600 11px Nunito";
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(egg.x - 20, egg.y - 34, 40, 6);
+    ctx.fillStyle = "#f0b43a";
+    ctx.fillRect(egg.x - 20, egg.y - 34, 40 * (egg.hp / egg.maxHp), 6);
+    ctx.fillStyle = "rgba(228,245,216,0.9)";
+    ctx.font = "700 12px Figtree";
     ctx.textAlign = "center";
-    ctx.fillText(`${Math.ceil(egg.timer)}с`, egg.x, egg.y + 32);
+    ctx.fillText(`${Math.ceil(egg.timer)}s`, egg.x, egg.y + 36);
   }
 
   function drawEnemies() {
@@ -1574,88 +1716,214 @@
         drawBoss(e);
         continue;
       }
+      const bob = Math.sin(e.bob) * 2;
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + e.r * 0.7, e.r * 0.9, e.r * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.fillStyle = e.flash > 0 ? "#fff" : e.color;
+      ctx.translate(e.x, e.y + bob);
+      const col = e.flash > 0 ? "#ffffff" : e.color;
+
       if (e.type === "dog") {
+        const fur = ctx.createRadialGradient(-4, -4, 2, 0, 0, e.r * 1.4);
+        fur.addColorStop(0, e.flash > 0 ? "#fff" : "#e8c090");
+        fur.addColorStop(1, col);
+        ctx.fillStyle = fur;
         ctx.beginPath();
-        ctx.ellipse(0, 0, e.r * 1.2, e.r * 0.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, e.r * 1.3, e.r * 0.78, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(e.r * 0.7, -2, 5, 0, Math.PI * 2);
+        ctx.arc(e.r * 0.8, -2, 7, 0, Math.PI * 2);
+        ctx.fill();
+        // ears
+        ctx.beginPath();
+        ctx.moveTo(e.r * 0.35, -9);
+        ctx.lineTo(e.r * 0.5, -18);
+        ctx.lineTo(e.r * 0.72, -8);
+        ctx.fill();
+        ctx.fillStyle = "#2a1810";
+        ctx.beginPath();
+        ctx.arc(e.r * 1.0, -4, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.moveTo(e.r * 1.15, 0);
+        ctx.lineTo(e.r * 1.35, 2);
+        ctx.lineTo(e.r * 1.15, 4);
         ctx.fill();
       } else if (e.type === "hunter") {
-        ctx.fillRect(-e.r, -e.r, e.r * 2, e.r * 2);
-        ctx.fillStyle = "#222";
-        ctx.fillRect(-4, -e.r - 8, 8, 10);
-      } else if (e.type === "shooter") {
-        ctx.beginPath();
-        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        const coat = ctx.createLinearGradient(-e.r, -e.r, e.r, e.r);
+        coat.addColorStop(0, e.flash > 0 ? "#fff" : "#c48455");
+        coat.addColorStop(1, "#5a3018");
+        ctx.fillStyle = coat;
+        roundRect(-e.r * 0.9, -e.r * 0.95, e.r * 1.8, e.r * 1.95, 6);
         ctx.fill();
-        ctx.strokeStyle = "#cbd5e1";
+        ctx.fillStyle = "#1e1810";
+        ctx.fillRect(-6, -e.r - 11, 12, 13);
+        ctx.fillStyle = "#e0b88a";
+        ctx.beginPath();
+        ctx.arc(0, -e.r + 5, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2a1810";
+        ctx.beginPath();
+        ctx.arc(-3, -e.r + 4, 1.6, 0, Math.PI * 2);
+        ctx.arc(3, -e.r + 4, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        // rifle
+        ctx.strokeStyle = "#2a2a2a";
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(e.r + 10, 0);
+        ctx.moveTo(6, 2);
+        ctx.lineTo(e.r + 12, -2);
         ctx.stroke();
-      } else if (e.type === "toxic") {
+      } else if (e.type === "shooter") {
+        const coat = ctx.createRadialGradient(-3, -3, 2, 0, 0, e.r);
+        coat.addColorStop(0, e.flash > 0 ? "#fff" : "#9aaccc");
+        coat.addColorStop(1, col);
+        ctx.fillStyle = coat;
         ctx.beginPath();
         ctx.arc(0, 0, e.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "rgba(198,209,74,0.45)";
+        ctx.fillStyle = "#e0b88a";
         ctx.beginPath();
-        ctx.arc(0, 0, e.r + 6 + Math.sin(state.time * 5) * 2, 0, Math.PI * 2);
+        ctx.arc(0, -2, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#1a2030";
+        ctx.fillRect(-7, -10, 14, 4);
+        ctx.strokeStyle = "#e8eef5";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(5, 2);
+        ctx.lineTo(e.r + 16, 2);
+        ctx.stroke();
+        ctx.fillStyle = "#f0b43a";
+        ctx.beginPath();
+        ctx.arc(e.r + 16, 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === "toxic") {
+        const aura = ctx.createRadialGradient(0, 0, e.r * 0.3, 0, 0, e.r + 14);
+        aura.addColorStop(0, "rgba(220,230,80,0.15)");
+        aura.addColorStop(1, "rgba(180,190,40,0.4)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 12 + Math.sin(e.bob * 2) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        const blob = ctx.createRadialGradient(-4, -5, 2, 0, 0, e.r);
+        blob.addColorStop(0, e.flash > 0 ? "#fff" : "#f0f090");
+        blob.addColorStop(1, col);
+        ctx.fillStyle = blob;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        // drips
+        ctx.beginPath();
+        ctx.ellipse(-6, e.r * 0.7, 3, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(5, e.r * 0.55, 2.5, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#3a4010";
+        ctx.beginPath();
+        ctx.arc(-3, -2, 2.2, 0, Math.PI * 2);
+        ctx.arc(5, -1, 2.2, 0, Math.PI * 2);
         ctx.fill();
       } else {
+        // grub segments
+        const body = ctx.createRadialGradient(-4, -3, 2, 0, 0, e.r * 1.2);
+        body.addColorStop(0, e.flash > 0 ? "#fff" : "#b8ef9a");
+        body.addColorStop(1, col);
+        ctx.fillStyle = body;
         ctx.beginPath();
-        ctx.ellipse(0, 2, e.r * 1.1, e.r * 0.7, 0, 0, Math.PI * 2);
+        ctx.ellipse(-6, 3, e.r * 0.7, e.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.ellipse(2, 2, e.r * 0.85, e.r * 0.65, 0, 0, Math.PI * 2);
+        ctx.ellipse(e.r * 0.45, 1, e.r * 0.55, e.r * 0.5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = "#163018";
+        ctx.beginPath();
+        ctx.arc(e.r * 0.55, -2, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(20,60,30,0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(-2, 2, e.r * 0.45, 0.2, Math.PI - 0.2);
+        ctx.stroke();
       }
       ctx.restore();
-      // tiny hp if hurt
+
       if (e.hp < e.maxHp) {
-        ctx.fillStyle = "rgba(0,0,0,0.4)";
-        ctx.fillRect(e.x - 12, e.y - e.r - 10, 24, 4);
-        ctx.fillStyle = "#e85a3a";
-        ctx.fillRect(e.x - 12, e.y - e.r - 10, 24 * (e.hp / e.maxHp), 4);
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(e.x - 14, e.y - e.r - 12, 28, 4);
+        ctx.fillStyle = "#ff6b4a";
+        ctx.fillRect(e.x - 14, e.y - e.r - 12, 28 * clamp(e.hp / e.maxHp, 0, 1), 4);
       }
     }
   }
 
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
   function drawBoss(e) {
+    const bob = Math.sin(state.time * 3) * 2;
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + 28, 46, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.save();
-    ctx.translate(e.x, e.y);
+    ctx.translate(e.x, e.y + bob);
     // boat
-    ctx.fillStyle = e.flash > 0 ? "#fff" : "#5a3a22";
+    const boat = ctx.createLinearGradient(-40, 0, 40, 0);
+    boat.addColorStop(0, "#3a2414");
+    boat.addColorStop(0.5, e.flash > 0 ? "#fff" : "#6a4226");
+    boat.addColorStop(1, "#2a1810");
+    ctx.fillStyle = boat;
     ctx.beginPath();
-    ctx.ellipse(0, 10, 42, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14, 46, 18, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#2a2a2a";
-    ctx.fillRect(-10, -28, 20, 30);
-    ctx.fillStyle = "#e8a63a";
+    // cabin
+    ctx.fillStyle = "#222";
+    ctx.fillRect(-12, -30, 24, 34);
+    // lamp
+    const lamp = ctx.createRadialGradient(0, -36, 0, 0, -36, 16);
+    lamp.addColorStop(0, "rgba(255,230,120,0.9)");
+    lamp.addColorStop(1, "transparent");
+    ctx.fillStyle = lamp;
     ctx.beginPath();
-    ctx.arc(0, -32, 8, 0, Math.PI * 2);
+    ctx.arc(0, -36, 16, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "#f0b43a";
+    ctx.beginPath();
+    ctx.arc(0, -34, 7, 0, Math.PI * 2);
+    ctx.fill();
+    // hunter
     ctx.fillStyle = "#c4a06a";
     ctx.beginPath();
-    ctx.arc(0, -10, 14, 0, Math.PI * 2);
+    ctx.arc(0, -8, 13, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "#5a3a22";
+    ctx.fillRect(-10, 2, 20, 16);
     ctx.restore();
   }
 
   function drawSpotlight(boss) {
-    const ang = boss.spotlightA;
     ctx.save();
     ctx.translate(boss.x, boss.y);
-    ctx.rotate(ang);
-    const grd = ctx.createRadialGradient(0, 0, 10, 180, 0, 320);
-    grd.addColorStop(0, "rgba(255, 230, 120, 0.28)");
+    ctx.rotate(boss.spotlightA);
+    const grd = ctx.createRadialGradient(0, 0, 8, 200, 0, 340);
+    grd.addColorStop(0, "rgba(255, 230, 120, 0.32)");
     grd.addColorStop(1, "rgba(255, 230, 120, 0)");
     ctx.fillStyle = grd;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(320, -90);
-    ctx.lineTo(320, 90);
+    ctx.lineTo(340, -95);
+    ctx.lineTo(340, 95);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -1663,25 +1931,53 @@
 
   function drawBossBar() {
     const e = state.boss;
-    const bw = 360;
+    const bw = 420;
     const x = (W - bw) / 2;
-    const y = 52;
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(x, y, bw, 16);
-    ctx.fillStyle = "#e85a3a";
-    ctx.fillRect(x, y, bw * (e.hp / e.maxHp), 16);
-    ctx.strokeStyle = "rgba(232,166,58,0.6)";
-    ctx.strokeRect(x, y, bw, 16);
-    ctx.fillStyle = "#d8f0c8";
-    ctx.font = "800 12px Nunito";
+    const y = 58;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    roundRectPath(x, y, bw, 18, 8);
+    ctx.fill();
+    ctx.fillStyle = "#ff6b4a";
+    roundRectPath(x, y, bw * (e.hp / e.maxHp), 18, 8);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(240,180,58,0.65)";
+    ctx.lineWidth = 2;
+    roundRectPath(x, y, bw, 18, 8);
+    ctx.stroke();
+    ctx.fillStyle = "#e4f5d8";
+    ctx.font = "800 13px Figtree";
     ctx.textAlign = "center";
-    ctx.fillText("Король охотников", W / 2, y - 6);
+    ctx.fillText("Hunter King", W / 2, y - 8);
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawCombo() {
+    ctx.fillStyle = "rgba(240,180,58,0.95)";
+    ctx.font = "800 22px Figtree";
+    ctx.textAlign = "center";
+    ctx.fillText(`COMBO x${state.combo}`, W / 2, H - 56);
   }
 
   function drawEnemyShots() {
     for (const s of state.enemyShots) {
+      const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 2);
+      g.addColorStop(0, "#ffe08a");
+      g.addColorStop(1, "rgba(240,160,60,0.2)");
+      ctx.fillStyle = g;
       ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = "#f0c070";
+      ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -1689,73 +1985,135 @@
 
   function drawBullets() {
     for (const b of state.bullets) {
+      const g = ctx.createRadialGradient(b.x - 2, b.y - 2, 0, b.x, b.y, b.r * 1.8);
+      g.addColorStop(0, "#e8ffc8");
+      g.addColorStop(0.5, "#8cff6e");
+      g.addColorStop(1, "rgba(60,180,90,0.15)");
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.fillStyle = "#9dff7a";
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, b.r * 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   function drawPlayer(p) {
     if (!p) return;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.facing);
-    const flash = p.hitFlash > 0 || (p.inv > 0 && Math.floor(state.time * 20) % 2 === 0);
-    // body
-    ctx.fillStyle = flash ? "#d8f0c8" : "#3cb85a";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, p.r * 1.15, p.r * 0.95, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#7dff6a";
-    ctx.beginPath();
-    ctx.ellipse(-2, -2, p.r * 0.7, p.r * 0.55, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // eyes
-    ctx.fillStyle = "#071410";
-    ctx.beginPath();
-    ctx.arc(p.r * 0.35, -4, 3.2, 0, Math.PI * 2);
-    ctx.arc(p.r * 0.55, 4, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    // armor ring
-    if (abilityLvl("armor") > 0) {
-      ctx.strokeStyle = `rgba(90, 58, 34, ${0.35 + abilityLvl("armor") * 0.1})`;
-      ctx.lineWidth = 3 + abilityLvl("armor");
+    // dash ghosts
+    for (const g of p.trailGhosts) {
+      ctx.globalAlpha = clamp(g.life / 0.25, 0, 0.35);
+      ctx.fillStyle = "#8cff6e";
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 6, 0, Math.PI * 2);
+      ctx.ellipse(g.x, g.y, p.r * 1.05, p.r * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    const bob = Math.sin(p.bob) * 2.5;
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + p.r * 0.75, p.r * 1.05, p.r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+    ctx.rotate(p.facing * 0.15);
+
+    const flash = p.hitFlash > 0 || (p.inv > 0 && ((state.time * 22) | 0) % 2 === 0);
+    const body = ctx.createRadialGradient(-6, -8, 4, 0, 0, p.r * 1.3);
+    body.addColorStop(0, flash ? "#f2ffe0" : "#b8ff8a");
+    body.addColorStop(0.55, flash ? "#d0f0c0" : "#3db85a");
+    body.addColorStop(1, "#1a6a38");
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.r * 1.2, p.r, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // belly shine
+    ctx.fillStyle = "rgba(220,255,180,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(-4, 2, p.r * 0.55, p.r * 0.4, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // eyes
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.ellipse(p.r * 0.35, -5, 5.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.r * 0.7, 2, 4.5, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0a1c10";
+    ctx.beginPath();
+    ctx.arc(p.r * 0.45, -4, 2.6, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.78, 3, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(p.r * 0.55, -5.5, 1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // smile / mouth
+    ctx.strokeStyle = "#145028";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.r * 0.55, 8, 5, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    // drip
+    ctx.fillStyle = "rgba(140,255,110,0.7)";
+    ctx.beginPath();
+    ctx.ellipse(-p.r * 0.55, p.r * 0.55 + Math.sin(p.bob * 1.5) * 2, 4, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (abilityLvl("armor") > 0) {
+      ctx.strokeStyle = `rgba(120, 70, 35, ${0.4 + abilityLvl("armor") * 0.1})`;
+      ctx.lineWidth = 3 + abilityLvl("armor") * 0.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.r + 8, p.r + 5, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+
     ctx.restore();
   }
 
   function drawFlies() {
     const p = state.player;
     const st = playerStats();
-    const count = st.flyCount;
-    for (let i = 0; i < count; i++) {
-      const a = p.flyAngle + (i / count) * Math.PI * 2;
+    for (let i = 0; i < st.flyCount; i++) {
+      const a = p.flyAngle + (i / st.flyCount) * Math.PI * 2;
       const fx = p.x + Math.cos(a) * st.flyOrbit;
       const fy = p.y + Math.sin(a) * st.flyOrbit;
+      ctx.fillStyle = "rgba(140,255,110,0.2)";
+      ctx.beginPath();
+      ctx.arc(fx, fy, 10, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = "#1a2a18";
       ctx.beginPath();
-      ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 4.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(125,255,106,0.45)";
+      ctx.fillStyle = "rgba(200,255,180,0.55)";
       ctx.beginPath();
-      ctx.ellipse(fx - 3, fy, 5, 2, a, 0, Math.PI * 2);
+      ctx.ellipse(fx - 4, fy - 1, 6, 2.5, a, 0, Math.PI * 2);
+      ctx.ellipse(fx + 4, fy + 1, 6, 2.5, a, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   function drawPet(pet) {
-    ctx.fillStyle = "#9dff7a";
+    const bob = Math.sin(pet.bob) * 3;
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.beginPath();
-    ctx.arc(pet.x, pet.y, pet.r, 0, Math.PI * 2);
+    ctx.ellipse(pet.x, pet.y + 12, 12, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#071410";
+    const g = ctx.createRadialGradient(pet.x - 3, pet.y - 3 + bob, 2, pet.x, pet.y + bob, pet.r);
+    g.addColorStop(0, "#d8ffb0");
+    g.addColorStop(1, "#4cb86a");
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(pet.x - 3, pet.y - 2, 2, 0, Math.PI * 2);
-    ctx.arc(pet.x + 3, pet.y - 2, 2, 0, Math.PI * 2);
+    ctx.arc(pet.x, pet.y + bob, pet.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0a1c10";
+    ctx.beginPath();
+    ctx.arc(pet.x - 4, pet.y - 2 + bob, 2.2, 0, Math.PI * 2);
+    ctx.arc(pet.x + 4, pet.y - 2 + bob, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1770,37 +2128,51 @@
     }
   }
 
+  function drawRings() {
+    for (const r of state.rings) {
+      ctx.globalAlpha = clamp(r.life / r.max, 0, 1) * 0.7;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function drawFloats() {
-    ctx.font = "800 14px Nunito";
+    ctx.font = "800 15px Figtree";
     ctx.textAlign = "center";
     for (const f of state.floats) {
-      ctx.globalAlpha = clamp(f.life / 0.9, 0, 1);
+      ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
       ctx.globalAlpha = 1;
     }
   }
 
+  function drawVignetteWorld() {
+    // subtle fog near camera edges drawn in screen space later if needed
+  }
+
   // ---------- Base UI ----------
   function baseTitle() {
     const sum = save.buildings.hut + save.buildings.farm + save.buildings.totem;
-    if (sum >= 7) return "Светящаяся топь";
-    if (sum >= 4) return "Болотная деревня";
-    if (sum >= 1) return "Лагерь у костра";
-    return "Костёр в луже";
+    if (sum >= 7) return "Glowing Mire Village";
+    if (sum >= 4) return "Bog Hamlet";
+    if (sum >= 1) return "Camp by the Fire";
+    return "Campfire in a Puddle";
   }
 
   function renderBase() {
     $("base-title").textContent = baseTitle();
-    $("base-slime").textContent = `● ${save.slime}`;
+    $("base-slime").innerHTML = `<span class="slime-dot"></span> ${save.slime}`;
     $("viz-hut").classList.toggle("unlocked", save.buildings.hut > 0);
-    $("viz-hut").classList.toggle("locked", save.buildings.hut <= 0);
     $("viz-farm").classList.toggle("unlocked", save.buildings.farm > 0);
-    $("viz-farm").classList.toggle("locked", save.buildings.farm <= 0);
     $("viz-totem").classList.toggle("unlocked", save.buildings.totem > 0);
-    $("viz-totem").classList.toggle("locked", save.buildings.totem <= 0);
     $("viz-mush").classList.toggle("lit", save.buildings.farm > 0 || save.buildings.totem > 0);
     $("viz-critters").classList.toggle("alive", save.buildings.hut > 0 || save.buildings.totem > 1);
+    $("viz-bridge").classList.toggle("show", save.buildings.hut + save.buildings.farm + save.buildings.totem >= 3);
 
     const grid = $("build-grid");
     grid.innerHTML = "";
@@ -1814,9 +2186,9 @@
         <h3>${b.icon} ${b.name}</h3>
         <p>${b.desc(lvl)}</p>
         <div class="meta">
-          <span>Ур. ${lvl}/${b.costs.length}</span>
+          <span>Lv ${lvl}/${b.costs.length}</span>
           <button class="btn ${maxed ? "ghost" : "primary"}" type="button" data-build="${id}" ${maxed || save.slime < cost ? "disabled" : ""}>
-            ${maxed ? "Готово" : `Построить ● ${cost}`}
+            ${maxed ? "Maxed" : `Build · ${cost}`}
           </button>
         </div>
       `;
@@ -1838,7 +2210,7 @@
     b.apply(save.buildings[id]);
     persist();
     renderBase();
-    toast(`${b.name} улучшена!`);
+    toast(`${b.name} upgraded!`);
   }
 
   function goBase() {
@@ -1852,7 +2224,10 @@
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    state.dt = dt;
+    // keep menu backdrop alive
+    if (state.mode !== "run" && state.mode !== "levelup" && state.mode !== "pause") {
+      state.time += dt;
+    }
     update(dt);
     draw();
     requestAnimationFrame(frame);
@@ -1879,11 +2254,10 @@
     state.mode = "run";
     showScreen("run");
   });
-  $("btn-abandon").addEventListener("click", abandonRun);
+  $("btn-abandon").addEventListener("click", () => endRun(false));
   $("btn-to-base").addEventListener("click", goBase);
   $("btn-retry").addEventListener("click", startRun);
 
-  // init buildings unlocks from save
   Object.entries(BUILDINGS).forEach(([id, b]) => b.apply(save.buildings[id]));
   showScreen("title");
   state.mode = "title";
