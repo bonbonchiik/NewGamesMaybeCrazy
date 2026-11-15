@@ -229,7 +229,7 @@
 
 <script>
 (() => {
-  const SAVE_KEY = 'nightShiftMiniMarket_v22';
+  const SAVE_KEY = 'nightShiftMiniMarket_v23';
   const WORLD_W = 980, WORLD_H = 520;
   const SHIFT_DURATION = 180;
 
@@ -337,6 +337,7 @@
   let afterimages=[], ambient=[], interactPulse=0;
   let tutorialStep=0; // 0 grab, 1 stock, 2 serve, 3 free
   let tutorialItemId=null;
+  let tutorialDone=false;
   let pickupCool=0;
 
   const canvas = document.getElementById('gameCanvas');
@@ -453,6 +454,7 @@
   function save(){
     const payload = JSON.stringify({
       money, shiftNumber, storeLevel, storeXp, storeXpNext, currentSkinId,
+      tutorialDone: tutorialStep >= 3,
       upgrades: Object.fromEntries(Object.entries(upgrades).map(([k,u]) => [k, u.level])),
       unlockedSkins: SKINS.filter(s=>s.unlocked).map(s=>s.id),
       unlockedDecors: DECORS.filter(d=>d.unlocked).map(d=>d.id),
@@ -487,6 +489,7 @@
       if (Array.isArray(d.unlockedItems)) ITEMS.forEach(i => { if (d.unlockedItems.includes(i.id)) i.unlocked=true; });
       else { for (let i=0;i<3+(upgrades.items.level);i++) if (ITEMS[i]) ITEMS[i].unlocked=true; }
       sfxOn = d.sfxOn !== false; bgmOn = d.bgmOn !== false;
+      tutorialDone = !!d.tutorialDone || (d.shiftNumber ?? 1) > 1 || (d.storeLevel ?? 1) > 1;
       player.maxCarry = 1 + Math.floor(upgrades.space.level/2);
       helper.active = upgrades.staff.level >= 3;
       helper.speed = upgrades.staff.level >= 4 ? 210 : 160;
@@ -525,6 +528,20 @@
     };
     customers.push(guest);
     return guest;
+  }
+
+  function ensureTutorialGuest(){
+    if (tutorialStep !== 2) return;
+    if (customers.some(c => c.state === 'queue')) return;
+    const guest = spawnCustomer();
+    if (!guest) return;
+    guest.state = 'queue';
+    guest.wants.forEach(w => w.taken = true);
+    guest.cart = Math.max(12, guest.cart || 18);
+    guest.patience = 22;
+    const reg = registerRect();
+    guest.x = reg.x - 14;
+    guest.y = reg.y + 50;
   }
 
   function spawnRaccoon(){
@@ -624,7 +641,7 @@
     if (!confirm('Reset all Night Shift progress? This cannot be undone.')) return;
     try{ localStorage.removeItem(SAVE_KEY);}catch(e){}
     try{ cgSdk?.data?.removeItem?.(SAVE_KEY);}catch(e){}
-    location.reload();
+    tutorialDone=false; tutorialStep=0; location.reload();
   };
   window.claimBonus = function(){
     if (!gameStarted || shiftEnded || bonusCd>0) return;
@@ -713,16 +730,21 @@
       load(); rebuildStore();
       // ensure starter stock so first action is clear
       shelves.forEach(s => { if (s.stock < 2) s.stock = Math.max(2, Math.floor(s.maxStock/2)); });
-      // leave one shelf hungry for tutorial (and lock first grab to that item)
-      if (shelves[0]){
-        shelves[0].stock = Math.max(0, Math.min(shelves[0].stock, shelves[0].maxStock-3));
-        tutorialItemId = shelves[0].item.id;
-      } else tutorialItemId = null;
       gameStarted=true; paused=false; shiftEnded=false; shiftTime=0; shiftEarned=0; served=0; missed=0;
       freeSpin=true; customers=[]; raccoons=[]; messes=[]; cashPiles=[]; particles=[]; floats=[];
       player.x=490; player.y=300; player.carrying=[];
       spawnT = 1.2; raccoonT = 28;
-      tutorialStep=0; pickupCool=0; afterimages=[]; ambient=[];
+      pickupCool=0; afterimages=[]; ambient=[];
+      if (tutorialDone){
+        tutorialStep=3; tutorialItemId=null;
+      } else {
+        tutorialStep=0;
+        // leave one shelf hungry for tutorial (and lock first grab to that item)
+        if (shelves[0]){
+          shelves[0].stock = Math.max(0, Math.min(shelves[0].stock, shelves[0].maxStock-3));
+          tutorialItemId = shelves[0].item.id;
+        } else tutorialItemId = null;
+      }
       for (let i=0;i<18;i++) ambient.push({x:Math.random()*WORLD_W,y:100+Math.random()*(WORLD_H-120),vy:8+Math.random()*16,life:Math.random()});
       refreshObjective();
       cgStart(); updateHUD(); save();
@@ -822,18 +844,7 @@
           pickupCool = 0.45;
           if (tutorialStep===1){
             tutorialStep=2; refreshObjective();
-            // guarantee a waiting guest so the teach-step can't stall
-            let ready = customers.find(c=>c.state==='queue');
-            if (!ready){
-              const guest = spawnCustomer();
-              if (guest){
-                guest.state='queue';
-                guest.wants.forEach(w=>w.taken=true);
-                guest.cart = Math.max(12, guest.cart || 18);
-                guest.patience = 22;
-                const reg=registerRect(); guest.x=reg.x-14; guest.y=reg.y+50;
-              }
-            }
+            ensureTutorialGuest();
             showToast('Checkout time — walk into the REGISTER');
           }
           return;
@@ -853,7 +864,10 @@
         floatText(reg.x+40, reg.y, '+$'+earned, '#5dff8e'); burst(reg.x+40, reg.y+30, '#5dff8e', 12); spark(reg.x+40, reg.y+20, '#ffd84d', 10); sfxCash(); squash(player);
         ready.state='leave'; ready.wait=0;
         const moneyEl=document.getElementById('money'); if (moneyEl){ moneyEl.classList.add('bump'); setTimeout(()=>moneyEl.classList.remove('bump'),140); }
-        if (tutorialStep===2){ tutorialStep=3; setObjective('Keep shelves stocked — empty shelves lose customers!', 6); }
+        if (tutorialStep===2){
+          tutorialStep=3; tutorialDone=true;
+          setObjective('Keep shelves stocked — empty shelves lose customers!', 6);
+        }
         else if (served===1) setObjective('Keep shelves stocked — empty shelves lose customers!', 5);
         save(); updateHUD();
       }
@@ -877,7 +891,7 @@
     if (!helper.task){
       const empty = shelves.filter(s=>s.stock < s.maxStock*0.5).sort((a,b)=>a.stock-b.stock)[0];
       const queue = customers.find(c=>c.state==='queue');
-      if (queue && upgrades.staff.level>=4) helper.task = { type:'checkout' };
+      if (queue && upgrades.staff.level>=4 && tutorialStep>=3) helper.task = { type:'checkout' };
       else if (empty) helper.task = { type:'stock', shelf: empty, item: empty.item };
     }
     if (!helper.task) return;
@@ -920,6 +934,7 @@
     if (tutorialStep < 3){
       // sticky tutorial banner
       document.getElementById('objective').classList.add('show');
+      if (tutorialStep === 2) ensureTutorialGuest();
     } else if (objectiveT>0){
       objectiveT-=dt; if (objectiveT<=0) document.getElementById('objective').classList.remove('show');
     }
@@ -1377,13 +1392,14 @@
       ctx.globalAlpha=1; ctx.textAlign='left';
     });
 
-    // fever bar
+    // fever bar (above HTML shift bar so the meters don't stack)
     if (feverActive>0 || fever>0){
-      roundRect(320, WORLD_H-28, 340, 16, 8); strokeFill('rgba(255,255,255,.9)');
+      const fy = WORLD_H - 52;
+      roundRect(320, fy, 340, 16, 8); strokeFill('rgba(255,255,255,.9)');
       ctx.fillStyle='#ffd84d';
-      ctx.fillRect(323, WORLD_H-25, 334*((feverActive>0?feverActive/10:fever/100)), 10);
+      ctx.fillRect(323, fy+3, 334*((feverActive>0?feverActive/10:fever/100)), 10);
       ctx.fillStyle='#1a1520'; ctx.font='900 10px Nunito'; ctx.textAlign='center';
-      ctx.fillText(feverActive>0 ? ('FRENZY '+Math.ceil(feverActive)+'s') : ('FEVER '+Math.floor(fever)+'%'), 490, WORLD_H-16);
+      ctx.fillText(feverActive>0 ? ('FRENZY '+Math.ceil(feverActive)+'s') : ('FEVER '+Math.floor(fever)+'%'), 490, fy+12);
       ctx.textAlign='left';
     }
 
