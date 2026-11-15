@@ -1,30 +1,31 @@
 # Bog King
 
-Browser swamp survivors + base builder. Survive waves as a bog monster, pick wild abilities, then spend slime upgrading your settlement.
+Browser swamp survivors with deep base progression. Clear zones, raise Swamp Rank, unlock gear/pets/abilities, then push Endless and Hard Mode.
 
 ## Play
-
-Open `index.html`, or:
 
 ```bash
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then visit `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:8000`.
 
 ## Controls
 
-- **Move:** WASD / arrow keys (virtual joystick on phone)
-- **Dash:** Space / Shift (DASH button on phone)
-- **Attack:** automatic slime spit
+- **Move:** WASD / arrows (joystick on phone)
+- **Dash:** Space / Shift
+- **Attack:** automatic
 - **Pause:** Esc / P
 
-## MVP features
+## Progression (built for long sessions)
 
-- Growing difficulty run + Hunter King boss (~2:00)
-- Abilities: mines, poison trail, tongue, armor, flies, greedy slime, size, speed
-- Enemies: grubs, hounds, hunters, gunners, bile blobs
-- Chests, egg pet event, dash, combos
-- Base with 3 buildings and local save
+- **6 zones:** Bog Edge → Deep Mire → Hunter Camp → Sunken Ruins → King's Domain → Endless Bog
+- **Swamp Rank** from every run (permanent soft bonuses)
+- **5 buildings** (6 levels): Hut, Farm, Totem, Forge, Nest
+- **Gear:** Mud Shell / Spit Charm / Bog Boots
+- **Pets** via Creature Nest
+- **Ability unlock tree** + milestones with slime/rare rewards
+- **Hard Mode** after unlocking deeper zones
+- **Idle farm slime** between sessions
 
-Built for CrazyGames / Yandex Games style browser embedding — single HTML entry, no build step.
+Run loop: pick zone → fight → spend loot on the next unlock → chase the goal banner.

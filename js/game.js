@@ -6,9 +6,9 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  const SAVE_KEY = "bog_king_v2";
+  const SAVE_KEY = "bog_king_v3";
   const MAP = { w: 2400, h: 2400 };
-  const BOSS_AT = 120;
+  const Meta = window.BogMeta;
 
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -19,6 +19,9 @@
     pause: $("screen-pause"),
     result: $("screen-result"),
   };
+  let baseTab = "build";
+  let currentZone = () => Meta.ZONES.find((z) => z.id === save.selectedZone) || Meta.ZONES[0];
+  let BOSS_AT = 90;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -43,85 +46,40 @@
   };
 
   // ---------- Save ----------
-  const defaultSave = () => ({
-    slime: 0,
-    bestTime: 0,
-    bossKills: 0,
-    runs: 0,
-    buildings: { hut: 0, farm: 0, totem: 0 },
-    unlockedAbilities: ["spit", "mine", "trail", "flies"],
-  });
-
   function loadSave() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem("swamp_king_v1");
-      if (!raw) return defaultSave();
+      const raw =
+        localStorage.getItem(SAVE_KEY) ||
+        localStorage.getItem("bog_king_v2") ||
+        localStorage.getItem("swamp_king_v1");
+      if (!raw) return Meta.defaultSave();
       const parsed = JSON.parse(raw);
-      return {
-        ...defaultSave(),
+      const base = Meta.defaultSave();
+      const merged = {
+        ...base,
         ...parsed,
-        buildings: { ...defaultSave().buildings, ...(parsed.buildings || {}) },
-        unlockedAbilities: parsed.unlockedAbilities || defaultSave().unlockedAbilities,
+        buildings: { ...base.buildings, ...(parsed.buildings || {}) },
+        gear: { ...base.gear, ...(parsed.gear || {}) },
+        zoneClears: { ...base.zoneClears, ...(parsed.zoneClears || {}) },
+        hardClears: { ...base.hardClears, ...(parsed.hardClears || {}) },
+        bestTime: { ...base.bestTime, ...(parsed.bestTime || {}) },
+        unlockedAbilities: parsed.unlockedAbilities || base.unlockedAbilities,
+        milestones: parsed.milestones || [],
       };
+      // migrate old bossKills
+      if (parsed.bossKills && !merged.zoneClears[1]) merged.zoneClears[1] = parsed.bossKills;
+      Meta.syncUnlocks(merged);
+      return merged;
     } catch {
-      return defaultSave();
+      return Meta.defaultSave();
     }
   }
   let save = loadSave();
   function persist() {
+    Meta.syncUnlocks(save);
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   }
-
-  const BUILDINGS = {
-    hut: {
-      name: "Shaman Hut",
-      icon: "🛖",
-      costs: [22, 55, 110],
-      desc: (lvl) =>
-        [
-          "Build: unlock Sticky Tongue & Mud Armor.",
-          "Lv1: tongue & armor unlocked. Next: rarer ability odds.",
-          "Lv2: better rare rolls. Next: start near level 2.",
-          "Lv3: start near level 2. Maxed.",
-        ][Math.min(lvl, 3)],
-      apply(lvl) {
-        if (lvl >= 1) {
-          if (!save.unlockedAbilities.includes("tongue")) save.unlockedAbilities.push("tongue");
-          if (!save.unlockedAbilities.includes("armor")) save.unlockedAbilities.push("armor");
-        }
-      },
-    },
-    farm: {
-      name: "Mushroom Farm",
-      icon: "🍄",
-      costs: [18, 45, 90],
-      desc: (lvl) =>
-        [
-          "Build: +10 slime after every run.",
-          "Lv1: +10 slime/run. Next: +22 & +12% gather.",
-          "Lv2: +22 slime & +12% gather. Next: +36 & pickup radius.",
-          "Lv3: +36 slime & +25% pickup radius. Maxed.",
-        ][Math.min(lvl, 3)],
-      apply() {},
-    },
-    totem: {
-      name: "Bog Totem",
-      icon: "🗿",
-      costs: [28, 65, 130],
-      desc: (lvl) =>
-        [
-          "Build: +18% max HP.",
-          "Lv1: +18% HP. Next: +15% slime damage.",
-          "Lv2: +slime damage. Next: Greedy Slime & more egg events.",
-          "Lv3: Greedy Slime unlocked + egg chance. Maxed.",
-        ][Math.min(lvl, 3)],
-      apply(lvl) {
-        if (lvl >= 3 && !save.unlockedAbilities.includes("greed")) {
-          save.unlockedAbilities.push("greed");
-        }
-      },
-    },
-  };
+  const BUILDINGS = Meta.BUILDINGS;
 
   const ABILITIES = {
     spit: {
@@ -196,6 +154,54 @@
       max: 4,
       desc: (lvl) => `Move faster through the muck. Lv ${lvl}`,
       synergy: "Poison trail kiting machine",
+    },
+    spore: {
+      id: "spore",
+      name: "Spore Cloud",
+      icon: "☁️",
+      max: 5,
+      desc: (lvl) => `Periodic poison cloud around you. Lv ${lvl}`,
+      synergy: "Pairs with Size & Flies",
+    },
+    thorn: {
+      id: "thorn",
+      name: "Thorn Burst",
+      icon: "🌵",
+      max: 5,
+      desc: (lvl) => `Thorns retaliate when you get hit. Lv ${lvl}`,
+      synergy: "Tankier with Mud Armor",
+    },
+    leech: {
+      id: "leech",
+      name: "Leech Spit",
+      icon: "🩸",
+      max: 5,
+      desc: (lvl) => `Attacks heal a little. Lv ${lvl}`,
+      synergy: "Sustain for long zones",
+    },
+    echo: {
+      id: "echo",
+      name: "Echo Clone",
+      icon: "👥",
+      max: 4,
+      desc: (lvl) => `A muddy echo fights beside you. Lv ${lvl}`,
+      synergy: "Extra body for swarms",
+    },
+    quake: {
+      id: "quake",
+      name: "Quagmire Pulse",
+      icon: "💥",
+      max: 5,
+      desc: (lvl) => `Shockwave slows & hurts nearby foes. Lv ${lvl}`,
+      synergy: "Crowd control for Camp/Ruins",
+    },
+    orbit: {
+      id: "orbit",
+      name: "Bone Orbit",
+      icon: "🦴",
+      max: 5,
+      desc: (lvl) => `Orbiting bones smash elites. Lv ${lvl}`,
+      synergy: "Late-zone shredder",
     },
   };
 
@@ -351,7 +357,10 @@
 
   // ---------- Entities ----------
   function makePlayer() {
-    const hpBonus = 1 + save.buildings.totem * 0.18;
+    const z = currentZone();
+    const hard = save.hardMode ? 0.92 : 1;
+    const hpBonus =
+      (1 + save.buildings.totem * 0.12 + Math.min(0.25, (save.rank - 1) * 0.008)) * hard;
     const p = {
       x: MAP.w / 2,
       y: MAP.h / 2,
@@ -369,15 +378,20 @@
       mineCd: 0,
       tongueCd: 0,
       trailAcc: 0,
+      sporeCd: 0,
+      quakeCd: 0,
       flyAngle: 0,
+      orbitAngle: 0,
       hitFlash: 0,
       bob: 0,
       dashCd: 0,
       dashT: 0,
       dashDir: { x: 1, y: 0 },
       trailGhosts: [],
+      echo: null,
     };
     if (save.buildings.hut >= 3) p.xp = p.xpNext - 1;
+    void z;
     return p;
   }
 
@@ -395,17 +409,24 @@
     const flies = abilityLvl("flies");
     const mine = abilityLvl("mine");
     const tongue = abilityLvl("tongue");
-    const dmgMul = 1 + save.buildings.totem * 0.15 + size * 0.14;
-    const farmGreed = save.buildings.farm >= 2 ? 0.12 : 0;
-    const farmRad = save.buildings.farm >= 3 ? 0.25 : 0;
+    const shell = save.gear.shell || 0;
+    const charm = save.gear.charm || 0;
+    const boots = save.gear.boots || 0;
+    const rankDmg = 1 + Math.min(0.3, (save.rank - 1) * 0.006);
+    const dmgMul =
+      (1 + save.buildings.totem * 0.1 + size * 0.14 + charm * 0.06) * rankDmg;
+    const farmGreed = save.buildings.farm >= 3 ? 0.12 : 0;
+    const farmRad = save.buildings.farm >= 4 ? 0.25 : 0;
+    const xpMul = 1 + (save.buildings.totem >= 5 ? 0.08 : 0) + Math.min(0.15, (save.rank - 1) * 0.004);
+    const dashCd = Math.max(0.75, 1.35 - boots * 0.04 - (save.buildings.totem >= 4 ? 0.12 : 0));
     return {
       spitDmg: (10 + spit * 5) * dmgMul,
       spitRate: Math.max(0.16, 0.48 - spit * 0.055),
       spitRange: 250 + spit * 28 + size * 18,
       spitSpeed: 380 + spit * 25,
-      moveSpeed: 185 * (1 + speed * 0.12) * (1 + size * 0.02),
+      moveSpeed: 185 * (1 + speed * 0.12 + boots * 0.04) * (1 + size * 0.02),
       radius: 18 + size * 3.5,
-      damageTaken: Math.max(0.32, 1 - armor * 0.13),
+      damageTaken: Math.max(0.28, 1 - armor * 0.12 - shell * 0.03),
       pickup: 85 * (1 + greed * 0.32 + farmRad) * (1 + farmGreed),
       trailDmg: (8 + trail * 4) * dmgMul,
       trailSlow: 0.4 + trail * 0.06,
@@ -416,6 +437,14 @@
       flyCount: Math.min(9, 2 + flies),
       flyDmg: (5.5 + flies * 3) * dmgMul,
       flyOrbit: 46 + flies * 9 + size * 5,
+      xpMul,
+      dashCd,
+      leech: abilityLvl("leech") * 0.035,
+      thorn: abilityLvl("thorn") * 8 * dmgMul,
+      sporeDmg: (10 + abilityLvl("spore") * 5) * dmgMul,
+      quakeDmg: (22 + abilityLvl("quake") * 10) * dmgMul,
+      orbitDmg: (8 + abilityLvl("orbit") * 5) * dmgMul,
+      echoDmg: (10 + abilityLvl("echo") * 6) * dmgMul,
     };
   }
 
@@ -482,11 +511,17 @@
       shootCd: 1.45,
     },
     toxic: { name: "Bile Blob", hp: 38, speed: 80, dmg: 11, r: 15, xp: 5, slime: 2, color: "#c8d24a", deathPuddle: true },
+    spore: { name: "Spore Sac", hp: 45, speed: 70, dmg: 10, r: 16, xp: 6, slime: 2, color: "#88a060", deathPuddle: true },
+    brute: { name: "Bog Brute", hp: 140, speed: 48, dmg: 20, r: 22, xp: 10, slime: 4, color: "#6a4030" },
+    wisp: { name: "Ruin Wisp", hp: 28, speed: 130, dmg: 12, r: 12, xp: 6, slime: 2, color: "#9ad0ff", ranged: true, range: 300, shootCd: 1.2 },
   };
 
   function spawnEnemy(type, x, y) {
     const def = ENEMY[type];
-    const scale = 1 + state.time / 240;
+    if (!def) return spawnEnemy("grub", x, y);
+    const z = currentZone();
+    const hard = save.hardMode ? 1.35 : 1;
+    const scale = (1 + state.time / 220) * z.hpMul * hard;
     const e = {
       type,
       x,
@@ -494,8 +529,8 @@
       r: def.r,
       hp: def.hp * scale,
       maxHp: def.hp * scale,
-      speed: def.speed,
-      dmg: def.dmg,
+      speed: def.speed * z.spdMul * (save.hardMode ? 1.08 : 1),
+      dmg: def.dmg * z.dmgMul * hard,
       xp: def.xp,
       slime: def.slime,
       color: def.color,
@@ -522,33 +557,38 @@
   }
 
   function chooseEnemyType() {
+    const z = currentZone();
     const t = state.time;
-    const pool = ["grub", "grub"];
-    if (t > 18) pool.push("dog", "dog");
-    if (t > 35) pool.push("hunter");
-    if (t > 55) pool.push("shooter", "dog");
-    if (t > 75) pool.push("toxic", "hunter", "shooter");
-    if (t > 95) pool.push("hunter", "shooter", "toxic", "dog", "dog");
-    return pick(pool);
+    const pool = [];
+    z.enemies.forEach((type, i) => {
+      const gate = i * 12;
+      if (t >= gate || type === "grub" || type === "dog") pool.push(type);
+      if (t > 40 && (type === "hunter" || type === "dog")) pool.push(type);
+      if (t > 70) pool.push(type);
+    });
+    return pick(pool.length ? pool : ["grub"]);
   }
 
   function spawnBoss() {
     if (state.bossSpawned) return;
     state.bossSpawned = true;
     const p = state.player;
+    const z = currentZone();
+    const hard = save.hardMode ? 1.4 : 1;
     const a = rand(0, Math.PI * 2);
+    const hp = (900 + z.id * 280) * z.hpMul * hard * (z.endless ? 1 + state.time / 200 : 1);
     const boss = {
       type: "boss",
-      name: "Hunter King",
+      name: z.boss,
       x: clamp(p.x + Math.cos(a) * 520, 100, MAP.w - 100),
       y: clamp(p.y + Math.sin(a) * 520, 100, MAP.h - 100),
-      r: 38,
-      hp: 1100,
-      maxHp: 1100,
-      speed: 52,
-      dmg: 20,
-      xp: 50,
-      slime: 50,
+      r: 34 + z.id * 2,
+      hp,
+      maxHp: hp,
+      speed: 48 + z.id * 2,
+      dmg: 18 + z.id * 3,
+      xp: 40 + z.id * 12,
+      slime: 40 + z.id * 10,
       color: "#3a2a1a",
       cd: 1,
       slow: 1,
@@ -556,12 +596,13 @@
       bob: 0,
       boss: true,
       spotlightA: 0,
-      summonCd: 2.5,
+      summonCd: Math.max(2.2, 3.2 - z.id * 0.15),
+      zoneId: z.id,
     };
     state.enemies.push(boss);
     state.boss = boss;
     shake(10);
-    toast("The Hunter King enters the bog!");
+    toast(`${z.boss} enters the fight!`);
   }
 
   // ---------- FX ----------
@@ -663,6 +704,13 @@
     shake(7);
     burst(p.x, p.y, "#ff6b4a", 8);
     state.combo = 0;
+    if (st.thorn > 0) {
+      for (const e of state.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) < 90 + e.r) hurtEnemy(e, st.thorn, 10, p);
+      }
+      ring(p.x, p.y, "rgba(120,200,80,0.5)", 50);
+    }
     if (p.hp <= 0) {
       p.hp = 0;
       endRun(false);
@@ -683,7 +731,7 @@
     const n = norm(dx, dy);
     p.dashDir = n;
     p.dashT = 0.16;
-    p.dashCd = 1.35;
+    p.dashCd = playerStats().dashCd;
     p.inv = Math.max(p.inv, 0.28);
     burst(p.x, p.y, "#8cff6e", 10, 120);
     ring(p.x, p.y, "rgba(140,255,110,0.5)", 30);
@@ -848,13 +896,28 @@
 
   function hatchPet() {
     state.egg = null;
-    state.pet = { x: state.player.x, y: state.player.y, r: 13, cd: 0, bob: 0 };
-    toast("Pet hatched!");
+    const petDef = Meta.PETS[Math.max(1, save.pet)] || Meta.PETS[1];
+    state.pet = {
+      x: state.player.x,
+      y: state.player.y,
+      r: 13,
+      cd: 0,
+      bob: 0,
+      dmg: petDef.dmg || 12,
+      color: petDef.color || "#9dff7a",
+    };
+    toast(`${petDef.name} hatched!`);
     shake(5);
   }
 
   // ---------- Run ----------
   function startRun() {
+    const z = currentZone();
+    if (z.id > save.zoneUnlocked) {
+      toast("Zone locked — clear the previous boss");
+      return;
+    }
+    BOSS_AT = z.bossAt;
     state.mode = "run";
     state.time = 0;
     state.enemies = [];
@@ -883,39 +946,71 @@
     state.comboT = 0;
     state.shake = 0;
     state.player = makePlayer();
+    if (save.pet >= 1 && save.buildings.nest >= 4) {
+      const petDef = Meta.PETS[save.pet] || Meta.PETS[1];
+      state.pet = {
+        x: state.player.x,
+        y: state.player.y,
+        r: 13,
+        cd: 0,
+        bob: 0,
+        dmg: petDef.dmg || 12,
+        color: petDef.color || "#9dff7a",
+      };
+    }
     state.camera.x = state.player.x - W / 2;
     state.camera.y = state.player.y - H / 2;
     updateAbilityIcons();
     showScreen("run");
-    toast("Stay mobile. Dash through gaps.");
+    if ($("zone-badge")) $("zone-badge").textContent = z.name + (save.hardMode ? " HARD" : "");
+    toast(`${z.name}: survive to ${formatTime(z.bossAt)}`);
   }
 
   function endRun(won) {
     if (state.mode === "result") return;
-    const keptRatio = won ? 1 : 0.7;
-    let gained = Math.floor(state.slimeRun * keptRatio);
-    if (save.buildings.farm >= 1) gained += 10;
-    if (save.buildings.farm >= 2) gained += 12;
-    if (save.buildings.farm >= 3) gained += 14;
-    if (won) gained += 50;
+    const z = currentZone();
+    const keptRatio = won ? 1 : 0.72;
+    let gained = Math.floor(state.slimeRun * keptRatio * (save.hardMode ? 1.35 : 1));
+    const farm = save.buildings.farm;
+    if (farm >= 1) gained += 8 + farm * 6;
+    let rareGained = 0;
+    if (won) {
+      gained += z.reward;
+      rareGained += z.rare + (save.hardMode ? 1 : 0);
+      save.zoneClears[z.id] = (save.zoneClears[z.id] || 0) + 1;
+      if (save.hardMode) save.hardClears[z.id] = (save.hardClears[z.id] || 0) + 1;
+      if (z.id < 6) save.zoneUnlocked = Math.max(save.zoneUnlocked, z.id + 1);
+    }
+    if (z.endless && state.time >= 180) rareGained += 1;
     save.slime += gained;
+    save.rare = (save.rare || 0) + rareGained;
     save.runs++;
-    save.bestTime = Math.max(save.bestTime, state.time);
+    save.totalKills = (save.totalKills || 0) + state.killed;
+    save.totalSlime = (save.totalSlime || 0) + gained;
+    if (typeof save.bestTime !== "object" || save.bestTime === null) save.bestTime = Meta.defaultSave().bestTime;
+    save.bestTime[z.id] = Math.max(save.bestTime[z.id] || 0, state.time);
+    const rankGain = Math.floor(8 + state.time * 0.35 + state.killed * 0.08 + (won ? 25 : 0));
+    const rankUps = Meta.addRankXp(save, rankGain);
+    Meta.syncUnlocks(save);
+    const ms = Meta.claimMilestones(save);
     persist();
 
-    state.result = { won, gained, time: state.time, killed: state.killed, slimeRun: state.slimeRun };
+    state.result = { won, gained, rareGained, time: state.time, killed: state.killed, slimeRun: state.slimeRun };
     state.mode = "result";
-    $("result-eyebrow").textContent = won ? "bog claimed" : "run over";
+    $("result-eyebrow").textContent = won ? "zone cleared" : "run over";
     $("result-title").textContent = won ? "Victory!" : "Defeat";
     $("result-text").textContent = won
-      ? "Hunter King down. Rare slime is yours."
+      ? `${z.boss} down. ${z.id < 6 ? "Next zone unlocked!" : "Endless deepens."}`
       : "You dragged some slime back to camp.";
     $("result-stats").innerHTML = `
+      <li><span>Zone</span><span>${z.name}</span></li>
       <li><span>Time</span><span>${formatTime(state.time)}</span></li>
       <li><span>Kills</span><span>${state.killed}</span></li>
-      <li><span>Slime found</span><span>${state.slimeRun}</span></li>
-      <li><span>Banked</span><span><span class="slime-dot"></span> ${gained}</span></li>
+      <li><span>Banked</span><span>● ${gained}${rareGained ? ` · ◆ ${rareGained}` : ""}</span></li>
+      <li><span>Rank XP</span><span>+${rankGain}${rankUps ? ` · Rank up x${rankUps}!` : ""}</span></li>
     `;
+    if ($("result-goal")) $("result-goal").textContent = Meta.nextGoal(save);
+    if (ms.length) toast(`Milestone: ${ms[0].label}`);
     showScreen("result");
   }
 
@@ -1080,8 +1175,8 @@
       if (pet.cd <= 0) {
         const t = nearestEnemy(pet, 200);
         if (t) {
-          hurtEnemy(t, 16 + save.buildings.totem * 3, 12, pet);
-          burst(t.x, t.y, "#9dff7a", 5);
+          hurtEnemy(t, (pet.dmg || 12) + save.buildings.nest * 2, 12, pet);
+          burst(t.x, t.y, pet.color || "#9dff7a", 5);
           pet.cd = 0.48;
         }
       }
@@ -1097,6 +1192,7 @@
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           hurtEnemy(e, b.dmg, 12, b);
+          if (st.leech > 0) state.player.hp = Math.min(state.player.maxHp, state.player.hp + b.dmg * st.leech);
           b.life = 0;
           burst(b.x, b.y, "#8cff6e", 6, 100);
           break;
@@ -1233,7 +1329,8 @@
         const mul = 1 + (save.buildings.farm >= 2 ? 0.12 : 0);
         const val = Math.ceil(pk.value * mul);
         state.slimeRun += val;
-        gainXp(pk.xp || 1);
+        gainXp(Math.ceil((pk.xp || 1) * st.xpMul));
+        if (st.leech > 0 && !pk.chest) p.hp = Math.min(p.maxHp, p.hp + st.leech * 2);
         if (pk.chest) {
           burst(pk.x, pk.y, "#f0b43a", 16, 180);
           floatText(pk.x, pk.y, "Chest!", "#f0b43a");
@@ -1249,13 +1346,76 @@
       if (state.egg.timer <= 0) hatchPet();
     }
 
+    // new abilities: spore / quake / orbit / echo / leech on spit already via stats
+    if (abilityLvl("spore") > 0) {
+      p.sporeCd = (p.sporeCd || 0) - dt;
+      if (p.sporeCd <= 0) {
+        p.sporeCd = Math.max(1.4, 3.2 - abilityLvl("spore") * 0.25);
+        state.puddles.push({
+          x: p.x,
+          y: p.y,
+          r: 48 + abilityLvl("spore") * 8,
+          life: 1.4 + abilityLvl("spore") * 0.2,
+          dmg: st.sporeDmg,
+          slow: 0.55,
+          enemy: false,
+          color: "rgba(120,180,90,0.28)",
+        });
+        ring(p.x, p.y, "rgba(140,200,100,0.45)", 40);
+      }
+    }
+    if (abilityLvl("quake") > 0) {
+      p.quakeCd = (p.quakeCd || 0) - dt;
+      if (p.quakeCd <= 0) {
+        p.quakeCd = Math.max(2.2, 4.5 - abilityLvl("quake") * 0.35);
+        for (const e of state.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) < 130 + abilityLvl("quake") * 15) {
+            e.slow = Math.min(e.slow, 0.35);
+            hurtEnemy(e, st.quakeDmg, 18, p);
+          }
+        }
+        shake(5);
+        ring(p.x, p.y, "rgba(180,140,60,0.55)", 80);
+      }
+    }
+    if (abilityLvl("orbit") > 0) {
+      p.orbitAngle = (p.orbitAngle || 0) + dt * (2.2 + abilityLvl("orbit") * 0.35);
+      const count = Math.min(6, 2 + abilityLvl("orbit"));
+      const orbitR = 58 + abilityLvl("orbit") * 8;
+      for (let i = 0; i < count; i++) {
+        const a = p.orbitAngle + (i / count) * Math.PI * 2;
+        const ox = p.x + Math.cos(a) * orbitR;
+        const oy = p.y + Math.sin(a) * orbitR;
+        for (const e of state.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - ox, e.y - oy) < e.r + 12) hurtEnemy(e, st.orbitDmg * dt * 4, 0, p);
+        }
+      }
+    }
+    if (abilityLvl("echo") > 0) {
+      if (!p.echo) p.echo = { x: p.x - 40, y: p.y, cd: 0 };
+      const echo = p.echo;
+      echo.x += (p.x - 50 - echo.x) * 3 * dt;
+      echo.y += (p.y + 20 - echo.y) * 3 * dt;
+      echo.cd -= dt;
+      if (echo.cd <= 0) {
+        const t = nearestEnemy(echo, 160);
+        if (t) {
+          hurtEnemy(t, st.echoDmg, 8, echo);
+          echo.cd = Math.max(0.35, 0.7 - abilityLvl("echo") * 0.08);
+        }
+      }
+    }
+
     // spawn
     state.spawnAcc += dt;
-    const spawnEvery = Math.max(0.28, 1.15 - state.time / 160);
-    const batch = 1 + Math.floor(state.time / 35);
+    const z = currentZone();
+    const spawnEvery = Math.max(0.24, (1.15 - state.time / 160) / z.spawnMul);
+    const batch = 1 + Math.floor(state.time / 35) + (save.hardMode ? 1 : 0);
     if (state.spawnAcc >= spawnEvery) {
       state.spawnAcc = 0;
-      const cap = 45 + Math.floor(state.time / 8);
+      const cap = Math.floor((45 + state.time / 8) * z.spawnMul);
       if (state.enemies.length < cap) {
         for (let i = 0; i < batch; i++) spawnAroundPlayer(chooseEnemyType());
       }
@@ -1396,7 +1556,8 @@
     $("timer").textContent = formatTime(state.time);
     $("level-badge").textContent = `Lv ${p.level}`;
     $("slime-count").innerHTML = `<span class="slime-dot"></span> ${state.slimeRun}`;
-    $("dash-fill").style.transform = `scaleY(${1 - clamp(p.dashCd / 1.35, 0, 1)})`;
+    const dashMax = playerStats().dashCd;
+    $("dash-fill").style.transform = `scaleY(${1 - clamp(p.dashCd / Math.max(0.75, dashMax), 0, 1)})`;
   }
 
   // ---------- Draw ----------
@@ -1427,6 +1588,8 @@
     if (state.pet) drawPet(state.pet);
     drawPlayer(state.player);
     if (abilityLvl("flies") > 0) drawFlies();
+    if (abilityLvl("orbit") > 0) drawOrbit();
+    if (abilityLvl("echo") > 0 && state.player.echo) drawEcho(state.player.echo);
     if (state.boss?.hp > 0) drawSpotlight(state.boss);
     drawParticles();
     drawRings();
@@ -1803,6 +1966,40 @@
         ctx.beginPath();
         ctx.arc(e.r + 16, 2, 3, 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.type === "brute") {
+        const body = ctx.createRadialGradient(-4, -4, 2, 0, 0, e.r);
+        body.addColorStop(0, e.flash > 0 ? "#fff" : "#a07050");
+        body.addColorStop(1, col);
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2a1810";
+        ctx.fillRect(-8, -e.r - 6, 16, 10);
+      } else if (e.type === "wisp") {
+        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, e.r + 10);
+        aura.addColorStop(0, "rgba(180,220,255,0.8)");
+        aura.addColorStop(1, "rgba(100,160,220,0.1)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === "spore") {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(200,220,120,0.5)";
+        for (let i = 0; i < 5; i++) {
+          const a = i * 1.2 + e.bob;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * e.r * 0.5, Math.sin(a) * e.r * 0.5, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (e.type === "toxic") {
         const aura = ctx.createRadialGradient(0, 0, e.r * 0.3, 0, 0, e.r + 14);
         aura.addColorStop(0, "rgba(220,230,80,0.15)");
@@ -1947,7 +2144,7 @@
     ctx.fillStyle = "#e4f5d8";
     ctx.font = "400 13px Russo One, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Hunter King", W / 2, y - 8);
+    ctx.fillText(e.name || "Boss", W / 2, y - 8);
   }
 
   function roundRectPath(x, y, w, h, r) {
@@ -2097,6 +2294,33 @@
     }
   }
 
+  function drawOrbit() {
+    const p = state.player;
+    const count = Math.min(6, 2 + abilityLvl("orbit"));
+    const orbitR = 58 + abilityLvl("orbit") * 8;
+    for (let i = 0; i < count; i++) {
+      const a = (p.orbitAngle || 0) + (i / count) * Math.PI * 2;
+      const ox = p.x + Math.cos(a) * orbitR;
+      const oy = p.y + Math.sin(a) * orbitR;
+      ctx.fillStyle = "#d8d0c0";
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, 7, 3.5, a, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  function drawEcho(echo) {
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = "#4a8a58";
+    ctx.beginPath();
+    ctx.ellipse(echo.x, echo.y, 14, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
   function drawPet(pet) {
     const bob = Math.sin(pet.bob) * 3;
     ctx.fillStyle = "rgba(0,0,0,0.25)";
@@ -2156,39 +2380,95 @@
   }
 
   // ---------- Base UI ----------
-  function baseTitle() {
-    const sum = save.buildings.hut + save.buildings.farm + save.buildings.totem;
-    if (sum >= 7) return "Glowing Mire Village";
-    if (sum >= 4) return "Bog Hamlet";
-    if (sum >= 1) return "Camp by the Fire";
-    return "Campfire in a Puddle";
+  function renderZones() {
+    const strip = $("zone-strip");
+    if (!strip) return;
+    strip.innerHTML = "";
+    Meta.ZONES.forEach((z) => {
+      const locked = z.id > save.zoneUnlocked;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `zone-chip${locked ? " locked" : ""}${save.selectedZone === z.id ? " selected" : ""}${
+        (save.zoneClears[z.id] || 0) > 0 ? " cleared" : ""
+      }`;
+      btn.innerHTML = `<span class="zn">Z${z.id}</span>${z.short}${
+        (save.zoneClears[z.id] || 0) > 0 ? " ✓" : locked ? " 🔒" : ""
+      }`;
+      btn.addEventListener("click", () => {
+        if (locked) {
+          toast(z.id === save.zoneUnlocked + 1 ? "Clear previous zone boss first" : "Zone locked");
+          return;
+        }
+        save.selectedZone = z.id;
+        persist();
+        renderBase();
+      });
+      strip.appendChild(btn);
+    });
   }
 
   function renderBase() {
-    $("base-title").textContent = baseTitle();
+    Meta.syncUnlocks(save);
+    $("base-title").textContent = Meta.baseTitle(save);
+    if ($("rank-line")) {
+      $("rank-line").textContent = `Rank ${save.rank} · ${save.rankXp}/${Meta.rankXpNeeded(save.rank)} XP`;
+    }
     $("base-slime").innerHTML = `<span class="slime-dot"></span> ${save.slime}`;
+    if ($("base-rare")) $("base-rare").textContent = `◆ ${save.rare || 0}`;
+    if ($("goal-banner")) $("goal-banner").textContent = Meta.nextGoal(save);
+    renderZones();
+
     $("viz-hut").classList.toggle("unlocked", save.buildings.hut > 0);
     $("viz-farm").classList.toggle("unlocked", save.buildings.farm > 0);
     $("viz-totem").classList.toggle("unlocked", save.buildings.totem > 0);
+    if ($("viz-forge")) $("viz-forge").classList.toggle("unlocked", save.buildings.forge > 0);
+    if ($("viz-nest")) $("viz-nest").classList.toggle("unlocked", save.buildings.nest > 0);
     $("viz-mush").classList.toggle("lit", save.buildings.farm > 0 || save.buildings.totem > 0);
-    $("viz-critters").classList.toggle("alive", save.buildings.hut > 0 || save.buildings.totem > 1);
-    $("viz-bridge").classList.toggle("show", save.buildings.hut + save.buildings.farm + save.buildings.totem >= 3);
+    $("viz-critters").classList.toggle("alive", save.buildings.hut > 0 || save.buildings.nest > 0);
+    $("viz-bridge").classList.toggle(
+      "show",
+      Object.values(save.buildings).reduce((a, b) => a + b, 0) >= 4
+    );
+
+    const hardWrap = $("hard-wrap");
+    if (hardWrap) {
+      hardWrap.classList.toggle("hidden", save.zoneUnlocked < 3);
+      const hm = $("hard-mode");
+      if (hm) hm.checked = !!save.hardMode;
+    }
+
+    document.querySelectorAll("#base-tabs .tab").forEach((t) => {
+      t.classList.toggle("active", t.getAttribute("data-tab") === baseTab);
+    });
 
     const grid = $("build-grid");
     grid.innerHTML = "";
+    if (baseTab === "build") renderBuildTab(grid);
+    else if (baseTab === "gear") renderGearTab(grid);
+    else if (baseTab === "nest") renderNestTab(grid);
+    else renderMilestonesTab(grid);
+
+    const z = currentZone();
+    $("btn-start-run").textContent = `Start · ${z.short}`;
+  }
+
+  function renderBuildTab(grid) {
     Object.entries(BUILDINGS).forEach(([id, b]) => {
-      const lvl = save.buildings[id];
-      const maxed = lvl >= b.costs.length;
+      const locked = b.unlockZone && save.zoneUnlocked < b.unlockZone;
+      const lvl = save.buildings[id] || 0;
+      const maxed = lvl >= b.max;
       const cost = maxed ? 0 : b.costs[lvl];
       const card = document.createElement("div");
       card.className = "build-card";
       card.innerHTML = `
         <h3>${b.icon} ${b.name}</h3>
-        <p>${b.desc(lvl)}</p>
+        <p>${locked ? `Unlocks after zone ${b.unlockZone}` : b.desc(lvl)}</p>
         <div class="meta">
-          <span>Lv ${lvl}/${b.costs.length}</span>
-          <button class="btn ${maxed ? "ghost" : "primary"}" type="button" data-build="${id}" ${maxed || save.slime < cost ? "disabled" : ""}>
-            ${maxed ? "Maxed" : `Build · ${cost}`}
+          <span>Lv ${lvl}/${b.max}</span>
+          <button class="btn ${maxed || locked ? "ghost" : "primary"}" type="button" data-build="${id}" ${
+            maxed || locked || save.slime < cost ? "disabled" : ""
+          }>
+            ${locked ? "Locked" : maxed ? "Maxed" : `Build · ${cost}`}
           </button>
         </div>
       `;
@@ -2199,24 +2479,122 @@
     });
   }
 
+  function renderGearTab(grid) {
+    if (save.buildings.forge < 1) {
+      grid.innerHTML = `<div class="build-card"><h3>⚒️ Junk Forge required</h3><p>Build the forge (unlocks in Deep Mire) to upgrade Shell, Charm, and Boots.</p></div>`;
+      return;
+    }
+    const cap = Meta.gearCap(save);
+    Object.entries(Meta.GEAR).forEach(([id, g]) => {
+      const lvl = save.gear[id] || 0;
+      const maxed = lvl >= cap;
+      let cost = g.cost(lvl);
+      if (save.buildings.forge >= 3) cost = Math.floor(cost * 0.85);
+      const useRare = save.buildings.forge >= 5 && lvl >= 6;
+      const canBuy = useRare ? save.rare >= Math.ceil(cost / 40) && save.slime >= Math.floor(cost * 0.5) : save.slime >= cost;
+      const card = document.createElement("div");
+      card.className = "build-card";
+      card.innerHTML = `
+        <h3>${g.icon} ${g.name}</h3>
+        <p>${g.desc(lvl)}${maxed ? "" : `<br>Next: ${g.desc(lvl + 1)}`}</p>
+        <div class="meta">
+          <span>Lv ${lvl}/${cap}</span>
+          <button class="btn ${maxed ? "ghost" : "primary"}" type="button" data-gear="${id}" ${maxed || !canBuy ? "disabled" : ""}>
+            ${maxed ? "Maxed" : useRare ? `Upgrade · ${Math.floor(cost * 0.5)} + ◆${Math.ceil(cost / 40)}` : `Upgrade · ${cost}`}
+          </button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+    grid.querySelectorAll("[data-gear]").forEach((btn) => {
+      btn.addEventListener("click", () => buyGear(btn.getAttribute("data-gear")));
+    });
+  }
+
+  function renderNestTab(grid) {
+    if (save.buildings.nest < 1) {
+      grid.innerHTML = `<div class="build-card"><h3>🪺 Creature Nest required</h3><p>Build the nest to raise pets that join your runs.</p></div>`;
+      return;
+    }
+    Meta.PETS.filter((p) => p.id > 0).forEach((pet) => {
+      const unlocked = save.pet >= pet.id;
+      const card = document.createElement("div");
+      card.className = "build-card";
+      card.innerHTML = `
+        <h3>${unlocked ? "✓" : "○"} ${pet.name}</h3>
+        <p>${unlocked ? `Active companion · ~${pet.dmg} dmg` : `Requires Nest Lv ${pet.need}`}</p>
+        <div class="meta"><span>${unlocked ? "Unlocked" : "Locked"}</span></div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function renderMilestonesTab(grid) {
+    const ul = document.createElement("ul");
+    ul.className = "milestone-list";
+    Meta.MILESTONES.forEach((m) => {
+      const done = save.milestones.includes(m.id);
+      const li = document.createElement("li");
+      li.className = done ? "done" : "";
+      li.innerHTML = `<span>${done ? "✓" : "○"} ${m.label}</span><span class="rew">●${m.reward}${m.rare ? ` ◆${m.rare}` : ""}</span>`;
+      ul.appendChild(li);
+    });
+    grid.appendChild(ul);
+  }
+
   function buyBuilding(id) {
     const b = BUILDINGS[id];
-    const lvl = save.buildings[id];
-    if (lvl >= b.costs.length) return;
+    if (!b) return;
+    if (b.unlockZone && save.zoneUnlocked < b.unlockZone) return;
+    const lvl = save.buildings[id] || 0;
+    if (lvl >= b.max) return;
     const cost = b.costs[lvl];
     if (save.slime < cost) return;
     save.slime -= cost;
     save.buildings[id]++;
-    b.apply(save.buildings[id]);
+    Meta.syncUnlocks(save);
+    Meta.claimMilestones(save);
     persist();
     renderBase();
     toast(`${b.name} upgraded!`);
   }
 
+  function buyGear(id) {
+    const g = Meta.GEAR[id];
+    const lvl = save.gear[id] || 0;
+    const cap = Meta.gearCap(save);
+    if (lvl >= cap) return;
+    let cost = g.cost(lvl);
+    if (save.buildings.forge >= 3) cost = Math.floor(cost * 0.85);
+    const useRare = save.buildings.forge >= 5 && lvl >= 6;
+    if (useRare) {
+      const rareCost = Math.ceil(cost / 40);
+      const slimeCost = Math.floor(cost * 0.5);
+      if (save.rare < rareCost || save.slime < slimeCost) return;
+      save.rare -= rareCost;
+      save.slime -= slimeCost;
+    } else {
+      if (save.slime < cost) return;
+      save.slime -= cost;
+    }
+    save.gear[id]++;
+    Meta.claimMilestones(save);
+    persist();
+    renderBase();
+    toast(`${g.name} → Lv ${save.gear[id]}`);
+  }
+
   function goBase() {
+    const idle = Meta.collectIdle(save);
+    Meta.syncUnlocks(save);
+    Meta.claimMilestones(save);
+    persist();
     state.mode = "base";
     renderBase();
     showScreen("base");
+    if (idle.slime > 0 || idle.rare > 0) {
+      toast(`Farm yielded ●${idle.slime}${idle.rare ? ` ◆${idle.rare}` : ""}`);
+    }
   }
 
   // ---------- Loop ----------
@@ -2258,7 +2636,20 @@
   $("btn-to-base").addEventListener("click", goBase);
   $("btn-retry").addEventListener("click", startRun);
 
-  Object.entries(BUILDINGS).forEach(([id, b]) => b.apply(save.buildings[id]));
+  document.querySelectorAll("#base-tabs .tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      baseTab = tab.getAttribute("data-tab");
+      renderBase();
+    });
+  });
+  if ($("hard-mode")) {
+    $("hard-mode").addEventListener("change", (e) => {
+      save.hardMode = !!e.target.checked;
+      persist();
+    });
+  }
+
+  Meta.syncUnlocks(save);
   showScreen("title");
   state.mode = "title";
 })();

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a1c14" />
-  <meta name="description" content="Bog King — swamp survivors with base building. Survive waves, pick wild abilities, grow your settlement." />
+  <meta name="description" content="Bog King — swamp survivors with deep base progression, zones, gear, and pets." />
   <title>Bog King — Swamp Survivors</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,6 +24,7 @@
         <div class="hud-center">
           <div id="timer">0:00</div>
           <div id="level-badge">Lv 1</div>
+          <div id="zone-badge">Bog Edge</div>
         </div>
         <div class="bar-wrap xp">
           <div class="bar-label">XP</div>
@@ -49,7 +50,7 @@
       <div class="title-panel">
         <p class="eyebrow">swamp survivors</p>
         <h1>Bog King</h1>
-        <p class="tagline">Defend your settlement. Slurp slime. Become the boss of the bog.</p>
+        <p class="tagline">Clear zones. Grow the camp. Chase the next build for dozens of runs.</p>
         <div class="btn-row">
           <button id="btn-play" class="btn primary" type="button">Play</button>
           <button id="btn-howto" class="btn ghost" type="button">Controls</button>
@@ -63,11 +64,10 @@
         <h2>How to Survive</h2>
         <ul class="howto">
           <li>Move and dodge — your monster auto-spits slime at the nearest foe.</li>
-          <li>Dash (Space / Shift) through gaps when hunters close in.</li>
-          <li>Collect slime, level up, and pick abilities that change how you fight.</li>
-          <li>Poison trails bait packs. Mines hold ground. Tongue yanks elites. Flies melt swarms.</li>
-          <li>After a run, spend slime on your base — then dive back in with a new plan.</li>
-          <li>Goal: survive until the Hunter King and dunk him in the muck.</li>
+          <li>Dash (Space / Shift) through gaps. Collect slime and pick abilities that change your style.</li>
+          <li>Beat each zone boss to unlock the next map. Spend slime on buildings, gear, and pets.</li>
+          <li>Swamp Rank rises from every run — permanent tiny bonuses that never replace build choices.</li>
+          <li>After clearing the final zone, Endless Bog and Hard Mode keep the grind going.</li>
         </ul>
         <button id="btn-howto-back" class="btn primary" type="button">Got it</button>
       </div>
@@ -79,9 +79,17 @@
           <div>
             <p class="eyebrow">settlement</p>
             <h2 id="base-title">Campfire in a Puddle</h2>
+            <p class="rank-line" id="rank-line">Rank 1 · 0 XP</p>
           </div>
-          <div class="base-slime" id="base-slime"><span class="slime-dot"></span> 0</div>
+          <div class="currency-stack">
+            <div class="base-slime" id="base-slime"><span class="slime-dot"></span> 0</div>
+            <div class="base-rare" id="base-rare">◆ 0</div>
+          </div>
         </header>
+
+        <div class="goal-banner" id="goal-banner">Next: Survive Bog Edge and beat the Hunter King</div>
+
+        <div class="zone-strip" id="zone-strip"></div>
 
         <div class="base-stage" id="base-stage" aria-hidden="true">
           <div class="pond"></div>
@@ -89,12 +97,27 @@
           <div class="building viz hut locked" id="viz-hut"></div>
           <div class="building viz farm locked" id="viz-farm"></div>
           <div class="building viz totem locked" id="viz-totem"></div>
+          <div class="building viz forge locked" id="viz-forge"></div>
+          <div class="building viz nest locked" id="viz-nest"></div>
           <div class="mushrooms" id="viz-mush"></div>
           <div class="critters" id="viz-critters"></div>
           <div class="bridge" id="viz-bridge"></div>
         </div>
 
+        <div class="tab-row" id="base-tabs">
+          <button class="tab active" type="button" data-tab="build">Build</button>
+          <button class="tab" type="button" data-tab="gear">Gear</button>
+          <button class="tab" type="button" data-tab="nest">Nest</button>
+          <button class="tab" type="button" data-tab="milestones">Goals</button>
+        </div>
         <div class="build-grid" id="build-grid"></div>
+
+        <div class="run-options">
+          <label class="hard-toggle hidden" id="hard-wrap">
+            <input type="checkbox" id="hard-mode" />
+            Hard Mode (+loot, +pain)
+          </label>
+        </div>
 
         <div class="btn-row">
           <button id="btn-start-run" class="btn primary" type="button">Start Run</button>
@@ -128,6 +151,7 @@
         <h2 id="result-title">Defeat</h2>
         <p class="tagline" id="result-text">You dragged some slime back to camp.</p>
         <ul class="stats" id="result-stats"></ul>
+        <p class="goal-banner small" id="result-goal"></p>
         <div class="btn-row col">
           <button id="btn-to-base" class="btn primary" type="button">To Base</button>
           <button id="btn-retry" class="btn ghost" type="button">Another Run</button>
@@ -138,6 +162,7 @@
     <div id="toast" class="hidden"></div>
   </div>
 
+  <script src="js/meta.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
