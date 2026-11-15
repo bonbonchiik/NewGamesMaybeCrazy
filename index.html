@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Night Shift Mini Market</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Nunito:wght@700;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  <style>
+    :root { --ink:#1a1520; --cash:#39ff6c; --btn:#3dff8a; --muted:#5b657a; }
+    * { box-sizing:border-box; margin:0; padding:0; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+    html, body {
+      width:100%; height:100%; background:#0b0d14; color:#fff;
+      font-family:'Nunito', system-ui, sans-serif;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      overflow:hidden; touch-action:none;
+    }
+    #shell {
+      width:min(980px,100vw); height:min(660px,100vh);
+      display:grid; grid-template-rows:1fr auto; background:#10131c;
+      border:3px solid #2a3144; border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.7);
+      overflow:hidden; position:relative;
+    }
+    #shell.frenzy { outline:3px solid #ffd84d; box-shadow:0 0 0 4px rgba(255,216,77,.25), 0 20px 60px rgba(0,0,0,.7); }
+    #stage { position:relative; min-height:0; background:#1a2740; }
+    #shiftBar {
+      position:absolute; left:50%; bottom:10px; transform:translateX(-50%);
+      width:min(360px,60%); height:10px; z-index:7; pointer-events:none;
+      background:rgba(8,10,16,.75); border:2px solid #fff; border-radius:999px; overflow:hidden;
+      box-shadow:0 3px 0 rgba(0,0,0,.35);
+    }
+    #shiftFill { height:100%; width:0%; background:linear-gradient(90deg,#49e0ff,#7affb0,#ffd84d); transition:width .15s linear; }
+    #shiftLabel {
+      position:absolute; left:50%; bottom:24px; transform:translateX(-50%);
+      z-index:7; pointer-events:none; font-family:'Luckiest Guy', cursive;
+      font-size:11px; letter-spacing:1px; color:#cfefff; text-shadow:0 2px 0 #1a1520;
+      opacity:.9;
+    }
+    .upg.affordable { animation: pulseAfford 1.1s ease-in-out infinite; }
+    @keyframes pulseAfford {
+      0%,100% { box-shadow:0 4px 0 #1a1520, 0 0 0 0 rgba(61,255,138,.0); }
+      50% { box-shadow:0 4px 0 #1a1520, 0 0 0 3px rgba(61,255,138,.45); }
+    }
+    .mult.dim { opacity:.35; }
+    #money.bump { transform:scale(1.12); }
+    .money { transition: transform .12s ease; }
+    #gameCanvas { width:100%; height:100%; display:block; image-rendering:pixelated; }
+    #hud { position:absolute; inset:0; pointer-events:none; z-index:6; }
+    #hud .corner { position:absolute; display:flex; gap:8px; align-items:flex-start; pointer-events:auto; }
+    #hud .tl { top:10px; left:10px; }
+    #hud .tr { top:10px; right:10px; flex-direction:column; align-items:flex-end; gap:6px; }
+    #hud .bl { bottom:12px; left:12px; flex-direction:column; align-items:flex-start; gap:4px; }
+    #hud .br { bottom:12px; right:12px; }
+    .sq {
+      width:42px; height:42px; border-radius:12px; background:rgba(20,22,30,.85);
+      border:3px solid #fff; color:#fff; font-size:16px; font-weight:900;
+      display:grid; place-items:center; cursor:pointer; box-shadow:0 4px 0 #1a1520;
+    }
+    .sq:active { transform:translateY(2px); box-shadow:0 2px 0 #1a1520; }
+    .pill {
+      background:rgba(12,14,22,.82); border:3px solid #fff; border-radius:12px;
+      padding:6px 12px; box-shadow:0 4px 0 rgba(0,0,0,.35); font-weight:900;
+    }
+    .money {
+      font-family:'Luckiest Guy', cursive; font-size:30px; color:var(--cash);
+      text-shadow:0 3px 0 #0b3d1c; letter-spacing:1px; line-height:1; min-width:110px; text-align:center;
+    }
+    .lvl-wrap { min-width:168px; }
+    .lvl-label { font-size:11px; letter-spacing:1px; color:#cfefff; margin-bottom:3px; }
+    .lvl-track { height:10px; background:#1b2433; border-radius:999px; overflow:hidden; border:2px solid #fff; }
+    .lvl-fill { height:100%; width:20%; background:linear-gradient(90deg,#49e0ff,#7affb0); }
+    .clock { font-family:'JetBrains Mono', monospace; font-size:18px; color:#fff; text-align:center; margin-top:4px; }
+    .hands {
+      font-family:'JetBrains Mono', monospace; font-size:13px; color:#ffd84d;
+      background:rgba(12,14,22,.82); border:3px solid #fff; border-radius:12px; padding:6px 10px;
+      box-shadow:0 4px 0 rgba(0,0,0,.35);
+    }
+    .mult { font-family:'Luckiest Guy', cursive; font-size:18px; color:#ff8f5a; text-shadow:0 2px 0 #4a1d0a; }
+    #objective {
+      position:absolute; top:10px; left:50%; transform:translateX(-50%);
+      background:rgba(8,10,16,.9); border:3px solid #fff; border-radius:12px;
+      padding:8px 14px; max-width:min(440px,72%); pointer-events:none; opacity:0;
+      transition:opacity .2s; z-index:7; box-shadow:0 6px 0 rgba(0,0,0,.35);
+    }
+    #objective.show { opacity:1; }
+    #objective .ot { color:#7cf0ff; font-size:10px; font-weight:900; letter-spacing:1.5px; }
+    #objective .ob { color:#fff; font-size:13px; font-weight:800; margin-top:2px; }
+    #toast {
+      position:absolute; left:50%; top:74px; transform:translateX(-50%);
+      background:#ffd84d; color:#1a1520; font-weight:900; font-size:14px;
+      border:3px solid #1a1520; border-radius:10px; padding:8px 14px;
+      opacity:0; pointer-events:none; z-index:8; transition:opacity .2s; box-shadow:0 5px 0 #1a1520;
+    }
+    #toast.show { opacity:1; }
+    #dock {
+      display:grid; grid-template-columns:repeat(4,1fr); gap:8px;
+      padding:8px 10px 10px; background:#141824; border-top:3px solid #000;
+    }
+    .upg {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      background:#f4f6fb; color:#1a1520; border:3px solid #1a1520; border-radius:12px;
+      padding:8px 10px; cursor:pointer; font-family:inherit; text-align:left;
+      box-shadow:0 4px 0 #1a1520; min-width:0;
+    }
+    .upg:disabled { opacity:.45; cursor:default; filter:grayscale(.25); }
+    .upg.affordable { background:#d9ffe8; }
+    .upg .title { display:block; font-size:11px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .upg .sub { display:block; font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .upg .cost { font-family:'Luckiest Guy', cursive; color:#148a45; font-size:16px; flex-shrink:0; }
+    .keycap {
+      display:inline-grid; place-items:center; width:16px; height:16px; margin-right:3px;
+      border:2px solid #1a1520; border-radius:4px; background:#fff; font-size:9px;
+    }
+    @media (max-width:760px){ #dock{grid-template-columns:1fr 1fr;} .money{font-size:24px;} }
+    .overlay {
+      position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(8,10,18,.72); z-index:20; padding:16px;
+    }
+    .overlay.show { display:flex; }
+    .card {
+      width:min(520px,100%); max-height:92%; overflow:auto; background:#fff; color:#1a1520;
+      border:4px solid #1a1520; border-radius:18px; padding:22px 20px; box-shadow:0 10px 0 #1a1520;
+    }
+    .card h1 {
+      font-family:'Luckiest Guy', cursive; font-size:48px; line-height:.95; color:#ff4b5c;
+      text-shadow:0 4px 0 #1a1520; margin-bottom:8px;
+    }
+    .card .tag { color:#148a45; font-weight:900; letter-spacing:2px; font-size:12px; }
+    .card p { color:#3b4559; font-weight:800; line-height:1.35; margin:8px 0 14px; }
+    .btn-row { display:flex; flex-wrap:wrap; gap:8px; }
+    .big {
+      border:3px solid #1a1520; border-radius:14px; padding:12px 16px; font-family:'Luckiest Guy', cursive;
+      font-size:22px; cursor:pointer; color:#1a1520; background:var(--btn);
+      box-shadow:0 5px 0 #1a1520; flex:1; min-width:140px;
+    }
+    .big:active { transform:translateY(3px); box-shadow:0 2px 0 #1a1520; }
+    .big:disabled { opacity:.65; cursor:wait; transform:none; box-shadow:0 5px 0 #1a1520; }
+    .big.ghost { background:#e8edf7; }
+    .big.gold { background:#ffd84d; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0 14px; }
+    .shop-card {
+      background:#f4f6fb; border:3px solid #1a1520; border-radius:12px; padding:10px; cursor:pointer;
+      display:flex; flex-direction:column; gap:4px; box-shadow:0 3px 0 #1a1520;
+    }
+    .shop-card.active { background:#d9ffe8; }
+    .shop-card b { font-size:13px; }
+    .shop-card span { font-size:11px; color:var(--muted); font-weight:700; }
+    .shop-card .price { color:#148a45; font-family:'Luckiest Guy', cursive; font-size:16px; }
+    .receipt { background:#f4f6fb; border:3px solid #1a1520; border-radius:12px; padding:10px 12px; margin-bottom:14px; }
+    .receipt .row { display:flex; justify-content:space-between; padding:5px 0; border-bottom:2px dashed #c9d0de; font-weight:800; font-size:13px; }
+    .receipt .row:last-child { border:0; color:#148a45; font-family:'Luckiest Guy', cursive; font-size:18px; }
+    #hint { margin-top:8px; color:#8b93a7; font-size:12px; font-weight:700; text-align:center; }
+    #hint kbd { background:#1b2030; border:1px solid #3a4258; border-radius:4px; padding:1px 5px; color:#e7ebf5; }
+    #stick {
+      display:none; position:absolute; left:18px; bottom:18px; width:110px; height:110px;
+      border-radius:50%; background:rgba(255,255,255,.22); border:3px solid #fff; z-index:8;
+    }
+    #stickKnob {
+      position:absolute; left:35px; top:35px; width:40px; height:40px; border-radius:50%;
+      background:#3dff8a; border:3px solid #1a1520; box-shadow:0 4px 0 #1a1520;
+    }
+    @media (pointer:coarse){ #stick{display:block;} #hud .bl{bottom:130px;} }
+    .tut-icon {
+      width:88px; height:88px; margin:8px auto 12px; border-radius:18px; background:#1a1520; color:#3dff8a;
+      display:grid; place-items:center; font-size:42px; border:4px solid #1a1520;
+    }
+    .tut-title { text-align:center; color:#148a45; font-family:'Luckiest Guy', cursive; font-size:26px; }
+  </style>
+</head>
+<body oncontextmenu="return false;">
+  <div id="shell">
+    <div id="stage">
+      <canvas id="gameCanvas" width="980" height="520"></canvas>
+      <div id="hud">
+        <div class="corner tl">
+          <button class="sq" onclick="toggleMenu()" title="Menu">☰</button>
+          <button class="sq" onclick="togglePause()" title="Pause">Ⅱ</button>
+          <button class="sq" onclick="openPanel('wheel')" title="Wheel">★</button>
+        </div>
+        <div class="corner tr">
+          <div class="pill lvl-wrap">
+            <div class="lvl-label">SHOP LVL <span id="lvl">1</span></div>
+            <div class="lvl-track"><div class="lvl-fill" id="xpFill"></div></div>
+            <div class="clock" id="clock">00:00</div>
+          </div>
+          <div class="pill money" id="money">$40</div>
+          <div class="pill mult">MULT <span id="mult">x1.0</span></div>
+        </div>
+        <div class="corner bl">
+          <div class="hands" id="hands">EMPTY 0/1</div>
+          <div class="pill" style="color:#fff;font-size:12px">NIGHT <b id="shiftNum" style="color:#7cf0ff">1</b></div>
+        </div>
+        <div class="corner br">
+          <button class="sq" id="bonusBtn" onclick="claimBonus()" style="width:auto;padding:0 12px;font-size:13px">+$80</button>
+        </div>
+      </div>
+      <div id="objective"><div class="ot">OBJECTIVE</div><div class="ob" id="objectiveText">Grab stock from BACKROOM</div></div>
+      <div id="toast"></div>
+      <div id="shiftLabel">SHIFT</div><div id="shiftBar"><div id="shiftFill"></div></div>
+      <div id="stick"><div id="stickKnob"></div></div>
+      <div id="boot" class="overlay show">
+        <div class="card" style="text-align:center">
+          <div class="tag">MINI MARKET 24/7</div>
+          <h1>NIGHT SHIFT</h1>
+          <p>Restock shelves, serve night owls, grow your corner store before sunrise.</p>
+          <div class="tut-icon">$</div>
+          <div class="tut-title">TAP PLAY TO START</div>
+          <p>WASD move · walk into boxes & shelves · checkout at the register</p>
+          <div class="btn-row"><button class="big" id="playBtn" onclick="startGame()">PLAY</button></div>
+        </div>
+      </div>
+      <div id="menu" class="overlay"><div class="card"><div class="tag">STORE MENU</div><h1 style="font-size:36px">EXTRAS</h1><div class="btn-row" style="margin-bottom:12px"><button class="big ghost" onclick="openPanel('skins')">OUTFITS</button><button class="big ghost" onclick="openPanel('decor')">DECOR</button><button class="big ghost" onclick="openPanel('wheel')">LUCKY WHEEL</button></div><div class="btn-row"><button class="big ghost" id="sfxBtn" onclick="toggleSfx()">SFX ON</button><button class="big ghost" id="bgmBtn" onclick="toggleBgm()">BGM ON</button><button class="big" onclick="toggleMenu()">BACK</button></div><div class="btn-row" style="margin-top:10px"><button class="big ghost" onclick="resetSave()">RESET SAVE…</button></div></div></div>
+      <div id="skins" class="overlay"><div class="card"><div class="tag">UNIFORMS</div><h1 style="font-size:34px">OUTFITS</h1><div id="skinsGrid" class="grid"></div><button class="big" onclick="closePanels()">CLOSE</button></div></div>
+      <div id="decor" class="overlay"><div class="card"><div class="tag">INTERIOR</div><h1 style="font-size:34px">DECOR</h1><div id="decorGrid" class="grid"></div><button class="big" onclick="closePanels()">CLOSE</button></div></div>
+      <div id="wheel" class="overlay"><div class="card"><div class="tag">SUPPLY DROP</div><h1 style="font-size:34px">LUCKY WHEEL</h1><p id="wheelResult">Ready to spin.</p><div class="btn-row"><button class="big" id="freeSpin" onclick="spinWheel(false)">FREE SPIN</button><button class="big gold" onclick="spinWheel(true)">SPIN + REWARD</button><button class="big ghost" onclick="closePanels()">CLOSE</button></div></div></div>
+      <div id="pause" class="overlay"><div class="card" style="text-align:center"><h1 style="font-size:36px">PAUSED</h1><p>Night owls can wait a second.</p><button class="big" onclick="togglePause()">RESUME</button></div></div>
+      <div id="end" class="overlay"><div class="card"><div class="tag">SUNRISE REPORT</div><h1 style="font-size:34px" id="endTitle">SHIFT DONE</h1><div class="receipt" id="receipt"></div><div class="btn-row"><button class="big" onclick="nextShift()">NEXT NIGHT</button><button class="big gold" id="doubleBtn" onclick="doubleReward()">×1.5 BONUS</button></div></div></div>
+    </div>
+    <div id="dock">
+      <button class="upg" id="upgSpace" onclick="buyUpgrade('space')"><div class="meta"><span class="title"><span class="keycap">1</span>SHELVES <span id="lvlSpace">1</span></span><span class="sub" id="descSpace">Carry + shelf size</span></div><span class="cost" id="costSpace">$25</span></button>
+      <button class="upg" id="upgSpeed" onclick="buyUpgrade('speed')"><div class="meta"><span class="title"><span class="keycap">2</span>SPEED <span id="lvlSpeed">1</span></span><span class="sub" id="descSpeed">Move + checkout</span></div><span class="cost" id="costSpeed">$30</span></button>
+      <button class="upg" id="upgItems" onclick="buyUpgrade('items')"><div class="meta"><span class="title"><span class="keycap">3</span>PRODUCTS <span id="lvlItems">1</span></span><span class="sub" id="descItems">Unlock next item</span></div><span class="cost" id="costItems">$40</span></button>
+      <button class="upg" id="upgStaff" onclick="buyUpgrade('staff')"><div class="meta"><span class="title"><span class="keycap">4</span>HELP <span id="lvlStaff">1</span></span><span class="sub" id="descStaff">Hire night helper</span></div><span class="cost" id="costStaff">$55</span></button>
+    </div>
+  </div>
+  <div id="hint"><kbd>WASD</kbd> move · <kbd>Click</kbd> go · <kbd>Shift</kbd> dash · walk into boxes / shelves / register · <kbd>1-4</kbd> upgrades</div>
+
+<script>
+(() => {
+  const SAVE_KEY = 'nightShiftMiniMarket_v23';
+  const WORLD_W = 980, WORLD_H = 520;
+  const SHIFT_DURATION = 180;
+
+  let cgSdk = null, isAdPlaying = false, sdkReady = false, hostMute = false;
+  const cgStart = () => { try { cgSdk?.game?.gameplayStart?.(); } catch(e){} };
+  const cgStop = () => { try { cgSdk?.game?.gameplayStop?.(); } catch(e){} };
+  const cgHappy = () => { try { cgSdk?.game?.happyTime?.(); } catch(e){} };
+
+  function applyHostMute(settings) {
+    try {
+      const muted = !!(settings?.muteAudio ?? cgSdk?.game?.settings?.muteAudio);
+      hostMute = muted;
+    } catch (e) { /* keep prior hostMute */ }
+  }
+
+  async function initSDK() {
+    try {
+      if (window.CrazyGames && window.CrazyGames.SDK) {
+        cgSdk = window.CrazyGames.SDK;
+        await cgSdk.init();
+        cgSdk.game?.sdkGameLoadingStart?.();
+        cgSdk.game?.sdkGameLoadingStop?.();
+        applyHostMute(cgSdk.game?.settings);
+        try {
+          cgSdk.game?.addSettingsChangeListener?.((settings) => applyHostMute(settings));
+        } catch (e) {}
+      }
+    } catch (e) { cgSdk = null; }
+    finally { sdkReady = true; }
+  }
+
+  function requestAd(type, cb) {
+    if (isAdPlaying) return;
+    try {
+      if (cgSdk?.ad?.requestAd) {
+        isAdPlaying = true; cgStop();
+        cgSdk.ad.requestAd(type, {
+          adStarted: () => { isAdPlaying = true; },
+          adFinished: () => { isAdPlaying = false; if (gameStarted && !paused && !shiftEnded) cgStart(); cb?.(true); },
+          adError: () => { isAdPlaying = false; if (gameStarted && !paused && !shiftEnded) cgStart(); cb?.(false); }
+        });
+      } else cb?.(true);
+    } catch (e) { isAdPlaying = false; cb?.(true); }
+  }
+
+  // Audio — host mute (CrazyGames portal) always wins over in-game toggles
+  let sfxOn = true, bgmOn = true, audioCtx = null;
+  function getAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+  function beep(freq=440, dur=0.08, type='square', gain=0.03) {
+    if (hostMute || !sfxOn || document.hidden) return;
+    try {
+      const c = getAudio(), o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.value = freq; g.gain.value = gain;
+      o.connect(g); g.connect(c.destination); o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur); o.stop(c.currentTime + dur);
+    } catch(e){}
+  }
+  const sfxPickup = () => beep(660, .05);
+  const sfxCash = () => { beep(520,.06); setTimeout(()=>beep(780,.08),40); };
+  const sfxUp = () => { beep(400,.05,'triangle'); setTimeout(()=>beep(700,.1,'triangle'),50); };
+  const sfxBad = () => beep(180,.12,'sawtooth',.04);
+
+  // Content
+  const ITEMS = [
+    { id:'water', name:'Water', price:5, color:'#38bdf8', unlocked:true },
+    { id:'chips', name:'Chips', price:7, color:'#facc15', unlocked:true },
+    { id:'energy', name:'Energy', price:10, color:'#c084fc', unlocked:true },
+    { id:'sandwich', name:'Sandwich', price:13, color:'#4ade80', unlocked:true },
+    { id:'coffee', name:'Coffee', price:18, color:'#fb923c', unlocked:false },
+    { id:'donut', name:'Donut', price:9, color:'#f472b6', unlocked:false },
+    { id:'ramen', name:'Ramen', price:14, color:'#f87171', unlocked:false },
+    { id:'ice', name:'Ice Cream', price:16, color:'#67e8f9', unlocked:false }
+  ];
+  const SKINS = [
+    { id:'default', name:'Classic', desc:'Trusty blue apron', cost:0, body:'#2563eb', apron:'#e2e8f0', unlocked:true },
+    { id:'olive', name:'Tactical', desc:'+12% move speed', cost:80, body:'#4d7c0f', apron:'#d9f99d', unlocked:false },
+    { id:'cyber', name:'Neon', desc:'+ fever gain', cost:120, body:'#0ea5e9', apron:'#a5f3fc', unlocked:false },
+    { id:'gold', name:'Gold', desc:'+20% cash', cost:200, body:'#ca8a04', apron:'#fef08a', unlocked:false }
+  ];
+  const DECORS = [
+    { id:'neon', name:'Window Neon', desc:'Customers arrive faster', cost:90, unlocked:false },
+    { id:'cat', name:'Counter Cat', desc:'Tips +$2', cost:110, unlocked:false },
+    { id:'cam', name:'Anti-Raccoon Cam', desc:'Fewer raccoon raids', cost:140, unlocked:false },
+    { id:'cones', name:'Wet Floor Kit', desc:'Less slip mess', cost:70, unlocked:false }
+  ];
+  let upgrades = {
+    space: { level:1, max:4, base:25, mult:1.75 },
+    speed: { level:1, max:4, base:30, mult:1.75 },
+    items: { level:1, max:5, base:40, mult:1.75 },
+    staff: { level:1, max:4, base:55, mult:1.9 }
+  };
+
+  // State
+  let gameStarted=false, paused=false, shiftEnded=false;
+  let shiftNumber=1, shiftTime=0, money=40, shiftEarned=0, served=0, missed=0;
+  let storeLevel=1, storeXp=0, storeXpNext=100;
+  let combo=0, fever=0, feverActive=0, doubleCash=0, turbo=0, bonusCd=0;
+  let freeSpin=true, currentSkinId='default', objective='', objectiveT=0;
+  let particles=[], floats=[], cashPiles=[], customers=[], raccoons=[], messes=[];
+  let shelves=[], boxes=[], activeOrder=null, spawnT=2.2, raccoonT=35;
+  let helper = { active:false, x:220, y:360, speed:160, carrying:null, task:null };
+  let player = { x:490, y:300, w:28, h:36, speed:165, vx:0, vy:0, carrying:[], maxCarry:1, dash:0, dashCd:0, facing:1, scaleX:1, scaleY:1 };
+  let keys = {}, pointer = { active:false, x:0, y:0 }, stick = { active:false, dx:0, dy:0 };
+  let shake=0, time=0, displayMoney=40, footDust=0;
+  let afterimages=[], ambient=[], interactPulse=0;
+  let tutorialStep=0; // 0 grab, 1 stock, 2 serve, 3 free
+  let tutorialItemId=null;
+  let tutorialDone=false;
+  let pickupCool=0;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  function setText(id, v){ const el=document.getElementById(id); if(el) el.textContent=v; }
+  function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(showToast._t); showToast._t=setTimeout(()=>t.classList.remove('show'), 1600); }
+  function setObjective(msg, secs=6){ objective=msg; objectiveT=secs; const o=document.getElementById('objective'); const t=document.getElementById('objectiveText'); if(t) t.textContent=msg; o.classList.add('show'); }
+  function floatText(x,y,text,color='#5dff8e'){ floats.push({x,y,text,color,life:1.2,a:1}); }
+  function burst(x,y,color='#5dff8e',n=10){ for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2,s=40+Math.random()*100; particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.4+Math.random()*.3,color,size:2+Math.random()*3}); } }
+  function squash(e,sx=1.25,sy=.75){ e.scaleX=sx; e.scaleY=sy; }
+  function spark(x,y,color='#ffd84d',n=6){
+    for (let i=0;i<n;i++){
+      const a=-Math.PI/2+(Math.random()-0.5)*1.2, s=50+Math.random()*90;
+      particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.25,color,size:2+Math.random()*2});
+    }
+  }
+  function nearestInteract(){
+    // returns {kind, ent, score, label} for highlight + prompt
+    let best=null;
+    const consider=(kind,ent,pad,label)=>{
+      if (!near(player, ent, pad)) return;
+      const d=Math.hypot(player.x-(ent.x+(ent.w||0)/2), player.y-(ent.y+(ent.h||0)/2));
+      if (!best || d<best.score) best={kind,ent,score:d,label};
+    };
+    if (player.carrying.length){
+      const id=player.carrying[0].id;
+      shelves.forEach(s=>{ if (s.item.id===id && s.stock<s.maxStock) consider('shelf', s, 36, 'STOCK'); });
+      const reg=registerRect();
+      if (tutorialStep!==1 && customers.some(c=>c.state==='queue')) consider('register', reg, 36, 'CHECKOUT');
+    } else {
+      boxes.forEach(b=>{
+        if (player.carrying.length >= player.maxCarry) return;
+        if (tutorialStep===0 && tutorialItemId && b.item.id!==tutorialItemId) return;
+        consider('box', b, 28, 'GRAB');
+      });
+      const reg=registerRect();
+      if (tutorialStep>=2 && customers.some(c=>c.state==='queue')) consider('register', reg, 36, 'CHECKOUT');
+    }
+    return best;
+  }
+  function guideTarget(){
+    // tutorial-first guidance, then live store needs
+    if (tutorialStep===0){
+      const box = (tutorialItemId && boxes.find(b=>b.item.id===tutorialItemId)) || boxes[0];
+      if (box) return { x: box.x+box.w/2, y: box.y+box.h/2, why:'box' };
+    }
+    if (tutorialStep===1 && player.carrying.length){
+      const id = player.carrying[0].id;
+      const shelf = shelves.find(s => s.item.id===id && s.stock < s.maxStock) || shelves.find(s => s.item.id===id);
+      if (shelf) return { x: shelf.x+shelf.w/2, y: shelf.y+shelf.h+8, why:'shelf' };
+    }
+    if (tutorialStep===2 || customers.some(c=>c.state==='queue')){
+      const reg = registerRect();
+      return { x: reg.x+20, y: reg.y+50, why:'register' };
+    }
+    if (player.carrying.length){
+      const id = player.carrying[0].id;
+      const shelf = shelves.find(s => s.item.id===id && s.stock < s.maxStock) || shelves.find(s => s.item.id===id);
+      if (shelf) return { x: shelf.x+shelf.w/2, y: shelf.y+shelf.h+8, why:'shelf' };
+    }
+    const empty = shelves.filter(s=>s.stock < s.maxStock*0.45).sort((a,b)=>a.stock-b.stock)[0];
+    if (empty){
+      const box = boxes.find(b=>b.item.id===empty.item.id) || boxes[0];
+      if (box) return { x: box.x+box.w/2, y: box.y+box.h/2, why:'box' };
+    }
+    const box = boxes[0]; if (box) return { x: box.x+box.w/2, y: box.y+box.h/2, why:'box' };
+    return null;
+  }
+  function refreshObjective(){
+    const tutName = (ITEMS.find(i=>i.id===tutorialItemId)||{}).name || 'stock';
+    if (tutorialStep===0){ setObjective('Grab '+tutName+' from the BACKROOM crates', 999); return; }
+    if (tutorialStep===1){ setObjective('Stock the '+tutName+' shelf in the aisle', 999); return; }
+    if (tutorialStep===2){ setObjective('Serve the customer waiting at REGISTER', 999); return; }
+    // free play: keep a living objective based on store pressure
+    const waiting = customers.filter(c=>c.state==='queue').length;
+    const empty = shelves.filter(s=>s.stock===0).length;
+    const low = shelves.filter(s=>s.stock>0 && s.stock < s.maxStock*0.35).length;
+    let msg;
+    if (waiting) msg = waiting===1 ? 'Customer waiting — CHECKOUT at the register' : waiting+' customers waiting — CHECKOUT now';
+    else if (empty) msg = empty===1 ? 'A shelf is EMPTY — restock from BACKROOM' : empty+' shelves EMPTY — restock now';
+    else if (low) msg = 'Shelves running low — grab crates and restock';
+    else if (player.carrying.length) msg = 'Carry '+player.carrying[0].name+' to its shelf';
+    else msg = 'Keep shelves full and serve night owls';
+    if (msg !== objective) setObjective(msg, 8);
+  }
+  function comboMult(){
+    let m = 1 + Math.floor(combo/3)*0.1;
+    if (currentSkinId==='gold') m += 0.2;
+    if (doubleCash>0) m += 1;
+    if (feverActive>0) m += 0.8;
+    m += (storeLevel-1)*0.08;
+    return Math.min(4.5, Math.max(1, m));
+  }
+  function upgCost(k){ const u=upgrades[k]; return Math.round(u.base * Math.pow(u.mult, u.level-1)); }
+  function skin(){ return SKINS.find(s=>s.id===currentSkinId) || SKINS[0]; }
+  function decorOn(id){ return !!DECORS.find(d=>d.id===id && d.unlocked); }
+
+  function rebuildStore(){
+    const maxStock = 6 + (upgrades.space.level-1)*4;
+    const unlocked = ITEMS.filter(i=>i.unlocked);
+    const old = {}; shelves.forEach(s => old[s.item.id]=s.stock);
+    boxes = unlocked.map((item,i)=>{
+      const col=i%2, row=Math.floor(i/2);
+      return { x: 24+col*86, y: 110+row*78, w:74, h:64, item, scaleX:1, scaleY:1 };
+    });
+    shelves = unlocked.map((item,i)=>{
+      const col=i%4, row=Math.floor(i/4);
+      return { x: 250+col*140, y: 120+row*130, w:118, h:70, item, stock: old[item.id]??maxStock, maxStock, scaleX:1, scaleY:1 };
+    });
+  }
+
+  function save(){
+    const payload = JSON.stringify({
+      money, shiftNumber, storeLevel, storeXp, storeXpNext, currentSkinId,
+      tutorialDone: tutorialStep >= 3,
+      upgrades: Object.fromEntries(Object.entries(upgrades).map(([k,u]) => [k, u.level])),
+      unlockedSkins: SKINS.filter(s=>s.unlocked).map(s=>s.id),
+      unlockedDecors: DECORS.filter(d=>d.unlocked).map(d=>d.id),
+      unlockedItems: ITEMS.filter(i=>i.unlocked).map(i=>i.id),
+      sfxOn, bgmOn
+    });
+    try { localStorage.setItem(SAVE_KEY, payload); } catch(e){}
+    try { cgSdk?.data?.setItem?.(SAVE_KEY, payload); } catch(e){}
+  }
+  function load(){
+    let raw = null;
+    // Prefer cloud save after SDK init; always fall back to localStorage
+    if (cgSdk?.data?.getItem) {
+      try { raw = cgSdk.data.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    }
+    if (!raw) {
+      try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    }
+    if (!raw) return;
+    try {
+      const d = JSON.parse(raw);
+      money = d.money ?? money; displayMoney = money; shiftNumber = d.shiftNumber ?? 1;
+      storeLevel = d.storeLevel ?? 1; storeXp = d.storeXp ?? 0; storeXpNext = d.storeXpNext ?? 100;
+      currentSkinId = d.currentSkinId || 'default';
+      if (d.upgrades) Object.keys(upgrades).forEach(k => {
+        const v = d.upgrades[k];
+        if (v == null) return;
+        upgrades[k].level = typeof v === 'object' ? (v.level || 1) : (v || 1);
+      });
+      if (Array.isArray(d.unlockedSkins)) SKINS.forEach(s => { if (d.unlockedSkins.includes(s.id)) s.unlocked=true; });
+      if (Array.isArray(d.unlockedDecors)) DECORS.forEach(s => { if (d.unlockedDecors.includes(s.id)) s.unlocked=true; });
+      if (Array.isArray(d.unlockedItems)) ITEMS.forEach(i => { if (d.unlockedItems.includes(i.id)) i.unlocked=true; });
+      else { for (let i=0;i<3+(upgrades.items.level);i++) if (ITEMS[i]) ITEMS[i].unlocked=true; }
+      sfxOn = d.sfxOn !== false; bgmOn = d.bgmOn !== false;
+      tutorialDone = !!d.tutorialDone || (d.shiftNumber ?? 1) > 1 || (d.storeLevel ?? 1) > 1;
+      player.maxCarry = 1 + Math.floor(upgrades.space.level/2);
+      helper.active = upgrades.staff.level >= 3;
+      helper.speed = upgrades.staff.level >= 4 ? 210 : 160;
+      const sfxBtn = document.getElementById('sfxBtn'); if (sfxBtn) sfxBtn.textContent = 'SFX ' + (sfxOn ? 'ON' : 'OFF');
+      const bgmBtn = document.getElementById('bgmBtn'); if (bgmBtn) bgmBtn.textContent = 'BGM ' + (bgmOn ? 'ON' : 'OFF');
+    } catch (e) {}
+  }
+
+  function addXp(n, feverGain=0){
+    storeXp += n; fever = Math.min(100, fever + feverGain);
+    if (fever >= 100 && feverActive<=0){ fever=0; feverActive=10; showToast('FEVER RUSH!'); document.getElementById('shell').classList.add('frenzy'); }
+    while (storeXp >= storeXpNext){
+      storeXp -= storeXpNext; storeLevel++; storeXpNext = Math.round(storeXpNext*1.35);
+      showToast('STORE LEVEL '+storeLevel); cgHappy();
+    }
+  }
+
+  function registerRect(){ return { x: 820, y: 320, w: 120, h: 90 }; }
+  function doorRect(){ return { x: 430, y: 470, w: 120, h: 40 }; }
+
+  function spawnCustomer(){
+    const unlocked = shelves.filter(s=>s.stock>0);
+    if (!unlocked.length) return null;
+    const wants = [];
+    const n = 1 + (Math.random()<0.45?1:0) + (Math.random()<0.2?1:0);
+    for (let i=0;i<n;i++){
+      const shelf = unlocked[Math.floor(Math.random()*unlocked.length)];
+      wants.push({ shelf, taken:false });
+    }
+    const types = ['regular','tourist','trucker'];
+    const type = types[Math.floor(Math.random()*types.length)];
+    const guest = {
+      x: 490, y: 470, w:26, h:34, speed: 70 + Math.random()*30,
+      type, wants, cart:0, state:'shop', wait:0, patience:18, scaleX:1, scaleY:1,
+      color: type==='tourist' ? '#fb7185' : type==='trucker' ? '#f59e0b' : '#94a3b8'
+    };
+    customers.push(guest);
+    return guest;
+  }
+
+  function ensureTutorialGuest(){
+    if (tutorialStep !== 2) return;
+    if (customers.some(c => c.state === 'queue')) return;
+    const guest = spawnCustomer();
+    if (!guest) return;
+    guest.state = 'queue';
+    guest.wants.forEach(w => w.taken = true);
+    guest.cart = Math.max(12, guest.cart || 18);
+    guest.patience = 22;
+    const reg = registerRect();
+    guest.x = reg.x - 14;
+    guest.y = reg.y + 50;
+  }
+
+  function spawnRaccoon(){
+    if (decorOn('cam') && Math.random()<0.55) return;
+    const targets = shelves.filter(s=>s.stock>0);
+    if (!targets.length) return;
+    const shelf = targets[Math.floor(Math.random()*targets.length)];
+    raccoons.push({ x: -20, y: shelf.y+20, target: shelf, speed: 95, life:0, scared:false });
+  }
+
+  // UI panels
+  window.toggleMenu = function(){
+    if (!gameStarted || shiftEnded) return;
+    closePanels();
+    const m = document.getElementById('menu');
+    const open = !m.classList.contains('show');
+    if (open){ paused=true; cgStop(); m.classList.add('show'); }
+    else { paused=false; cgStart(); }
+  };
+  window.togglePause = function(force){
+    if (!gameStarted || shiftEnded) return;
+    if (document.getElementById('menu').classList.contains('show') || [...document.querySelectorAll('#skins,#decor,#wheel')].some(e=>e.classList.contains('show'))){
+      closePanels(); paused=false; cgStart(); return;
+    }
+    paused = force===true ? true : !paused;
+    document.getElementById('pause').classList.toggle('show', paused);
+    if (paused) cgStop(); else cgStart();
+  };
+  window.closePanels = function(){
+    ['menu','skins','decor','wheel','pause'].forEach(id => document.getElementById(id).classList.remove('show'));
+  };
+  window.openPanel = function(id){
+    if (!gameStarted || shiftEnded) return;
+    closePanels(); paused=true; cgStop();
+    if (id==='skins') renderSkins();
+    if (id==='decor') renderDecor();
+    if (id==='wheel'){
+      document.getElementById('freeSpin').disabled = !freeSpin;
+      document.getElementById('freeSpin').textContent = freeSpin ? 'FREE SPIN' : 'USED';
+    }
+    document.getElementById(id).classList.add('show');
+  };
+  function renderSkins(){
+    const g=document.getElementById('skinsGrid'); g.innerHTML='';
+    SKINS.forEach(s=>{
+      const d=document.createElement('div');
+      d.className='shop-card'+(currentSkinId===s.id?' active':'');
+      d.innerHTML=`<b style="color:${s.apron}">${s.name}</b><span>${s.desc}</span><div class="price">${s.unlocked?(currentSkinId===s.id?'EQUIPPED':'WEAR'):'$'+s.cost}</div>`;
+      d.onclick=()=>{
+        if (s.unlocked){ currentSkinId=s.id; sfxPickup(); }
+        else if (money>=s.cost){ money-=s.cost; s.unlocked=true; currentSkinId=s.id; sfxUp(); cgHappy(); }
+        else sfxBad();
+        save(); updateHUD(); renderSkins();
+      };
+      g.appendChild(d);
+    });
+  }
+  function renderDecor(){
+    const g=document.getElementById('decorGrid'); g.innerHTML='';
+    DECORS.forEach(d=>{
+      const el=document.createElement('div');
+      el.className='shop-card'+(d.unlocked?' active':'');
+      el.innerHTML=`<b>${d.name}</b><span>${d.desc}</span><div class="price">${d.unlocked?'INSTALLED':'$'+d.cost}</div>`;
+      el.onclick=()=>{
+        if (d.unlocked) return;
+        if (money>=d.cost){ money-=d.cost; d.unlocked=true; sfxUp(); cgHappy(); save(); updateHUD(); renderDecor(); }
+        else sfxBad();
+      };
+      g.appendChild(el);
+    });
+  }
+  window.spinWheel = function(rewarded){
+    if (!gameStarted) return;
+    const go = () => {
+      if (!rewarded){ if (!freeSpin) return; freeSpin=false; }
+      const prizes = [
+        { t:'FULL RESTOCK', a:()=>shelves.forEach(s=>s.stock=s.maxStock) },
+        { t:'DOUBLE CASH 30s', a:()=>doubleCash=30 },
+        { t:'TURBO BOOTS 30s', a:()=>turbo=30 },
+        { t:'+$100 JACKPOT', a:()=>{ money+=100; shiftEarned+=100; } },
+        { t:'FEVER BURST', a:()=>{ fever=100; addXp(10,0); } }
+      ];
+      const box=document.getElementById('wheelResult');
+      let i=0; const iv=setInterval(()=>{
+        sfxPickup(); box.textContent = prizes[i%prizes.length].t; i++;
+        if (i>12){ clearInterval(iv); const p=prizes[Math.floor(Math.random()*prizes.length)]; box.textContent='WON: '+p.t; p.a(); sfxUp(); cgHappy(); save(); updateHUD();
+          document.getElementById('freeSpin').disabled=!freeSpin;
+          document.getElementById('freeSpin').textContent=freeSpin?'FREE SPIN':'USED';
+        }
+      }, 70);
+    };
+    if (rewarded) requestAd('rewarded', ok => { if (ok) go(); }); else go();
+  };
+  window.toggleSfx = function(){ sfxOn=!sfxOn; document.getElementById('sfxBtn').textContent='SFX '+(sfxOn?'ON':'OFF'); save(); };
+  window.toggleBgm = function(){ bgmOn=!bgmOn; document.getElementById('bgmBtn').textContent='BGM '+(bgmOn?'ON':'OFF'); save(); };
+  window.resetSave = function(){
+    if (!confirm('Reset all Night Shift progress? This cannot be undone.')) return;
+    try{ localStorage.removeItem(SAVE_KEY);}catch(e){}
+    try{ cgSdk?.data?.removeItem?.(SAVE_KEY);}catch(e){}
+    tutorialDone=false; tutorialStep=0; location.reload();
+  };
+  window.claimBonus = function(){
+    if (!gameStarted || shiftEnded || bonusCd>0) return;
+    requestAd('rewarded', ok => {
+      if (!ok) return;
+      money += 80; shiftEarned += 80; bonusCd = 40; sfxCash(); burst(player.x, player.y, '#ffb020', 14);
+      floatText(player.x, player.y-30, '+$80', '#ffb020'); save(); updateHUD();
+    });
+  };
+  window.dash = function(){
+    if (!gameStarted || paused || shiftEnded || player.dashCd>0) return;
+    const sp = moveSpeed();
+    let dx=0, dy=0;
+    if (keys['KeyW']||keys['ArrowUp']) dy-=1;
+    if (keys['KeyS']||keys['ArrowDown']) dy+=1;
+    if (keys['KeyA']||keys['ArrowLeft']) dx-=1;
+    if (keys['KeyD']||keys['ArrowRight']) dx+=1;
+    if (!dx && !dy) dx = player.facing;
+    const len=Math.hypot(dx,dy)||1;
+    player.vx = (dx/len)*sp*2.6; player.vy=(dy/len)*sp*2.6;
+    player.dash=0.18; player.dashCd=1.1; squash(player,1.4,.65); beep(880,.05); spark(player.x, player.y, '#7cf0ff', 7);
+  };
+
+  window.buyUpgrade = function(key){
+    if (!gameStarted || paused || shiftEnded) return;
+    const u = upgrades[key]; if (u.level >= u.max) return;
+    const cost = upgCost(key); if (money < cost){ floatText(player.x, player.y-24, 'NEED CASH', '#ff5d6c'); sfxBad(); return; }
+    money -= cost; u.level++; sfxUp(); addXp(20, 15); squash(player,1.3,.7); burst(player.x, player.y, '#3de0d0', 12);
+    if (key==='space'){
+      player.maxCarry = 1 + Math.floor(u.level/2);
+      shelves.forEach(s=>{ s.maxStock=6+(u.level-1)*4; s.stock=Math.min(s.maxStock, s.stock+4); });
+      floatText(player.x, player.y-28, 'CARRY '+player.maxCarry, '#3de0d0');
+    } else if (key==='speed'){
+      floatText(player.x, player.y-28, 'FASTER FEET', '#5dff8e');
+    } else if (key==='items'){
+      const next = ITEMS.find(i=>!i.unlocked);
+      if (next){ next.unlocked=true; rebuildStore(); floatText(player.x, player.y-28, next.name.toUpperCase(), '#ffb020'); }
+    } else if (key==='staff'){
+      if (u.level>=3){ helper.active=true; helper.x=220; helper.y=360; floatText(helper.x, helper.y-20, 'HELPER HIRED', '#3de0d0'); }
+      if (u.level>=4){ helper.speed=210; floatText(helper.x, helper.y-20, 'HELPER PRO', '#5dff8e'); }
+    }
+    save(); updateHUD();
+  };
+
+  function updateHUD(){
+    setText('shiftNum', shiftNumber);
+    const mins = Math.floor((shiftTime/SHIFT_DURATION)*360);
+    setText('clock', String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0'));
+    const moneyEl=document.getElementById('money');
+    if (moneyEl) moneyEl.textContent = '$'+Math.round(displayMoney);
+    const xpEl=document.getElementById('xpFill'); if(xpEl) xpEl.style.width=(Math.max(0.08, Math.min(1, storeXp/storeXpNext))*100)+'%';
+    const fill=document.getElementById('shiftFill');
+    if (fill) fill.style.width = (Math.min(1, shiftTime/SHIFT_DURATION)*100)+'%';
+    const multEl=document.getElementById('mult')?.parentElement;
+    if (multEl) multEl.classList.toggle('dim', comboMult() <= 1.05);
+    setText('lvl', storeLevel);
+    setText('mult', 'x'+comboMult().toFixed(1));
+    setText('hands', player.carrying.length ? (player.carrying[player.carrying.length-1].name.toUpperCase()+` ${player.carrying.length}/${player.maxCarry}`) : `EMPTY 0/${player.maxCarry}`);
+    const btn=document.getElementById('bonusBtn');
+    if (bonusCd>0){ btn.disabled=true; btn.textContent=Math.ceil(bonusCd)+'s'; }
+    else { btn.disabled=false; btn.textContent='+ $80'; }
+
+    [['space','Space'],['speed','Speed'],['items','Items'],['staff','Staff']].forEach(([k,label])=>{
+      const u=upgrades[k];
+      setText('lvl'+label, u.level);
+      const b=document.getElementById('upg'+label);
+      if (u.level>=u.max){ setText('cost'+label,'MAX'); b.disabled=true; b.classList.remove('affordable'); }
+      else { const c=upgCost(k); setText('cost'+label,'$'+c); b.disabled=money<c; b.classList.toggle('affordable', money>=c); }
+    });
+    setText('descSpace', `Carry ${player.maxCarry} · shelf ${6+(upgrades.space.level-1)*4}`);
+    setText('descSpeed', upgrades.speed.level>=4 ? 'Max hustle' : 'Faster move & checkout');
+    const next=ITEMS.find(i=>!i.unlocked);
+    setText('descItems', next ? ('Unlock '+next.name) : 'All products');
+    setText('descStaff', upgrades.staff.level>=4 ? 'Pro helper' : upgrades.staff.level>=3 ? 'Train helper' : upgrades.staff.level>=2 ? 'Hire helper' : 'Prep hire');
+  }
+
+  let startingGame = false;
+  window.startGame = async function(){
+    if (gameStarted || startingGame) return;
+    startingGame = true;
+    const playBtn = document.getElementById('playBtn');
+    if (playBtn) { playBtn.disabled = true; playBtn.textContent = 'LOADING…'; }
+    try {
+      if (!sdkReady) await initReady;
+      document.getElementById('boot').classList.remove('show');
+      load(); rebuildStore();
+      // ensure starter stock so first action is clear
+      shelves.forEach(s => { if (s.stock < 2) s.stock = Math.max(2, Math.floor(s.maxStock/2)); });
+      gameStarted=true; paused=false; shiftEnded=false; shiftTime=0; shiftEarned=0; served=0; missed=0;
+      freeSpin=true; customers=[]; raccoons=[]; messes=[]; cashPiles=[]; particles=[]; floats=[];
+      player.x=490; player.y=300; player.carrying=[];
+      spawnT = 1.2; raccoonT = 28;
+      pickupCool=0; afterimages=[]; ambient=[];
+      if (tutorialDone){
+        tutorialStep=3; tutorialItemId=null;
+      } else {
+        tutorialStep=0;
+        // leave one shelf hungry for tutorial (and lock first grab to that item)
+        if (shelves[0]){
+          shelves[0].stock = Math.max(0, Math.min(shelves[0].stock, shelves[0].maxStock-3));
+          tutorialItemId = shelves[0].item.id;
+        } else tutorialItemId = null;
+      }
+      for (let i=0;i<18;i++) ambient.push({x:Math.random()*WORLD_W,y:100+Math.random()*(WORLD_H-120),vy:8+Math.random()*16,life:Math.random()});
+      refreshObjective();
+      cgStart(); updateHUD(); save();
+      try{ getAudio().resume?.(); }catch(e){}
+      showToast('Night #'+shiftNumber+' — keep shelves full');
+    } catch (e) {
+      startingGame = false;
+      if (playBtn) { playBtn.disabled = false; playBtn.textContent = 'PLAY'; }
+      showToast('Could not start — try again');
+      return;
+    }
+  };
+
+  function finishShift(){
+    shiftEnded=true; closePanels(); cgStop(); cgHappy(); save();
+    document.getElementById('endTitle').textContent = 'NIGHT #'+shiftNumber+' COMPLETE';
+    document.getElementById('receipt').innerHTML =
+      `<div class="row"><span>Shift earnings</span><span>$${shiftEarned}</span></div>
+       <div class="row"><span>Customers served</span><span>${served}</span></div>
+       <div class="row"><span>Missed / angry</span><span>${missed}</span></div>
+       <div class="row"><span>Store level</span><span>LV.${storeLevel}</span></div>
+       <div class="row"><span>Register total</span><span>$${money}</span></div>`;
+    document.getElementById('doubleBtn').style.display='inline-block';
+    document.getElementById('end').classList.add('show');
+  }
+  window.doubleReward = function(){
+    requestAd('rewarded', ok => {
+      if (!ok) return;
+      const bonus = Math.max(40, Math.round(shiftEarned*0.5));
+      money += bonus; sfxCash();
+      document.getElementById('doubleBtn').style.display='none';
+      document.getElementById('receipt').innerHTML += `<div class="row"><span>Ad bonus</span><span>+$${bonus}</span></div>`;
+      save(); updateHUD();
+    });
+  };
+  window.nextShift = function(){
+    requestAd('midgame', () => {
+      document.getElementById('end').classList.remove('show');
+      shiftNumber++; shiftTime=0; shiftEarned=0; shiftEnded=false; freeSpin=true;
+      customers=[]; raccoons=[]; messes=[]; cashPiles=[]; activeOrder=null;
+      shelves.forEach(s=>s.stock=s.maxStock);
+      spawnT=1.5; raccoonT=30; feverActive=0; doubleCash=0; turbo=0;
+      document.getElementById('shell').classList.remove('frenzy');
+      cgStart(); setObjective('New night — keep shelves full!', 5); save(); updateHUD();
+    });
+  };
+
+  function moveSpeed(){
+    let sp = player.speed + (upgrades.speed.level-1)*18;
+    if (currentSkinId==='olive') sp *= 1.12;
+    if (turbo>0) sp *= 1.4;
+    if (feverActive>0) sp *= 1.15;
+    return sp;
+  }
+  function near(a,b,pad=22){
+    // player/customers are drawn from center; props use top-left AABBs
+    const aw=a.w||0, ah=a.h||0;
+    const ax = (a===player || a===helper || ('cart' in a)) ? a.x - aw/2 : a.x;
+    const ay = (a===player || a===helper || ('cart' in a)) ? a.y - ah/2 : a.y;
+    return ax < b.x+b.w+pad && ax+aw > b.x-pad && ay < b.y+b.h+pad && ay+ah > b.y-pad;
+  }
+  function center(e){
+    // player/helper/customers are drawn from center already
+    if (e===player || e===helper || ('cart' in e)) return { x:e.x, y:e.y };
+    return { x:e.x+(e.w||0)/2, y:e.y+(e.h||0)/2 };
+  }
+
+  function tryInteract(){
+    // pickup box
+    for (const box of boxes){
+      if (pickupCool>0) break;
+      if (near(player, box, 20) && player.carrying.length < player.maxCarry){
+        if (player.carrying.length && player.carrying[0].id !== box.item.id) continue;
+        // tutorial: lock product until free-play; no grab while serving
+        if (tutorialStep===2) continue;
+        if (tutorialStep < 3 && tutorialItemId && box.item.id !== tutorialItemId) continue;
+        player.carrying.push(box.item); squash(box); squash(player,1.2,.8); sfxPickup();
+        floatText(box.x+30, box.y, box.item.name.toUpperCase(), box.item.color);
+        spark(box.x+30, box.y+20, box.item.color, 8);
+        pickupCool = 0.25;
+        if (tutorialStep===0){ tutorialStep=1; refreshObjective(); }
+        return;
+      }
+    }
+    // stock shelf
+    if (player.carrying.length){
+      const item = player.carrying[player.carrying.length-1];
+      for (const shelf of shelves){
+        if (shelf.item.id===item.id && near(player, shelf, 28) && shelf.stock < shelf.maxStock){
+          const add = Math.min(player.carrying.length, shelf.maxStock - shelf.stock);
+          shelf.stock += add; player.carrying.splice(player.carrying.length-add, add);
+          squash(shelf,1.2,.8); sfxPickup(); addXp(4, 4); combo++;
+          floatText(shelf.x+40, shelf.y, '+'+add+' STOCK', '#5dff8e');
+          burst(shelf.x+40, shelf.y+20, shelf.item.color, 8);
+          spark(shelf.x+40, shelf.y+10, '#fff', 5);
+          if (customers.length===0) spawnT = Math.min(spawnT, 0.35);
+          pickupCool = 0.45;
+          if (tutorialStep===1){
+            tutorialStep=2; refreshObjective();
+            ensureTutorialGuest();
+            showToast('Checkout time — walk into the REGISTER');
+          }
+          return;
+        }
+      }
+    }
+    // checkout
+    const reg = registerRect();
+    if (near(player, reg, 28)){
+      const ready = customers.find(c => c.state==='queue');
+      if (ready){
+        const tip = decorOn('cat') ? 2 : 0;
+        const earned = Math.round((ready.cart + tip) * comboMult());
+        money += earned; shiftEarned += earned; served++; combo++;
+        addXp(12, currentSkinId==='cyber'?18:12);
+        cashPiles.push({ x: reg.x+20, y: reg.y+40, value: earned, life: 8 });
+        floatText(reg.x+40, reg.y, '+$'+earned, '#5dff8e'); burst(reg.x+40, reg.y+30, '#5dff8e', 12); spark(reg.x+40, reg.y+20, '#ffd84d', 10); sfxCash(); squash(player);
+        ready.state='leave'; ready.wait=0;
+        const moneyEl=document.getElementById('money'); if (moneyEl){ moneyEl.classList.add('bump'); setTimeout(()=>moneyEl.classList.remove('bump'),140); }
+        if (tutorialStep===2){
+          tutorialStep=3; tutorialDone=true;
+          setObjective('Keep shelves stocked — empty shelves lose customers!', 6);
+        }
+        else if (served===1) setObjective('Keep shelves stocked — empty shelves lose customers!', 5);
+        save(); updateHUD();
+      }
+    }
+    // scare raccoon
+    for (const r of raccoons){
+      if (!r.scared && Math.hypot(player.x-r.x, player.y-r.y) < 42){
+        r.scared=true; r.vx=-140; floatText(r.x, r.y-10, 'SCRAM!', '#ffb020'); sfxBad(); addXp(6,5);
+      }
+    }
+    // pickup cash
+    for (let i=cashPiles.length-1;i>=0;i--){
+      const c=cashPiles[i];
+      if (Math.hypot(player.x-c.x, player.y-c.y)<36){ /* already counted */ cashPiles.splice(i,1); sfxPickup(); }
+    }
+  }
+
+  function updateHelper(dt){
+    if (!helper.active) return;
+    // restock emptiest shelf or checkout
+    if (!helper.task){
+      const empty = shelves.filter(s=>s.stock < s.maxStock*0.5).sort((a,b)=>a.stock-b.stock)[0];
+      const queue = customers.find(c=>c.state==='queue');
+      if (queue && upgrades.staff.level>=4 && tutorialStep>=3) helper.task = { type:'checkout' };
+      else if (empty) helper.task = { type:'stock', shelf: empty, item: empty.item };
+    }
+    if (!helper.task) return;
+    let tx=helper.x, ty=helper.y;
+    if (helper.task.type==='stock'){
+      if (!helper.carrying){
+        const box = boxes.find(b=>b.item.id===helper.task.item.id);
+        if (box){ tx=box.x; ty=box.y; if (Math.hypot(helper.x-box.x, helper.y-box.y)<24){ helper.carrying=box.item; squash(box); } }
+      } else {
+        const s=helper.task.shelf; tx=s.x; ty=s.y;
+        if (Math.hypot(helper.x-s.x, helper.y-s.y)<28){
+          s.stock=Math.min(s.maxStock, s.stock+2); helper.carrying=null; helper.task=null; squash(s);
+        }
+      }
+    } else if (helper.task.type==='checkout'){
+      const reg=registerRect(); tx=reg.x; ty=reg.y;
+      if (Math.hypot(helper.x-reg.x, helper.y-reg.y)<30){
+        const ready=customers.find(c=>c.state==='queue');
+        if (ready){
+          const earned=Math.round(ready.cart*comboMult()*0.85);
+          money+=earned; shiftEarned+=earned; served++; ready.state='leave';
+          floatText(reg.x+30, reg.y, '+$'+earned, '#3de0d0'); sfxCash();
+        }
+        helper.task=null;
+      }
+    }
+    const ang=Math.atan2(ty-helper.y, tx-helper.x);
+    helper.x += Math.cos(ang)*helper.speed*dt;
+    helper.y += Math.sin(ang)*helper.speed*dt;
+  }
+
+  function update(dt){
+    if (!gameStarted || paused || shiftEnded || isAdPlaying) return;
+    shiftTime += dt;
+    if (shiftTime >= SHIFT_DURATION){ finishShift(); return; }
+    if (bonusCd>0) bonusCd=Math.max(0,bonusCd-dt);
+    if (doubleCash>0) doubleCash=Math.max(0,doubleCash-dt);
+    if (turbo>0) turbo=Math.max(0,turbo-dt);
+    if (feverActive>0){ feverActive=Math.max(0,feverActive-dt); if (feverActive<=0) document.getElementById('shell').classList.remove('frenzy'); }
+    if (tutorialStep < 3){
+      // sticky tutorial banner
+      document.getElementById('objective').classList.add('show');
+      if (tutorialStep === 2) ensureTutorialGuest();
+    } else if (objectiveT>0){
+      objectiveT-=dt; if (objectiveT<=0) document.getElementById('objective').classList.remove('show');
+    }
+    // refresh free-play objective occasionally
+    if (tutorialStep>=3 && Math.floor(time*2)!==Math.floor((time-dt)*2)) refreshObjective();
+    if (player.dashCd>0) player.dashCd=Math.max(0,player.dashCd-dt);
+    if (pickupCool>0) pickupCool=Math.max(0,pickupCool-dt);
+    if (player.dash>0) player.dash=Math.max(0,player.dash-dt);
+    player.scaleX += (1-player.scaleX)*Math.min(1,dt*10);
+    player.scaleY += (1-player.scaleY)*Math.min(1,dt*10);
+
+    // movement
+    let dx=0, dy=0;
+    if (keys['KeyW']||keys['ArrowUp']) dy-=1;
+    if (keys['KeyS']||keys['ArrowDown']) dy+=1;
+    if (keys['KeyA']||keys['ArrowLeft']) dx-=1;
+    if (keys['KeyD']||keys['ArrowRight']) dx+=1;
+    if (stick.active){ dx += stick.dx; dy += stick.dy; }
+    if (pointer.active && !stick.active){
+      const pc=center(player);
+      const pdx=pointer.x-pc.x, pdy=pointer.y-pc.y;
+      if (Math.hypot(pdx,pdy)>16){ dx+=pdx; dy+=pdy; }
+    }
+    time += dt;
+    interactPulse += dt;
+    const moving = !!(dx||dy) && player.dash<=0;
+    if (player.dash>0){
+      player.x += player.vx*dt; player.y += player.vy*dt;
+      if (Math.random()<0.7) afterimages.push({x:player.x,y:player.y,life:.22,facing:player.facing,body:skin().body,apron:skin().apron});
+    } else if (dx||dy){
+      const len=Math.hypot(dx,dy)||1;
+      const sp=moveSpeed();
+      player.x += (dx/len)*sp*dt; player.y += (dy/len)*sp*dt;
+      player.facing = dx>=0 ? 1 : -1;
+      footDust += dt;
+      if (footDust > 0.09){
+        footDust = 0;
+        particles.push({x:player.x, y:player.y+16, vx:(Math.random()-0.5)*20, vy:-10-Math.random()*20, life:.25, color:'rgba(255,255,255,.35)', size:2});
+      }
+    }
+    // subtle walk bob via scale
+    if (moving){
+      player.scaleY = 1 + Math.sin(time*14)*0.04;
+      player.scaleX = 1 - Math.sin(time*14)*0.03;
+    }
+    player.x = Math.max(20, Math.min(WORLD_W-40, player.x));
+    player.y = Math.max(80, Math.min(WORLD_H-50, player.y));
+    tryInteract();
+    // smooth money readout
+    displayMoney += (money - displayMoney) * Math.min(1, dt*10);
+    // ambient motes
+    ambient.forEach(a=>{ a.y -= a.vy*dt; a.life += dt; if (a.y < 90){ a.y = WORLD_H-20; a.x = Math.random()*WORLD_W; } });
+    afterimages.forEach(a=>a.life-=dt);
+    for (let i=afterimages.length-1;i>=0;i--) if (afterimages[i].life<=0) afterimages.splice(i,1);
+
+    // customers
+    const arriveBoost = decorOn('neon') ? 0.75 : 1;
+    spawnT -= dt;
+    if (spawnT<=0 && customers.length < 5 + Math.floor(storeLevel/2)){
+      spawnCustomer();
+      spawnT = (3.2 - Math.min(1.4, storeLevel*0.08)) * arriveBoost;
+    }
+    raccoonT -= dt;
+    if (raccoonT<=0){ spawnRaccoon(); raccoonT = 26 + Math.random()*18; }
+
+    customers.forEach(c=>{
+      c.scaleX += (1-c.scaleX)*dt*8; c.scaleY += (1-c.scaleY)*dt*8;
+      if (c.state==='shop'){
+        const want = c.wants.find(w=>!w.taken);
+        if (!want){ c.state='queue'; return; }
+        const s=want.shelf;
+        const tx=s.x+s.w/2, ty=s.y+s.h+18;
+        const ang=Math.atan2(ty-c.y, tx-c.x);
+        c.x += Math.cos(ang)*c.speed*dt; c.y += Math.sin(ang)*c.speed*dt;
+        if (Math.hypot(c.x-tx,c.y-ty)<16){
+          if (s.stock>0){
+            s.stock--; want.taken=true;
+            const mult = c.type==='tourist'?2:c.type==='trucker'?1.5:1;
+            c.cart += Math.round(s.item.price*mult);
+            squash(s,.9,1.2); squash(c,1.2,.8);
+          } else {
+            c.patience -= 4; want.taken=true;
+            if (!decorOn('cones') && Math.random()<0.35) messes.push({x:s.x+40,y:s.y+80,life:20});
+          }
+        }
+      } else if (c.state==='queue'){
+        const reg=registerRect();
+        const qIndex = customers.filter(x=>x.state==='queue').indexOf(c);
+        const tx=reg.x-14, ty=reg.y+50 + qIndex*28;
+        const ang=Math.atan2(ty-c.y, tx-c.x);
+        if (Math.hypot(c.x-tx,c.y-ty)>12){ c.x += Math.cos(ang)*c.speed*dt; c.y += Math.sin(ang)*c.speed*dt; }
+        else {
+          c.wait += dt; c.patience -= dt * (qIndex===0 ? 1 : 0.55);
+          if (c.patience<=0){ c.state='leave'; missed++; combo=0; floatText(c.x,c.y,'ANGRY!', '#ff5d6c'); sfxBad(); }
+        }
+      } else if (c.state==='leave'){
+        c.y += 120*dt; c.x += (490-c.x)*dt*0.5;
+      }
+    });
+    for (let i=customers.length-1;i>=0;i--) if (customers[i].y > WORLD_H+40) customers.splice(i,1);
+
+    raccoons.forEach(r=>{
+      if (r.scared){ r.x += (r.vx|| -120)*dt; return; }
+      const t=r.target; const ang=Math.atan2(t.y-r.y, t.x-r.x);
+      r.x += Math.cos(ang)*r.speed*dt; r.y += Math.sin(ang)*r.speed*dt;
+      if (Math.hypot(r.x-t.x, r.y-t.y)<20){ t.stock=Math.max(0,t.stock-2); r.scared=true; r.vx=-150; floatText(t.x,t.y,'STOLEN', '#ff5d6c'); shake=.2; }
+    });
+    for (let i=raccoons.length-1;i>=0;i--) if (raccoons[i].x<-40 || raccoons[i].x>WORLD_W+40) raccoons.splice(i,1);
+
+    for (let i=messes.length-1;i>=0;i--){ messes[i].life-=dt; if (messes[i].life<=0) messes.splice(i,1); }
+    for (let i=cashPiles.length-1;i>=0;i--){ cashPiles[i].life-=dt; if (cashPiles[i].life<=0) cashPiles.splice(i,1); }
+    particles.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt; });
+    for (let i=particles.length-1;i>=0;i--) if (particles[i].life<=0) particles.splice(i,1);
+    floats.forEach(f=>{ f.y-=28*dt; f.life-=dt; f.a=Math.max(0,f.life); });
+    for (let i=floats.length-1;i>=0;i--) if (floats[i].life<=0) floats.splice(i,1);
+    if (shake>0) shake=Math.max(0,shake-dt);
+
+    updateHelper(dt);
+    updateHUD();
+  }
+
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }
+  function strokeFill(fill, stroke='#1a1520', lw=3){
+    ctx.fillStyle=fill; ctx.fill(); ctx.lineWidth=lw; ctx.strokeStyle=stroke; ctx.stroke();
+  }
+  function drawChevron(x,y,ang){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+    ctx.beginPath(); ctx.moveTo(-10,-8); ctx.lineTo(0,0); ctx.lineTo(-10,8); ctx.lineTo(-6,0); ctx.closePath();
+    ctx.fillStyle='#ffd84d'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='#1a1520'; ctx.stroke();
+    ctx.restore();
+  }
+  function drawPerson(x,y,body,apron,facing=1,scaleX=1,scaleY=1,label){
+    ctx.save(); ctx.translate(x,y); ctx.scale(facing*scaleX, scaleY);
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0,18,12,4,0,0,Math.PI*2); ctx.fill();
+    // legs
+    ctx.fillStyle='#1e293b'; ctx.fillRect(-8,10,7,10); ctx.fillRect(1,10,7,10);
+    // body with outline
+    roundRect(-12,-8,24,22,5); strokeFill(body);
+    roundRect(-9,-2,18,14,4); strokeFill(apron, '#1a1520', 2);
+    // head
+    roundRect(-9,-22,18,16,6); strokeFill('#f5c896');
+    ctx.fillStyle='#1a1520'; ctx.fillRect(-5,-16,3,3); ctx.fillRect(2,-16,3,3);
+    ctx.restore();
+    if (label){
+      ctx.fillStyle='#fff'; roundRect(x-20,y-40,40,14,6); ctx.fill();
+      ctx.lineWidth=2; ctx.strokeStyle='#1a1520'; ctx.stroke();
+      ctx.fillStyle='#1a1520'; ctx.font='900 9px Nunito'; ctx.textAlign='center'; ctx.fillText(label,x,y-30); ctx.textAlign='left';
+    }
+  }
+
+  function drawGuideArrows(){
+    // Steal Eggs-style yellow path to next goal
+    const target = guideTarget();
+    if (!target) return;
+    const pc = center(player);
+    const dx = target.x - pc.x, dy = target.y - pc.y;
+    const dist = Math.hypot(dx,dy) || 1;
+    if (dist < 36) return;
+    const steps = Math.min(7, Math.max(2, Math.floor(dist / 40)));
+    const bob = Math.sin(time*6)*2;
+    for (let i=1;i<=steps;i++){
+      const t = i/(steps+1);
+      const pulse = 0.75 + 0.25*Math.sin(time*8 + i);
+      ctx.globalAlpha = pulse;
+      drawChevron(pc.x + dx*t, pc.y + dy*t + bob, Math.atan2(dy,dx));
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawWasdHint(){
+    if (!gameStarted || shiftTime > 12) return;
+    const x = player.x + 50, y = player.y - 70;
+    const keys = [['W',20,0],['A',0,20],['S',20,20],['D',40,20]];
+    keys.forEach(([k,ox,oy])=>{
+      roundRect(x+ox, y+oy, 18, 18, 4); strokeFill('#fff');
+      ctx.fillStyle='#1a1520'; ctx.font='900 10px Nunito'; ctx.textAlign='center';
+      ctx.fillText(k, x+ox+9, y+oy+13);
+    });
+    ctx.textAlign='left';
+  }
+
+  function drawAwning(x,y,w,colors){
+    // Steal Eggs striped stall awning
+    const stripes = 8; const sw = w/stripes;
+    for (let i=0;i<stripes;i++){
+      ctx.fillStyle = colors[i%2];
+      ctx.fillRect(x+i*sw, y, sw+0.5, 18);
+    }
+    ctx.strokeStyle='#1a1520'; ctx.lineWidth=3; ctx.strokeRect(x,y,w,18);
+  }
+
+  function drawGlow(x,y,r,color){
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  function drawHighlight(ent, label){
+    const pulse = 0.45 + Math.sin(interactPulse*6)*0.2;
+    ctx.save();
+    ctx.strokeStyle = `rgba(61,255,138,${pulse})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6,4]);
+    roundRect(ent.x-4, ent.y-4, ent.w+8, ent.h+8, 12); ctx.stroke();
+    ctx.setLineDash([]);
+    // soft fill
+    ctx.fillStyle = `rgba(61,255,138,${0.08+Math.sin(interactPulse*6)*0.04})`;
+    roundRect(ent.x-4, ent.y-4, ent.w+8, ent.h+8, 12); ctx.fill();
+    if (label){
+      const lx = ent.x + ent.w/2, ly = ent.y - 10 + Math.sin(interactPulse*5)*2;
+      roundRect(lx-34, ly-14, 68, 18, 8); strokeFill('#39ff6c');
+      ctx.fillStyle='#1a1520'; ctx.font='900 11px Luckiest Guy'; ctx.textAlign='center';
+      ctx.fillText(label, lx, ly); ctx.textAlign='left';
+    }
+    ctx.restore();
+  }
+  function draw(){
+    const ox = shake>0 ? (Math.random()-0.5)*8 : 0;
+    const oy = shake>0 ? (Math.random()-0.5)*8 : 0;
+    ctx.save(); ctx.translate(ox,oy);
+
+    // Night sky strip with city silhouette
+    const sky = ctx.createLinearGradient(0,0,0,110);
+    sky.addColorStop(0,'#070d1c'); sky.addColorStop(0.55,'#132038'); sky.addColorStop(1,'#1c2d4d');
+    ctx.fillStyle=sky; ctx.fillRect(0,0,WORLD_W,110);
+    // moon
+    drawGlow(860, 36, 34, 'rgba(200,220,255,.22)');
+    ctx.fillStyle='#e8eefc'; ctx.beginPath(); ctx.arc(860, 36, 14, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#0b1224'; ctx.beginPath(); ctx.arc(866, 32, 10, 0, Math.PI*2); ctx.fill();
+    // stars twinkle
+    for (let i=0;i<34;i++){
+      const sx = (i*97)%WORLD_W, sy = 8+(i*37)%70;
+      ctx.globalAlpha = 0.35 + 0.45*((Math.sin(time*2 + i)+1)/2);
+      ctx.fillStyle='#fff'; ctx.fillRect(sx, sy, (i%5===0)?2:1, (i%5===0)?2:1);
+    }
+    ctx.globalAlpha = 1;
+    // city blocks
+    ctx.fillStyle='#0a1324';
+    for (let i=0;i<14;i++){
+      const bx=i*72+10, bh=20+(i*17)%50;
+      ctx.fillRect(bx, 110-bh, 54, bh);
+      const blink = ((Math.floor(time*1.5)+i)%7!==0);
+      if (blink){
+        ctx.fillStyle='#ffd84d';
+        for (let w=0;w<3;w++) for (let h=0;h<3;h++){
+          if ((i+w+h)%2===0) ctx.fillRect(bx+8+w*14, 110-bh+8+h*12, 6, 6);
+        }
+      }
+      ctx.fillStyle='#0a1324';
+    }
+
+    // warm night floor (not cream day)
+    const floor = ctx.createLinearGradient(0,110,0,WORLD_H);
+    floor.addColorStop(0,'#2a3348'); floor.addColorStop(1,'#1a2233');
+    ctx.fillStyle=floor; ctx.fillRect(0,110,WORLD_W,WORLD_H-110);
+    ctx.fillStyle='rgba(255,200,120,.035)';
+    for (let y=110;y<WORLD_H;y+=36) for (let x=0;x<WORLD_W;x+=36){
+      if (((x+y)/36)&1) ctx.fillRect(x,y,36,36);
+    }
+    // neon pools
+    drawGlow(500, 140, 170, 'rgba(255,75,92,.14)');
+    drawGlow(100, 250, 110, 'rgba(255,216,77,.10)');
+    drawGlow(880, 360, 100, 'rgba(255,216,77,.12)');
+    drawGlow(490, 470, 80, 'rgba(154,208,255,.08)');
+
+    // neon sign + awning
+    drawAwning(210, 86, 580, ['#ff4b5c', '#fff1c9']);
+    ctx.textAlign='center';
+    ctx.font="900 24px 'Luckiest Guy'";
+    ctx.fillStyle='#ff4b5c'; ctx.fillText('NIGHT MART 24/7', 500, 78);
+    ctx.lineWidth=3; ctx.strokeStyle='#1a1520'; ctx.strokeText('NIGHT MART 24/7', 500, 78);
+    ctx.fillStyle='#fff'; ctx.globalAlpha=.9; ctx.fillText('NIGHT MART 24/7', 500, 78); ctx.globalAlpha=1;
+    ctx.textAlign='left';
+
+    // backroom
+    roundRect(10,118,186,322,14); strokeFill('#3d2a1a');
+    roundRect(18,126,170,34,8); strokeFill('#ffd84d');
+    ctx.fillStyle='#1a1520'; ctx.font='900 14px Nunito'; ctx.fillText('BACKROOM', 52, 148);
+    drawGlow(100, 280, 70, 'rgba(255,216,77,.08)');
+
+    // aisle lane marks
+    ctx.strokeStyle='rgba(255,255,255,.06)'; ctx.lineWidth=2;
+    for (let x=250;x<780;x+=140){ ctx.beginPath(); ctx.moveTo(x, 200); ctx.lineTo(x, 430); ctx.stroke(); }
+
+    // door
+    const door=doorRect();
+    roundRect(door.x, door.y, door.w, door.h, 8); strokeFill('#243b55');
+    ctx.fillStyle='#9ad0ff'; ctx.font='900 12px Nunito'; ctx.fillText('EXIT', door.x+42, door.y+25);
+    // glass night reflection
+    ctx.fillStyle='rgba(154,208,255,.15)'; ctx.fillRect(door.x+8, door.y+6, 28, door.h-12);
+
+    // register
+    const reg=registerRect();
+    const waitingN = customers.filter(c=>c.state==='queue').length;
+    if (waitingN){
+      drawGlow(reg.x+reg.w/2, reg.y+reg.h/2, 70+Math.sin(time*7)*8, 'rgba(57,255,108,.22)');
+    }
+    drawAwning(reg.x-6, reg.y-22, reg.w+12, ['#ffd84d', '#fff']);
+    roundRect(reg.x, reg.y, reg.w, reg.h, 10); strokeFill('#f1f5f9');
+    roundRect(reg.x+12, reg.y+16, 96, 40, 8); strokeFill('#1a1520');
+    ctx.fillStyle='#39ff6c'; ctx.font='900 13px Luckiest Guy'; ctx.fillText('REGISTER', reg.x+22, reg.y+42);
+    if (waitingN){
+      const bounce = Math.sin(time*8)*3;
+      roundRect(reg.x+28, reg.y-38+bounce, 64, 18, 8); strokeFill('#ffd84d');
+      ctx.fillStyle='#1a1520'; ctx.font='900 10px Luckiest Guy'; ctx.textAlign='center';
+      ctx.fillText(waitingN===1?'WAIT!':waitingN+' WAIT', reg.x+reg.w/2, reg.y-25+bounce);
+      ctx.textAlign='left';
+    }
+    // queue floor markers
+    for (let i=0;i<3;i++){
+      const qx = reg.x-18, qy = reg.y+50 + i*28;
+      ctx.strokeStyle = waitingN>i ? 'rgba(57,255,108,.55)' : 'rgba(255,255,255,.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(qx, qy+10, 14, 6, 0, 0, Math.PI*2); ctx.stroke();
+      if (waitingN>i){
+        ctx.fillStyle='rgba(57,255,108,.12)'; ctx.fill();
+      }
+    }
+    if (decorOn('cat')){
+      roundRect(reg.x+88, reg.y-8, 20, 16, 5); strokeFill('#f8fafc');
+      ctx.fillStyle='#1a1520'; ctx.fillRect(reg.x+92, reg.y-2, 3, 3); ctx.fillRect(reg.x+100, reg.y-2, 3, 3);
+    }
+
+    // boxes
+    boxes.forEach(b=>{
+      const isTut = tutorialStep===0 && tutorialItemId===b.item.id;
+      if (isTut) drawGlow(b.x+b.w/2, b.y+b.h/2, 50+Math.sin(time*6)*6, 'rgba(57,255,108,.22)');
+      ctx.save(); ctx.translate(b.x+b.w/2, b.y+b.h/2); ctx.scale(b.scaleX,b.scaleY); ctx.translate(-b.w/2,-b.h/2);
+      b.scaleX += (1-b.scaleX)*0.2; b.scaleY += (1-b.scaleY)*0.2;
+      roundRect(0,10,b.w,b.h-10,8); strokeFill('#c9893c');
+      roundRect(8,0,b.w-16,30,8); strokeFill(b.item.color);
+      ctx.fillStyle='#1a1520'; ctx.font='900 11px Nunito'; ctx.textAlign='center';
+      ctx.fillText(b.item.name, b.w/2, 20);
+      ctx.restore(); ctx.textAlign='left';
+      if (isTut){
+        const bounce = Math.sin(time*7)*3;
+        roundRect(b.x+12, b.y-18+bounce, 50, 16, 7); strokeFill('#39ff6c');
+        ctx.fillStyle='#1a1520'; ctx.font='900 10px Luckiest Guy'; ctx.textAlign='center';
+        ctx.fillText('GRAB', b.x+b.w/2, b.y-6+bounce); ctx.textAlign='left';
+      }
+    });
+
+    // shelves
+    shelves.forEach(s=>{
+      ctx.save(); ctx.translate(s.x+s.w/2, s.y+s.h/2); ctx.scale(s.scaleX,s.scaleY); ctx.translate(-s.w/2,-s.h/2);
+      s.scaleX += (1-s.scaleX)*0.2; s.scaleY += (1-s.scaleY)*0.2;
+      roundRect(0,8,s.w,s.h,10); strokeFill('#fff7e8');
+      ctx.fillStyle='#1a1520'; ctx.fillRect(8,28,s.w-16,6); ctx.fillRect(8,48,s.w-16,6);
+      const pct = s.stock/s.maxStock;
+      for (let i=0;i<Math.ceil(pct*6);i++){
+        roundRect(12+i*16, 18, 12, 20, 3); strokeFill(s.item.color, '#1a1520', 2);
+      }
+      // stock meter strip
+      ctx.fillStyle='#1b2433'; roundRect(10, s.h-14, s.w-20, 8, 4); ctx.fill();
+      ctx.fillStyle = pct<.25 ? '#ff4b5c' : pct<.5 ? '#ffd84d' : '#39ff6c';
+      roundRect(10, s.h-14, Math.max(4,(s.w-20)*pct), 8, 4); ctx.fill();
+      ctx.fillStyle='#1a1520'; ctx.font='900 11px Nunito'; ctx.textAlign='center';
+      ctx.fillText(s.item.name.toUpperCase(), s.w/2, 6);
+      ctx.fillStyle = pct<.25 ? '#ff4b5c' : '#148a45';
+      ctx.font='900 12px Luckiest Guy';
+      ctx.fillText(s.stock+'/'+s.maxStock, s.w/2, s.h+2);
+      ctx.restore(); ctx.textAlign='left';
+      if (s.stock===0){
+        ctx.fillStyle=`rgba(255,75,92,${0.14+Math.sin(time*6)*0.06})`; roundRect(s.x,s.y,s.w,s.h,10); ctx.fill();
+        ctx.fillStyle='#ff4b5c'; ctx.font='900 14px Luckiest Guy'; ctx.textAlign='center';
+        ctx.fillText('EMPTY', s.x+s.w/2, s.y+s.h/2+5); ctx.textAlign='left';
+        drawGlow(s.x+s.w/2, s.y+s.h/2, 44, 'rgba(255,75,92,.22)');
+      } else if (pct < 0.35){
+        ctx.strokeStyle=`rgba(255,216,77,${0.35+Math.sin(time*5)*0.2})`;
+        ctx.lineWidth=3; roundRect(s.x-2,s.y-2,s.w+4,s.h+4,12); ctx.stroke();
+      }
+    });
+
+    // interact highlight
+    const hi = nearestInteract();
+    if (hi) drawHighlight(hi.ent, hi.label);
+
+    drawGuideArrows();
+
+    // ambient motes
+    ambient.forEach(a=>{
+      ctx.globalAlpha = 0.15 + Math.sin(a.life*2)*0.1;
+      ctx.fillStyle='#ffd84d'; ctx.fillRect(a.x, a.y, 2, 2);
+      ctx.globalAlpha = 1;
+    });
+
+    messes.forEach(m=>{ ctx.fillStyle='rgba(100,116,139,.35)'; ctx.beginPath(); ctx.ellipse(m.x,m.y,18,8,0,0,Math.PI*2); ctx.fill(); });
+    cashPiles.forEach(c=>{
+      roundRect(c.x,c.y,26,16,5); strokeFill('#39ff6c');
+      ctx.fillStyle='#0b3d1c'; ctx.font='900 11px Luckiest Guy'; ctx.fillText('$', c.x+9, c.y+13);
+    });
+
+    // afterimages
+    afterimages.forEach(a=>{
+      ctx.globalAlpha = Math.max(0, a.life*2);
+      drawPerson(a.x, a.y, a.body, a.apron, a.facing, 1, 1);
+      ctx.globalAlpha = 1;
+    });
+
+    customers.forEach(c=>{
+      drawPerson(c.x, c.y, c.color, '#e2e8f0', 1, c.scaleX, c.scaleY);
+      const want=c.wants.find(w=>!w.taken);
+      if (c.state==='shop' && want){
+        roundRect(c.x-14, c.y-46, 28, 20, 8); strokeFill('#fff');
+        ctx.fillStyle=want.shelf.item.color; ctx.fillRect(c.x-7, c.y-40, 14, 10);
+      }
+      if (c.state==='queue'){
+        ctx.fillStyle='#148a45'; ctx.font='900 12px Luckiest Guy'; ctx.textAlign='center';
+        ctx.fillText('$'+c.cart, c.x, c.y-44); ctx.textAlign='left';
+        ctx.fillStyle='#1a1520'; ctx.fillRect(c.x-17, c.y-53, 34, 7);
+        ctx.fillStyle = c.patience<6 ? '#ff4b5c' : c.patience<10 ? '#ffd84d' : '#39ff6c';
+        ctx.fillRect(c.x-16, c.y-52, 32*Math.max(0,c.patience/18), 5);
+        if (c.patience<6){
+          ctx.fillStyle='#ff4b5c'; ctx.font='900 9px Nunito'; ctx.textAlign='center';
+          ctx.fillText('HURRY', c.x, c.y-58); ctx.textAlign='left';
+        }
+      }
+    });
+
+    raccoons.forEach(r=>{
+      roundRect(r.x, r.y, 24, 14, 5); strokeFill('#78716c');
+      roundRect(r.x+14, r.y-8, 14, 12, 5); strokeFill('#a8a29e');
+      ctx.fillStyle='#1a1520'; ctx.fillRect(r.x+22, r.y-4, 2, 2);
+    });
+
+    if (helper.active) drawPerson(helper.x, helper.y, '#0d9488', '#ccfbf1', 1,1,1, 'HELP');
+    if (helper.carrying){ roundRect(helper.x-8, helper.y-30, 16, 12, 3); strokeFill(helper.carrying.color); }
+
+    const sk=skin();
+    drawPerson(player.x, player.y, sk.body, sk.apron, player.facing, player.scaleX, player.scaleY, 'YOU');
+    player.carrying.forEach((it,i)=>{
+      const bob = Math.sin(time*10 + i)*1.5;
+      roundRect(player.x-9, player.y-30-i*12+bob, 18, 11, 3); strokeFill(it.color);
+    });
+    if (player.carrying.length){
+      ctx.fillStyle='rgba(8,10,16,.75)'; roundRect(player.x+16, player.y-36, 52, 16, 6); ctx.fill();
+      ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+      ctx.fillStyle='#fff'; ctx.font='900 9px Nunito'; ctx.textAlign='left';
+      ctx.fillText(player.carrying[0].name.toUpperCase(), player.x+20, player.y-25);
+    }
+    // dash cooldown ring
+    if (player.dashCd>0){
+      ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(player.x, player.y-28, 10, -Math.PI/2, -Math.PI/2 + (1-player.dashCd/1.1)*Math.PI*2); ctx.stroke();
+    }
+
+    drawWasdHint();
+
+    particles.forEach(p=>{ ctx.globalAlpha=Math.max(0,p.life*2); ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,p.size,p.size); ctx.globalAlpha=1; });
+    floats.forEach(f=>{
+      ctx.globalAlpha=f.a; ctx.fillStyle=f.color; ctx.font='900 15px Luckiest Guy'; ctx.textAlign='center';
+      ctx.strokeStyle='#1a1520'; ctx.lineWidth=3; ctx.strokeText(f.text,f.x,f.y); ctx.fillText(f.text,f.x,f.y);
+      ctx.globalAlpha=1; ctx.textAlign='left';
+    });
+
+    // fever bar (above HTML shift bar so the meters don't stack)
+    if (feverActive>0 || fever>0){
+      const fy = WORLD_H - 52;
+      roundRect(320, fy, 340, 16, 8); strokeFill('rgba(255,255,255,.9)');
+      ctx.fillStyle='#ffd84d';
+      ctx.fillRect(323, fy+3, 334*((feverActive>0?feverActive/10:fever/100)), 10);
+      ctx.fillStyle='#1a1520'; ctx.font='900 10px Nunito'; ctx.textAlign='center';
+      ctx.fillText(feverActive>0 ? ('FRENZY '+Math.ceil(feverActive)+'s') : ('FEVER '+Math.floor(fever)+'%'), 490, fy+12);
+      ctx.textAlign='left';
+    }
+
+    // soft vignette
+    const vig=ctx.createRadialGradient(WORLD_W/2, WORLD_H/2, 180, WORLD_W/2, WORLD_H/2, 520);
+    vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(0,0,0,.28)');
+    ctx.fillStyle=vig; ctx.fillRect(0,0,WORLD_W,WORLD_H);
+
+    // status chips for buffs
+    let chipX = 220;
+    const chips=[];
+    if (doubleCash>0) chips.push(['2x CASH '+Math.ceil(doubleCash)+'s', '#39ff6c']);
+    if (turbo>0) chips.push(['TURBO '+Math.ceil(turbo)+'s', '#7cf0ff']);
+    if (feverActive>0) chips.push(['FRENZY', '#ffd84d']);
+    chips.forEach(([label,col])=>{
+      ctx.fillStyle='rgba(8,10,16,.8)'; roundRect(chipX, 118, 90, 18, 8); ctx.fill();
+      ctx.strokeStyle=col; ctx.lineWidth=2; ctx.stroke();
+      ctx.fillStyle=col; ctx.font='900 10px Nunito'; ctx.fillText(label, chipX+8, 131);
+      chipX += 98;
+    });
+
+    ctx.restore();
+  }
+
+  // input
+  window.addEventListener('keydown', e => {
+    keys[e.code]=true;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+    if (e.code==='ShiftLeft'||e.code==='ShiftRight') dash();
+    if (e.code==='Digit1') buyUpgrade('space');
+    if (e.code==='Digit2') buyUpgrade('speed');
+    if (e.code==='Digit3') buyUpgrade('items');
+    if (e.code==='Digit4') buyUpgrade('staff');
+    if (e.code==='Escape') togglePause();
+  });
+  window.addEventListener('keyup', e => { keys[e.code]=false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && gameStarted && !paused && !shiftEnded) togglePause(true); });
+
+  function canvasPos(ev){
+    const r=canvas.getBoundingClientRect();
+    return { x:(ev.clientX-r.left)*(WORLD_W/r.width), y:(ev.clientY-r.top)*(WORLD_H/r.height) };
+  }
+  canvas.addEventListener('pointerdown', e => {
+    const p=canvasPos(e);
+    // stick zone
+    if (e.clientX - canvas.getBoundingClientRect().left < 140 && e.clientY > canvas.getBoundingClientRect().bottom - 140){
+      stick.active=true; stick.dx=0; stick.dy=0; return;
+    }
+    pointer.active=true; pointer.x=p.x; pointer.y=p.y;
+    if (e.button===2) dash();
+  });
+  canvas.addEventListener('pointermove', e => {
+    const p=canvasPos(e);
+    if (stick.active){
+      const r=canvas.getBoundingClientRect();
+      const cx = 18+55, cy = r.height-18-55;
+      const lx = e.clientX - r.left - cx, ly = e.clientY - r.top - cy;
+      const len=Math.hypot(lx,ly)||1; const m=Math.min(35,len);
+      stick.dx = (lx/len)*(m/35); stick.dy=(ly/len)*(m/35);
+      const knob=document.getElementById('stickKnob');
+      knob.style.left=(35+(lx/len)*m)+'px'; knob.style.top=(35+(ly/len)*m)+'px';
+      return;
+    }
+    if (pointer.active){ pointer.x=p.x; pointer.y=p.y; }
+  });
+  window.addEventListener('pointerup', () => {
+    pointer.active=false; stick.active=false; stick.dx=0; stick.dy=0;
+    const knob=document.getElementById('stickKnob'); knob.style.left='35px'; knob.style.top='35px';
+  });
+
+  // Boot: wait for CrazyGames SDK init before first load (cloud data preloads during init)
+  const initReady = initSDK().then(() => {
+    load();
+    rebuildStore();
+    updateHUD();
+  });
+
+  let last=performance.now();
+  function frame(now){
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    update(dt); draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
