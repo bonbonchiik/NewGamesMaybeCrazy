@@ -1,8 +1,10 @@
 # Bog King
 
-English swamp survivors for CrazyGames. Clear zones, raise Swamp Rank, unlock gear/pets/abilities, then push Endless and Hard Mode.
+English swamp survivors for CrazyGames. Spit slime, beat bosses, grow your camp.
 
-**Look & loop** (from CrazyGames vault research): thick-outline cartoon UI, 1-click **Play** into a run, **Play Again** on the result screen, Camp for meta progression.
+**Look & loop** (from CrazyGames vault parts 1–4): bright Slice Master / Snake.io playground, Shell Shockers thick outlines, Capybara clarity, Smash Karts chunky CTAs, one-click **PLAY** / **PLAY AGAIN**, Camp for meta.
+
+Fonts are local (no Google CDN). All UI copy is English.
 
 ## Play
 
@@ -21,10 +23,5 @@ Open `http://127.0.0.1:8000`.
 
 ## Progression
 
-- **6 zones:** Bog Edge → Deep Mire → Hunter Camp → Sunken Ruins → King's Domain → Endless Bog
-- **Swamp Rank** from every run
-- **5 buildings** (6 levels): Hut, Farm, Totem, Forge, Nest
-- **Gear / pets / abilities / milestones**
-- **Hard Mode** + Endless Bog after the campaign
-
-All UI copy is English.
+- 6 zones, Swamp Rank, buildings ×6, gear, pets, milestones
+- Hard Mode + Endless Bog

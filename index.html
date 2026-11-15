@@ -3,12 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0c1020" />
-  <meta name="description" content="Bog King — English swamp survivors for CrazyGames. Clear zones, grow your camp, one more run." />
+  <meta name="theme-color" content="#1a9aaa" />
+  <meta name="description" content="Bog King — English swamp survivors. Spit slime, beat bosses, grow your camp." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'" />
   <title>Bog King — Swamp Survivors</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -53,9 +51,9 @@
       <div class="title-panel">
         <p class="eyebrow">swamp survivors</p>
         <h1>Bog King</h1>
-        <p class="tagline">Spit slime. Beat the boss. Grow the camp. One more run.</p>
+        <p class="tagline">Spit slime. Beat the boss. Grow the camp.</p>
         <div class="btn-row">
-          <button id="btn-play" class="btn primary btn-xl" type="button">Play</button>
+          <button id="btn-play" class="btn primary btn-xl" type="button">PLAY</button>
         </div>
         <div class="btn-row">
           <button id="btn-camp" class="btn ghost" type="button">Camp</button>
@@ -69,11 +67,11 @@
       <div class="panel wide">
         <h2>How to Play</h2>
         <ul class="howto">
-          <li>Move and dodge — your swamp monster auto-spits slime at the nearest foe.</li>
-          <li>Dash (Space / Shift) through packs. You are invincible during a dash.</li>
-          <li>Grab slime orbs and pick upgrades that change how you fight.</li>
-          <li>Survive until the zone boss, defeat it, then unlock the next map.</li>
-          <li>Spend slime at Camp on buildings, gear, and pets. Swamp Rank grows every run.</li>
+          <li>Move and dodge — your swamp monster auto-spits slime.</li>
+          <li>Dash (Space / Shift) through packs. You are invincible mid-dash.</li>
+          <li>Collect slime orbs and pick upgrades that change your build.</li>
+          <li>Survive until the zone boss, defeat it, unlock the next map.</li>
+          <li>Spend slime at Camp on buildings, gear, and pets.</li>
           <li>Clear the final zone to unlock Endless Bog and Hard Mode.</li>
         </ul>
         <button id="btn-howto-back" class="btn primary" type="button">Got it</button>
@@ -95,7 +93,6 @@
         </header>
 
         <div class="goal-banner" id="goal-banner">Next: Survive Bog Edge and beat the Hunter King</div>
-
         <div class="zone-strip" id="zone-strip"></div>
 
         <div class="base-stage" id="base-stage" aria-hidden="true">
@@ -137,7 +134,7 @@
       <div class="panel wide glow">
         <p class="eyebrow">level up</p>
         <h2>Pick an Upgrade</h2>
-        <p class="subhint">Chase synergies — builds matter more than raw numbers.</p>
+        <p class="subhint">Chase synergies — builds beat raw numbers.</p>
         <div class="upgrade-grid" id="upgrade-grid"></div>
       </div>
     </section>
@@ -160,7 +157,7 @@
         <ul class="stats" id="result-stats"></ul>
         <p class="goal-banner small" id="result-goal"></p>
         <div class="btn-row col">
-          <button id="btn-retry" class="btn primary btn-xl" type="button">Play Again</button>
+          <button id="btn-retry" class="btn primary btn-xl" type="button">PLAY AGAIN</button>
           <button id="btn-to-base" class="btn ghost" type="button">Camp</button>
         </div>
       </div>

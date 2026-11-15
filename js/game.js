@@ -699,6 +699,7 @@
     burst(e.x, e.y, e.color, 14, 200);
     ring(e.x, e.y, e.color, e.r * 2.2);
     ripple(e.x, e.y, "rgba(180,220,140,0.4)");
+    if (typeof starBurst === "function") starBurst(e.x, e.y, e.boss ? "#ffd23a" : "#7dff4a", e.boss ? 16 : 7);
     if (state.combo === 5 || state.combo === 10 || state.combo === 20 || state.combo === 35) {
       SFX.combo(state.combo);
       toast(`COMBO x${state.combo}!`);
@@ -1685,10 +1686,10 @@
     if (hpWrap) hpWrap.classList.toggle("pulse", p.hp / p.maxHp < 0.28);
   }
 
-  // ---------- Draw (CrazyGames cartoon / .io thick-outline) ----------
-  const INK = "#0a0a0e";
+  // ---------- Draw (remake: Slice Master brightness + Shell Shockers outlines) ----------
+  const INK = "#101018";
 
-  function inkStroke(lw = 3) {
+  function inkStroke(lw = 3.5) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = lw;
     ctx.lineJoin = "round";
@@ -1697,13 +1698,13 @@
   }
 
   function softShadow(x, y, rx, ry) {
-    ctx.fillStyle = "rgba(10,10,14,0.28)";
+    ctx.fillStyle = "rgba(16,16,24,0.28)";
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  function paperBlob(cx, cy, rx, ry, fill, rot = 0, outline = 3) {
+  function blob(cx, cy, rx, ry, fill, rot = 0, outline = 3.2) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);
@@ -1715,64 +1716,71 @@
     ctx.restore();
   }
 
-  function speckles(cx, cy, r, n, color, seed) {
+  function starBurst(x, y, color, n = 8) {
     for (let i = 0; i < n; i++) {
-      const a = hash((seed * 17 + i) | 0, (seed * 31 + i * 3) | 0) * Math.PI * 2;
-      const d = hash((seed * 7 + i * 5) | 0, (seed + i) | 0) * r * 0.85;
-      const s = 1.4 + hash(i, seed) * 2.4;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, s, 0, Math.PI * 2);
-      ctx.fill();
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const sp = 80 + Math.random() * 180;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        life: 0.35 + Math.random() * 0.35,
+        max: 0.7,
+        size: 2 + Math.random() * 3,
+        color,
+      });
     }
   }
 
-  function drawCartoonTree(x, y, s, variant, seed) {
-    softShadow(x, y + 4 * s, 16 * s, 5 * s);
+  function drawCuteTree(x, y, s, kind, seed) {
+    softShadow(x, y + 3 * s, 14 * s, 5 * s);
+    // trunk
     ctx.fillStyle = "#c47838";
     ctx.beginPath();
-    ctx.moveTo(x - 5 * s, y);
-    ctx.lineTo(x + 5 * s, y);
-    ctx.lineTo(x + 3.5 * s, y - 30 * s);
-    ctx.lineTo(x - 3.5 * s, y - 30 * s);
+    ctx.moveTo(x - 4 * s, y);
+    ctx.lineTo(x + 4 * s, y);
+    ctx.lineTo(x + 3 * s, y - 26 * s);
+    ctx.lineTo(x - 3 * s, y - 26 * s);
     ctx.closePath();
     ctx.fill();
-    inkStroke(2.6);
+    inkStroke(2.8);
 
-    if (variant === "willow") {
-      const cols = ["#1a9a88", "#2ecfc0", "#5aefd8", "#0e7068"];
-      for (let i = 0; i < 7; i++) {
+    if (kind === "pine") {
+      // Slice Master style triangle pines
+      for (let i = 0; i < 3; i++) {
+        const top = y - (28 + i * 14) * s;
+        const w = (18 - i * 2) * s;
+        ctx.fillStyle = i % 2 ? "#3adf58" : "#2db028";
+        ctx.beginPath();
+        ctx.moveTo(x, top - 16 * s);
+        ctx.lineTo(x + w, top + 10 * s);
+        ctx.lineTo(x - w, top + 10 * s);
+        ctx.closePath();
+        ctx.fill();
+        inkStroke(2.6);
+      }
+    } else if (kind === "mush") {
+      blob(x, y - 32 * s, 22 * s, 14 * s, "#ff6a3a", 0, 3.2);
+      blob(x, y - 34 * s, 12 * s, 7 * s, "#ffb040", 0, 2.2);
+      for (let i = 0; i < 5; i++) {
         const a = hash(seed, i) * Math.PI * 2;
-        const d = 6 + hash(i, seed + 2) * 14;
-        paperBlob(
-          x + Math.cos(a) * d * s,
-          y - 38 * s + Math.sin(a) * d * 0.55 * s,
-          (11 + hash(i + 3, seed) * 8) * s,
-          (9 + hash(i + 5, seed) * 6) * s,
-          cols[i % cols.length],
-          a * 0.2,
-          2.4
-        );
+        blob(x + Math.cos(a) * 10 * s, y - 34 * s + Math.sin(a) * 5 * s, 2.2 * s, 2.2 * s, "#fff8e0", 0, 0);
       }
-    } else if (variant === "treeMush") {
-      paperBlob(x, y - 34 * s, 24 * s, 15 * s, "#ff6a3a", 0, 3);
-      paperBlob(x, y - 36 * s, 14 * s, 8 * s, "#ffb040", 0, 2.2);
-      speckles(x, y - 36 * s, 16 * s, 9, "#fff8e0", seed + 9);
     } else {
-      const cols = ["#2db028", "#6dff4a", "#3adf58", "#1a7a28"];
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + hash(seed, i);
-        paperBlob(
-          x + Math.cos(a) * 9 * s,
-          y - 40 * s + Math.sin(a) * 6 * s,
-          (13 + (i % 3) * 3) * s,
-          (11 + (i % 2) * 3) * s,
+      // round canopy
+      const cols = ["#2db028", "#7dff4a", "#3adf58"];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + seed * 0.1;
+        blob(
+          x + Math.cos(a) * 8 * s,
+          y - 36 * s + Math.sin(a) * 5 * s,
+          (12 + (i % 2) * 3) * s,
+          (10 + (i % 3)) * s,
           cols[i % cols.length],
-          a * 0.15,
-          2.6
+          a * 0.1,
+          2.8
         );
       }
-      speckles(x, y - 40 * s, 16 * s, 6, "#ffd23a", seed + 4);
     }
   }
 
@@ -1810,7 +1818,6 @@
     drawParticles();
     drawRings();
     drawFloats();
-    drawVignetteWorld();
 
     ctx.restore();
 
@@ -1819,63 +1826,85 @@
   }
 
   function drawMenuBackdrop() {
-    // bright teal .io playground (Snake.io / Capybara energy)
+    // Slice Master–bright playground sky → teal swamp
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#5ec8ff");
-    g.addColorStop(0.45, "#2ecfc0");
-    g.addColorStop(0.7, "#2a9a58");
-    g.addColorStop(1, "#1a6a40");
+    g.addColorStop(0, "#6ad4ff");
+    g.addColorStop(0.4, "#3ad4c4");
+    g.addColorStop(0.72, "#2db058");
+    g.addColorStop(1, "#1a7a38");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    // hex-ish dots like snake.io
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
-    for (let y = 20; y < H; y += 28) {
-      for (let x = 20; x < W; x += 28) {
-        ctx.beginPath();
-        ctx.arc(x + ((y / 28) | 0) % 2 * 14, y, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    // fluffy clouds
+    for (let i = 0; i < 6; i++) {
+      const x = ((i * 220 + state.time * 12) % (W + 120)) - 60;
+      const y = 40 + (i % 3) * 36;
+      blob(x, y, 48, 18, "rgba(255,255,255,0.85)", 0, 0);
+      blob(x + 28, y + 4, 34, 14, "rgba(255,255,255,0.8)", 0, 0);
     }
 
-    drawCartoonTree(W * 0.18, H * 0.82, 2.0, "oak", 11);
-    drawCartoonTree(W * 0.82, H * 0.84, 1.7, "willow", 22);
-    drawCartoonTree(W * 0.5, H * 0.88, 1.5, "treeMush", 33);
-
-    // bouncing slime mascot
-    const bx = W * 0.5;
-    const by = H * 0.55 + Math.sin(state.time * 3) * 8;
-    softShadow(bx, by + 28, 34, 10);
-    paperBlob(bx, by, 36, 30, "#6dff4a", 0, 4);
-    paperBlob(bx - 8, by - 2, 16, 12, "#b8ff90", -0.2, 0);
-    ctx.fillStyle = "#fff";
+    // distant hills
+    ctx.fillStyle = "#1a8a48";
     ctx.beginPath();
-    ctx.ellipse(bx + 10, by - 6, 8, 10, 0, 0, Math.PI * 2);
-    ctx.ellipse(bx + 22, by + 2, 6, 8, 0, 0, Math.PI * 2);
+    ctx.moveTo(0, H * 0.58);
+    for (let i = 0; i <= 16; i++) {
+      const x = (i / 16) * W;
+      ctx.lineTo(x, H * 0.58 - 20 - hash(i, 2) * 50);
+    }
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
     ctx.fill();
-    inkStroke(2.5);
+
+    drawCuteTree(W * 0.16, H * 0.78, 1.9, "round", 3);
+    drawCuteTree(W * 0.84, H * 0.8, 1.7, "pine", 7);
+    drawCuteTree(W * 0.5, H * 0.86, 1.5, "mush", 11);
+
+    // bouncing slime mascot (Capybara clarity)
+    const bx = W * 0.5;
+    const by = H * 0.48 + Math.sin(state.time * 3.2) * 10;
+    softShadow(bx, by + 34, 40, 12);
+    const squash = 1 + Math.sin(state.time * 3.2) * 0.06;
+    blob(bx, by, 42 * squash, 34 / squash, "#7dff4a", 0, 4.5);
+    blob(bx - 10, by - 4, 18, 12, "#c8ff90", -0.2, 0);
+    // eyes
+    blob(bx + 12, by - 8, 10, 12, "#fffdf5", 0, 2.5);
+    blob(bx + 26, by + 2, 8, 10, "#fffdf5", 0, 2.5);
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(bx + 12, by - 4, 3.5, 0, Math.PI * 2);
-    ctx.arc(bx + 24, by + 3, 2.8, 0, Math.PI * 2);
+    ctx.arc(bx + 14, by - 6, 4, 0, Math.PI * 2);
+    ctx.arc(bx + 28, by + 3, 3.2, 0, Math.PI * 2);
     ctx.fill();
+    // smile
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(bx + 16, by + 10, 8, 0.15, Math.PI - 0.15);
+    ctx.stroke();
 
-    for (let i = 0; i < 24; i++) {
-      const x = (i * 151 + state.time * 40) % W;
-      const y = (i * 97 + Math.sin(state.time + i) * 20) % (H * 0.55);
-      ctx.fillStyle = i % 2 ? "#ffd23a" : "#fff8e0";
+    // sunburst rays behind
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.translate(bx, by);
+    ctx.rotate(state.time * 0.4);
+    ctx.fillStyle = "#ffd23a";
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
       ctx.beginPath();
-      ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(8, 90);
+      ctx.lineTo(-8, 90);
       ctx.fill();
     }
+    ctx.restore();
   }
 
   function drawMap() {
     const cam = state.camera;
-    ctx.fillStyle = "#1a8a78";
+    // bright teal water base (Snake.io playground)
+    ctx.fillStyle = "#1a9aaa";
     ctx.fillRect(cam.x - 2, cam.y - 2, W + 4, H + 4);
 
-    const step = 72;
+    const step = 64;
     const x0 = Math.floor(cam.x / step) * step - step;
     const y0 = Math.floor(cam.y / step) * step - step;
     for (let y = y0; y < cam.y + H + step * 2; y += step) {
@@ -1884,65 +1913,65 @@
         const iy = (y / step) | 0;
         const h = hash(ix, iy);
         const h2 = hash(ix + 3, iy - 2);
-        const ox = (h - 0.5) * 26;
-        const oy = (h2 - 0.5) * 26;
+        const ox = (h - 0.5) * 22;
+        const oy = (h2 - 0.5) * 22;
 
-        if (h < 0.32) {
-          paperBlob(x + 36 + ox, y + 42 + oy, 46 + h * 14, 24 + h2 * 10, h < 0.12 ? "#0e7068" : "#2ecfc0", h, 0);
-        } else if (h > 0.7) {
-          paperBlob(x + 30 + ox, y + 34 + oy, 38 + h * 10, 22 + h2 * 8, h > 0.88 ? "#6dff4a" : "#2db028", h2, 0);
-        } else if (h2 > 0.82) {
-          paperBlob(x + 28 + ox, y + 40 + oy, 20 + h * 8, 11 + h2 * 5, "#c47838", 0, 0);
+        if (h < 0.28) {
+          blob(x + 32 + ox, y + 36 + oy, 40 + h * 12, 22 + h2 * 8, h < 0.1 ? "#0e7880" : "#2ad4c4", h, 0);
+        } else if (h > 0.72) {
+          blob(x + 28 + ox, y + 30 + oy, 34 + h * 8, 20 + h2 * 6, h > 0.9 ? "#7dff4a" : "#2db028", h2, 0);
+        } else if (h2 > 0.84) {
+          blob(x + 26 + ox, y + 38 + oy, 16 + h * 6, 9 + h2 * 4, "#c47838", 0, 0);
         }
 
-        // subtle grid dots
+        // hex dots
         if (((ix + iy) & 1) === 0) {
-          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillStyle = "rgba(255,255,255,0.1)";
           ctx.beginPath();
-          ctx.arc(x + 36, y + 36, 2, 0, Math.PI * 2);
+          ctx.arc(x + 32, y + 32, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
-    ctx.strokeStyle = "rgba(10,10,14,0.25)";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(10, 10, MAP.w - 20, MAP.h - 20);
+    ctx.strokeStyle = "rgba(16,16,24,0.2)";
+    ctx.lineWidth = 12;
+    ctx.strokeRect(12, 12, MAP.w - 24, MAP.h - 24);
   }
 
   function drawDecor() {
     const cam = state.camera;
     for (const d of state.decor) {
-      if (d.x < cam.x - 60 || d.x > cam.x + W + 60 || d.y < cam.y - 80 || d.y > cam.y + H + 40) continue;
+      if (d.x < cam.x - 70 || d.x > cam.x + W + 70 || d.y < cam.y - 90 || d.y > cam.y + H + 40) continue;
       if (d.kind === "willow" || d.kind === "oak" || d.kind === "treeMush") {
-        drawCartoonTree(d.x, d.y, 0.55 + d.s * 0.45, d.kind === "treeMush" ? "treeMush" : d.kind, (d.a * 40) | 0);
+        const kind = d.kind === "treeMush" ? "mush" : d.kind === "willow" ? "pine" : "round";
+        drawCuteTree(d.x, d.y, 0.55 + d.s * 0.4, kind, (d.a * 40) | 0);
       } else if (d.kind === "reed") {
         const sway = Math.sin(state.time + d.a) * 5;
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 5;
         ctx.beginPath();
         ctx.moveTo(d.x, d.y);
-        ctx.quadraticCurveTo(d.x + sway, d.y - 16 * d.s, d.x + sway * 0.3, d.y - 30 * d.s);
+        ctx.quadraticCurveTo(d.x + sway, d.y - 16 * d.s, d.x + sway * 0.3, d.y - 32 * d.s);
         ctx.stroke();
-        ctx.strokeStyle = "#6dff4a";
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#7dff4a";
+        ctx.lineWidth = 2.5;
         ctx.stroke();
       } else if (d.kind === "lily") {
         softShadow(d.x, d.y + 2, 11 * d.s, 4 * d.s);
-        paperBlob(d.x, d.y, 12 * d.s, 7 * d.s, "#3adf58", d.a, 2.4);
-        paperBlob(d.x, d.y, 3.2, 3.2, "#ffd23a", 0, 1.8);
+        blob(d.x, d.y, 13 * d.s, 7 * d.s, "#3adf58", d.a, 2.6);
+        blob(d.x, d.y, 3.5, 3.5, "#ffd23a", 0, 2);
       } else if (d.kind === "mush") {
         softShadow(d.x, d.y + 4, 8 * d.s, 3 * d.s);
         ctx.fillStyle = "#c47838";
         ctx.beginPath();
         ctx.rect(d.x - 2.5, d.y - 6, 5, 10);
         ctx.fill();
-        inkStroke(2);
-        paperBlob(d.x, d.y - 10, 10 * d.s, 7 * d.s, "#ff6a3a", 0, 2.6);
-        speckles(d.x, d.y - 10, 7 * d.s, 4, "#fff8e0", (d.a * 20) | 0);
+        inkStroke(2.2);
+        blob(d.x, d.y - 10, 10 * d.s, 7 * d.s, "#ff6a3a", 0, 2.8);
       } else {
-        ctx.fillStyle = `rgba(255,210,58,${0.45 + Math.sin(state.time * 2.5 + d.a) * 0.25})`;
+        ctx.fillStyle = `rgba(255,210,58,${0.5 + Math.sin(state.time * 2.5 + d.a) * 0.3})`;
         ctx.beginPath();
-        ctx.arc(d.x, d.y - Math.sin(state.time * 2 + d.a) * 8, 3, 0, Math.PI * 2);
+        ctx.arc(d.x, d.y - Math.sin(state.time * 2 + d.a) * 8, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1951,47 +1980,37 @@
   function drawObstacles() {
     for (const o of state.obstacles) {
       softShadow(o.x, o.y + o.r * 0.55, o.r * 0.95, o.r * 0.38);
-
       if (o.kind === "stump") {
         ctx.fillStyle = "#c47838";
         ctx.beginPath();
         ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
         ctx.fill();
-        inkStroke(2.6);
-        // moss ring
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r * 0.62, 0, Math.PI * 2);
-        ctx.fillStyle = "#5a8a48";
-        ctx.fill();
-        inkStroke(2);
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r * 0.32, 0, Math.PI * 2);
-        ctx.fillStyle = "#c4a070";
-        ctx.fill();
-        inkStroke(1.6);
+        inkStroke(3.2);
+        blob(o.x, o.y, o.r * 0.62, o.r * 0.62, "#3adf58", 0, 2.4);
+        blob(o.x, o.y, o.r * 0.32, o.r * 0.32, "#e0b070", 0, 2);
       } else {
-        ctx.fillStyle = "#8a949e";
+        ctx.fillStyle = "#9aa8b8";
         ctx.beginPath();
         ctx.moveTo(o.x + Math.cos(o.rot) * o.r, o.y + Math.sin(o.rot) * o.r * 0.7);
         ctx.lineTo(o.x + Math.cos(o.rot + 2.2) * o.r, o.y + Math.sin(o.rot + 2.2) * o.r * 0.7);
         ctx.lineTo(o.x + Math.cos(o.rot + 4.1) * o.r, o.y + Math.sin(o.rot + 4.1) * o.r * 0.7);
         ctx.closePath();
         ctx.fill();
-        inkStroke(2.4);
-        paperBlob(o.x - 3, o.y - 5, o.r * 0.22, o.r * 0.18, "rgba(242,230,212,0.55)", 0, 1.4);
+        inkStroke(3);
+        blob(o.x - 3, o.y - 5, o.r * 0.22, o.r * 0.18, "rgba(255,255,255,0.55)", 0, 0);
       }
     }
   }
 
   function drawPuddles() {
     for (const pud of state.puddles) {
-      const alpha = clamp(pud.life / 2, 0.15, 0.55);
+      const alpha = clamp(pud.life / 2, 0.2, 0.55);
       ctx.beginPath();
       ctx.fillStyle = pud.color.replace(/[\d.]+\)$/, `${alpha})`);
       ctx.ellipse(pud.x, pud.y, pud.r, pud.r * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = pud.enemy ? "rgba(200,180,40,0.35)" : "rgba(100,255,120,0.35)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = pud.enemy ? "rgba(255,210,58,0.5)" : "rgba(125,255,74,0.5)";
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
   }
@@ -2004,13 +2023,12 @@
       ctx.beginPath();
       ctx.rect(m.x - 3, m.y - 4, 6, 12);
       ctx.fill();
-      inkStroke(1.8);
-      const pulse = m.arm > 0 ? 1 : 1 + Math.sin(m.pulse) * 0.08;
-      paperBlob(m.x, m.y - 8, 14 * pulse, 9 * pulse, m.arm > 0 ? "#c4a060" : "#ffb040", 0, 2.4);
-      speckles(m.x, m.y - 8, 10 * pulse, 5, "rgba(242,230,212,0.85)", (m.x + m.y) | 0);
+      inkStroke(2);
+      const pulse = m.arm > 0 ? 1 : 1 + Math.sin(m.pulse) * 0.1;
+      blob(m.x, m.y - 8, 14 * pulse, 9 * pulse, m.arm > 0 ? "#c4a060" : "#ff8c2a", 0, 3);
       if (m.arm <= 0) {
-        ctx.strokeStyle = "rgba(232,160,96,0.45)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(255,140,42,0.45)";
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(m.x, m.y, 18 + Math.sin(m.pulse) * 3, 0, Math.PI * 2);
         ctx.stroke();
@@ -2024,39 +2042,38 @@
       if (pk.chest) {
         softShadow(pk.x, pk.y + 10, 14, 4.5);
         ctx.fillStyle = "#c47838";
-        roundRect(pk.x - 13, pk.y - 6 + by, 26, 16, 4);
+        roundRect(pk.x - 14, pk.y - 6 + by, 28, 16, 5);
         ctx.fill();
-        inkStroke(2.2);
-        ctx.fillStyle = "#ffb040";
-        roundRect(pk.x - 13, pk.y - 12 + by, 26, 8, 4);
+        inkStroke(2.8);
+        ctx.fillStyle = "#ffd23a";
+        roundRect(pk.x - 14, pk.y - 14 + by, 28, 10, 5);
         ctx.fill();
-        inkStroke(2);
-        paperBlob(pk.x, pk.y - 2 + by, 3.5, 3.5, "#f0c070", 0, 1.5);
+        inkStroke(2.5);
+        blob(pk.x, pk.y - 2 + by, 4, 4, "#fff8e0", 0, 2);
       } else {
-        paperBlob(pk.x, pk.y + by, pk.r * 1.8, pk.r * 1.8, pk.rare ? "rgba(232,160,96,0.25)" : "rgba(106,184,74,0.22)", 0, 0);
-        paperBlob(pk.x, pk.y + by, pk.r, pk.r, pk.rare ? "#ffb040" : "#6dff4a", 0, 2);
-        paperBlob(pk.x - 2, pk.y - 2 + by, pk.r * 0.4, pk.r * 0.4, pk.rare ? "#ffe08a" : "#d8ffb0", 0, 0);
+        blob(pk.x, pk.y + by, pk.r * 1.9, pk.r * 1.9, pk.rare ? "rgba(255,140,42,0.25)" : "rgba(125,255,74,0.22)", 0, 0);
+        blob(pk.x, pk.y + by, pk.r, pk.r, pk.rare ? "#ff8c2a" : "#7dff4a", 0, 2.8);
+        blob(pk.x - 2, pk.y - 2 + by, pk.r * 0.4, pk.r * 0.4, pk.rare ? "#ffd23a" : "#d8ffb0", 0, 0);
       }
     }
   }
 
   function drawEgg(egg) {
     softShadow(egg.x, egg.y + 14, 16, 5);
-    paperBlob(egg.x, egg.y, egg.r * 0.82, egg.r, "#b8e090", 0, 2.6);
-    paperBlob(egg.x - 3, egg.y - 4, egg.r * 0.4, egg.r * 0.45, "#e8ffd0", 0, 0);
-    speckles(egg.x, egg.y, egg.r * 0.7, 5, "rgba(240,192,112,0.7)", 5);
-    ctx.fillStyle = "#243058";
-    roundRectPath(egg.x - 20, egg.y - 34, 40, 6, 4);
+    blob(egg.x, egg.y, egg.r * 0.82, egg.r, "#c8ff90", 0, 3.2);
+    blob(egg.x - 3, egg.y - 4, egg.r * 0.4, egg.r * 0.45, "#f2ffe0", 0, 0);
+    ctx.fillStyle = "#2a3a68";
+    roundRectPath(egg.x - 20, egg.y - 34, 40, 7, 4);
     ctx.fill();
-    ctx.fillStyle = "#ffb040";
-    roundRectPath(egg.x - 20, egg.y - 34, 40 * (egg.hp / egg.maxHp), 6, 4);
+    ctx.fillStyle = "#ff8c2a";
+    roundRectPath(egg.x - 20, egg.y - 34, 40 * (egg.hp / egg.maxHp), 7, 4);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    roundRectPath(egg.x - 20, egg.y - 34, 40, 6, 4);
+    ctx.lineWidth = 2.5;
+    roundRectPath(egg.x - 20, egg.y - 34, 40, 7, 4);
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = "600 12px Luckiest Guy, sans-serif";
+    ctx.font = "400 13px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${Math.ceil(egg.timer)}s`, egg.x, egg.y + 36);
   }
@@ -2067,112 +2084,104 @@
         drawBoss(e);
         continue;
       }
-      const bob = Math.sin(e.bob) * 2;
-      softShadow(e.x, e.y + e.r * 0.7, e.r * 0.9, e.r * 0.32);
+      const bob = Math.sin(e.bob) * 2.5;
+      softShadow(e.x, e.y + e.r * 0.7, e.r * 0.95, e.r * 0.34);
 
       ctx.save();
       ctx.translate(e.x, e.y + bob);
-      const col = e.flash > 0 ? "#f6eee0" : e.color;
+      const col = e.flash > 0 ? "#fffdf5" : e.color;
 
       if (e.type === "dog") {
+        blob(0, 0, e.r * 1.35, e.r * 0.8, col, 0, 3);
+        blob(e.r * 0.85, -2, 8, 8, e.flash > 0 ? "#fffdf5" : "#e0b888", 0, 2.4);
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.ellipse(0, 0, e.r * 1.3, e.r * 0.78, 0, 0, Math.PI * 2);
-        ctx.fill();
-        inkStroke(2.4);
-        ctx.beginPath();
-        ctx.arc(e.r * 0.8, -2, 7, 0, Math.PI * 2);
-        ctx.fillStyle = e.flash > 0 ? "#f6eee0" : "#e0b888";
-        ctx.fill();
-        inkStroke(2);
-        ctx.beginPath();
         ctx.moveTo(e.r * 0.35, -9);
-        ctx.lineTo(e.r * 0.5, -18);
-        ctx.lineTo(e.r * 0.72, -8);
+        ctx.lineTo(e.r * 0.5, -20);
+        ctx.lineTo(e.r * 0.75, -8);
         ctx.closePath();
         ctx.fill();
-        inkStroke(1.8);
+        inkStroke(2.2);
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(e.r * 1.0, -4, 2, 0, Math.PI * 2);
+        ctx.arc(e.r * 1.05, -4, 2.2, 0, Math.PI * 2);
         ctx.fill();
       } else if (e.type === "hunter") {
-        ctx.fillStyle = e.flash > 0 ? "#f6eee0" : "#c48455";
-        roundRect(-e.r * 0.9, -e.r * 0.95, e.r * 1.8, e.r * 1.95, 8);
+        ctx.fillStyle = e.flash > 0 ? "#fffdf5" : "#e09050";
+        roundRect(-e.r * 0.9, -e.r * 0.95, e.r * 1.8, e.r * 1.95, 10);
         ctx.fill();
-        inkStroke(2.4);
+        inkStroke(3);
         ctx.fillStyle = INK;
-        ctx.fillRect(-6, -e.r - 11, 12, 13);
-        paperBlob(0, -e.r + 5, 8, 8, "#e0b88a", 0, 1.8);
+        ctx.fillRect(-7, -e.r - 12, 14, 14);
+        blob(0, -e.r + 5, 9, 9, "#ffd9b0", 0, 2.2);
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(-3, -e.r + 4, 1.6, 0, Math.PI * 2);
-        ctx.arc(3, -e.r + 4, 1.6, 0, Math.PI * 2);
+        ctx.arc(-3.5, -e.r + 4, 1.8, 0, Math.PI * 2);
+        ctx.arc(3.5, -e.r + 4, 1.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(6, 2);
-        ctx.lineTo(e.r + 12, -2);
+        ctx.lineTo(e.r + 14, -2);
         ctx.stroke();
       } else if (e.type === "shooter") {
-        paperBlob(0, 0, e.r, e.r, col, 0, 2.4);
-        paperBlob(0, -2, 6, 6, "#e0b88a", 0, 1.6);
+        blob(0, 0, e.r, e.r, col, 0, 3);
+        blob(0, -2, 7, 7, "#ffd9b0", 0, 2);
         ctx.fillStyle = INK;
-        ctx.fillRect(-7, -10, 14, 4);
-        ctx.strokeStyle = "#d8e0e8";
-        ctx.lineWidth = 4;
+        ctx.fillRect(-8, -11, 16, 5);
+        ctx.strokeStyle = "#d8e8ff";
+        ctx.lineWidth = 5;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(5, 2);
         ctx.lineTo(e.r + 16, 2);
         ctx.stroke();
-        paperBlob(e.r + 16, 2, 3, 3, "#ffb040", 0, 1.4);
+        blob(e.r + 16, 2, 3.5, 3.5, "#ffd23a", 0, 2);
       } else if (e.type === "brute") {
-        paperBlob(0, 0, e.r, e.r, col, 0, 2.6);
+        blob(0, 0, e.r, e.r, col, 0, 3.5);
         ctx.fillStyle = INK;
-        ctx.fillRect(-8, -e.r - 6, 16, 10);
+        ctx.fillRect(-9, -e.r - 7, 18, 12);
       } else if (e.type === "wisp") {
-        paperBlob(0, 0, e.r + 6, e.r + 6, "rgba(160,200,230,0.35)", 0, 0);
-        paperBlob(0, 0, e.r * 0.7, e.r * 0.7, col, 0, 2);
-        speckles(0, 0, e.r, 5, "rgba(242,230,212,0.8)", (e.x) | 0);
+        blob(0, 0, e.r + 8, e.r + 8, "rgba(160,210,255,0.3)", 0, 0);
+        blob(0, 0, e.r * 0.75, e.r * 0.75, col, 0, 2.5);
       } else if (e.type === "spore") {
-        paperBlob(0, 0, e.r, e.r, col, 0, 2.2);
+        blob(0, 0, e.r, e.r, col, 0, 3);
         for (let i = 0; i < 5; i++) {
           const a = i * 1.2 + e.bob;
-          paperBlob(Math.cos(a) * e.r * 0.5, Math.sin(a) * e.r * 0.5, 3, 3, "#e8d090", 0, 1.2);
+          blob(Math.cos(a) * e.r * 0.5, Math.sin(a) * e.r * 0.5, 3.2, 3.2, "#ffd23a", 0, 1.5);
         }
       } else if (e.type === "toxic") {
-        paperBlob(0, 0, e.r + 10 + Math.sin(e.bob * 2) * 2, e.r + 10, "rgba(200,210,60,0.28)", 0, 0);
-        paperBlob(0, 0, e.r, e.r, col, 0, 2.4);
-        paperBlob(-6, e.r * 0.7, 3, 5, col, 0, 1.4);
-        paperBlob(5, e.r * 0.55, 2.5, 4, col, 0, 1.4);
+        blob(0, 0, e.r + 12 + Math.sin(e.bob * 2) * 2, e.r + 12, "rgba(220,230,60,0.28)", 0, 0);
+        blob(0, 0, e.r, e.r, col, 0, 3);
+        blob(-6, e.r * 0.7, 3.5, 5.5, col, 0, 1.8);
+        blob(5, e.r * 0.55, 3, 4.5, col, 0, 1.8);
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(-3, -2, 2.2, 0, Math.PI * 2);
-        ctx.arc(5, -1, 2.2, 0, Math.PI * 2);
+        ctx.arc(-3, -2, 2.4, 0, Math.PI * 2);
+        ctx.arc(5, -1, 2.4, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        paperBlob(-6, 3, e.r * 0.7, e.r * 0.55, col, 0, 2);
-        paperBlob(2, 2, e.r * 0.85, e.r * 0.65, e.flash > 0 ? "#f6eee0" : "#b8ff90", 0, 2);
-        paperBlob(e.r * 0.45, 1, e.r * 0.55, e.r * 0.5, col, 0, 1.8);
+        blob(-6, 3, e.r * 0.7, e.r * 0.55, col, 0, 2.5);
+        blob(2, 2, e.r * 0.85, e.r * 0.65, e.flash > 0 ? "#fffdf5" : "#9aff70", 0, 2.5);
+        blob(e.r * 0.45, 1, e.r * 0.55, e.r * 0.5, col, 0, 2.2);
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(e.r * 0.55, -2, 2.4, 0, Math.PI * 2);
+        ctx.arc(e.r * 0.55, -2, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
       if (e.hp < e.maxHp) {
-        ctx.fillStyle = "rgba(36,24,16,0.35)";
-        roundRectPath(e.x - 14, e.y - e.r - 12, 28, 5, 3);
+        ctx.fillStyle = "rgba(16,16,24,0.4)";
+        roundRectPath(e.x - 16, e.y - e.r - 14, 32, 6, 3);
         ctx.fill();
-        ctx.fillStyle = "#c44a38";
-        roundRectPath(e.x - 14, e.y - e.r - 12, 28 * clamp(e.hp / e.maxHp, 0, 1), 5, 3);
+        ctx.fillStyle = "#ff4a5a";
+        roundRectPath(e.x - 16, e.y - e.r - 14, 32 * clamp(e.hp / e.maxHp, 0, 1), 6, 3);
         ctx.fill();
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.5;
-        roundRectPath(e.x - 14, e.y - e.r - 12, 28, 5, 3);
+        ctx.lineWidth = 2;
+        roundRectPath(e.x - 16, e.y - e.r - 14, 32, 6, 3);
         ctx.stroke();
       }
     }
@@ -2189,31 +2198,26 @@
   }
 
   function drawBoss(e) {
-    const bob = Math.sin(state.time * 3) * 2;
-    softShadow(e.x, e.y + 28, 46, 12);
+    const bob = Math.sin(state.time * 3) * 2.5;
+    softShadow(e.x, e.y + 28, 48, 13);
     ctx.save();
     ctx.translate(e.x, e.y + bob);
-    // cartoon boat
     ctx.fillStyle = "#c47838";
     ctx.beginPath();
-    ctx.ellipse(0, 14, 46, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14, 48, 18, 0, 0, Math.PI * 2);
     ctx.fill();
-    inkStroke(3);
-    paperBlob(0, 10, 28, 8, e.flash > 0 ? "#f6eee0" : "#c4a070", 0, 2);
-    // cabin cutout
-    ctx.fillStyle = "#3a2a1c";
-    roundRect(-12, -30, 24, 34, 6);
+    inkStroke(3.5);
+    blob(0, 10, 30, 9, e.flash > 0 ? "#fffdf5" : "#e0a060", 0, 2.5);
+    ctx.fillStyle = "#2a3a68";
+    roundRect(-14, -32, 28, 36, 8);
     ctx.fill();
-    inkStroke(2.2);
-    // lamp spore
-    paperBlob(0, -34, 8, 8, "#f0c070", 0, 2.2);
-    speckles(0, -34, 14, 6, "rgba(255,230,160,0.7)", 7);
-    // hunter sticker
-    paperBlob(0, -8, 13, 13, "#d4a878", 0, 2.2);
-    ctx.fillStyle = "#6a4226";
-    roundRect(-10, 2, 20, 16, 4);
+    inkStroke(2.8);
+    blob(0, -36, 10, 10, "#ffd23a", 0, 2.8);
+    blob(0, -8, 14, 14, "#ffd9b0", 0, 2.8);
+    ctx.fillStyle = "#c47838";
+    roundRect(-11, 2, 22, 16, 5);
     ctx.fill();
-    inkStroke(2);
+    inkStroke(2.4);
     ctx.restore();
   }
 
@@ -2222,7 +2226,7 @@
     ctx.translate(boss.x, boss.y);
     ctx.rotate(boss.spotlightA);
     const grd = ctx.createRadialGradient(0, 0, 8, 200, 0, 340);
-    grd.addColorStop(0, "rgba(255, 230, 120, 0.32)");
+    grd.addColorStop(0, "rgba(255, 230, 120, 0.35)");
     grd.addColorStop(1, "rgba(255, 230, 120, 0)");
     ctx.fillStyle = grd;
     ctx.beginPath();
@@ -2236,23 +2240,26 @@
 
   function drawBossBar() {
     const e = state.boss;
-    const bw = 420;
+    const bw = 440;
     const x = (W - bw) / 2;
     const y = 58;
-    ctx.fillStyle = "#243058";
-    roundRectPath(x, y, bw, 18, 10);
+    ctx.fillStyle = "#2a3a68";
+    roundRectPath(x, y, bw, 20, 12);
     ctx.fill();
-    ctx.fillStyle = "#c44a38";
-    roundRectPath(x, y, bw * (e.hp / e.maxHp), 18, 10);
+    ctx.fillStyle = "#ff4a5a";
+    roundRectPath(x, y, bw * (e.hp / e.maxHp), 20, 12);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    roundRectPath(x, y, bw, 18, 10);
+    ctx.lineWidth = 4;
+    roundRectPath(x, y, bw, 20, 12);
     ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.font = "600 14px Luckiest Guy, sans-serif";
+    ctx.fillStyle = "#fffdf5";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.font = "400 16px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(e.name || "Boss", W / 2, y - 8);
+    ctx.strokeText(e.name || "Boss", W / 2, y - 10);
+    ctx.fillText(e.name || "Boss", W / 2, y - 10);
   }
 
   function roundRectPath(x, y, w, h, r) {
@@ -2266,10 +2273,10 @@
   }
 
   function drawCombo() {
-    ctx.fillStyle = "#d4a040";
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 4;
-    ctx.font = "600 22px Luckiest Guy, sans-serif";
+    ctx.lineWidth = 5;
+    ctx.fillStyle = "#ffd23a";
+    ctx.font = "400 26px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     ctx.strokeText(`COMBO x${state.combo}`, W / 2, H - 56);
     ctx.fillText(`COMBO x${state.combo}`, W / 2, H - 56);
@@ -2277,81 +2284,63 @@
 
   function drawEnemyShots() {
     for (const s of state.enemyShots) {
-      const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 2);
-      g.addColorStop(0, "#ffe08a");
-      g.addColorStop(1, "rgba(240,160,60,0.2)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f0c070";
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      blob(s.x, s.y, s.r * 1.8, s.r * 1.8, "rgba(255,180,60,0.3)", 0, 0);
+      blob(s.x, s.y, s.r, s.r, "#ffd23a", 0, 2.5);
     }
   }
 
   function drawBullets() {
     for (const b of state.bullets) {
-      paperBlob(b.x, b.y, b.r * 1.5, b.r * 1.5, "#8ad060", 0, 1.6);
-      paperBlob(b.x - 1, b.y - 1, b.r * 0.7, b.r * 0.7, "#d8ffb0", 0, 0);
+      blob(b.x, b.y, b.r * 1.6, b.r * 1.6, "#7dff4a", 0, 2.2);
+      blob(b.x - 1, b.y - 1, b.r * 0.7, b.r * 0.7, "#e8ffc8", 0, 0);
     }
   }
 
   function drawPlayer(p) {
     if (!p) return;
     for (const g of p.trailGhosts) {
-      ctx.globalAlpha = clamp(g.life / 0.25, 0, 0.3);
-      paperBlob(g.x, g.y, p.r * 1.05, p.r * 0.9, "#8ad060", 0, 0);
+      ctx.globalAlpha = clamp(g.life / 0.25, 0, 0.28);
+      blob(g.x, g.y, p.r * 1.05, p.r * 0.9, "#7dff4a", 0, 0);
       ctx.globalAlpha = 1;
     }
 
-    const bob = Math.sin(p.bob) * 2.5;
-    softShadow(p.x, p.y + p.r * 0.75, p.r * 1.05, p.r * 0.38);
+    const bob = Math.sin(p.bob) * 2.8;
+    softShadow(p.x, p.y + p.r * 0.78, p.r * 1.1, p.r * 0.4);
 
     ctx.save();
     ctx.translate(p.x, p.y + bob);
     ctx.rotate(p.facing * 0.15);
 
     const flash = p.hitFlash > 0 || (p.inv > 0 && ((state.time * 22) | 0) % 2 === 0);
-    // cardboard slime blob — layered like canopy paint
-    ctx.beginPath();
-    ctx.ellipse(0, 0, p.r * 1.2, p.r, 0, 0, Math.PI * 2);
-    ctx.fillStyle = flash ? "#f2ffe0" : "#6dff4a";
-    ctx.fill();
-    inkStroke(3.2);
-    paperBlob(-3, 1, p.r * 0.55, p.r * 0.4, flash ? "#e8ffd0" : "#b8ff90", -0.25, 0);
-    speckles(0, 0, p.r * 0.9, 6, "rgba(200,240,160,0.55)", (p.x + p.y) | 0);
+    const squash = flash ? 1.12 : 1 + Math.sin(p.bob) * 0.04;
+    blob(0, 0, p.r * 1.25 * squash, p.r / squash, flash ? "#f2ffe0" : "#7dff4a", 0, 4);
+    blob(-4, 1, p.r * 0.55, p.r * 0.4, flash ? "#e8ffd0" : "#c8ff90", -0.25, 0);
 
-    // eyes — cutout stickers
-    ctx.fillStyle = "#f6eee0";
-    ctx.beginPath();
-    ctx.ellipse(p.r * 0.35, -5, 5.5, 6.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(p.r * 0.7, 2, 4.5, 5.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    inkStroke(1.8);
+    // sticker eyes
+    blob(p.r * 0.35, -5, 6.5, 7.5, "#fffdf5", 0, 2.4);
+    blob(p.r * 0.72, 2, 5.5, 6.2, "#fffdf5", 0, 2.2);
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(p.r * 0.45, -4, 2.5, 0, Math.PI * 2);
-    ctx.arc(p.r * 0.78, 3, 2, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.45, -4, 2.8, 0, Math.PI * 2);
+    ctx.arc(p.r * 0.8, 3, 2.3, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(p.r * 0.55, 8, 5, 0.15, Math.PI - 0.15);
+    ctx.arc(p.r * 0.55, 9, 6, 0.15, Math.PI - 0.15);
     ctx.stroke();
 
-    paperBlob(-p.r * 0.55, p.r * 0.55 + Math.sin(p.bob * 1.5) * 2, 4, 6, "#7ab858", 0, 1.6);
+    blob(-p.r * 0.55, p.r * 0.55 + Math.sin(p.bob * 1.5) * 2, 4.5, 6.5, "#5adf40", 0, 2);
 
     if (abilityLvl("armor") > 0) {
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5 + abilityLvl("armor") * 0.6;
+      ctx.lineWidth = 3 + abilityLvl("armor") * 0.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, p.r + 8, p.r + 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, p.r + 9, p.r + 6, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = "#a88858";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#e0a060";
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
 
@@ -2365,19 +2354,9 @@
       const a = p.flyAngle + (i / st.flyCount) * Math.PI * 2;
       const fx = p.x + Math.cos(a) * st.flyOrbit;
       const fy = p.y + Math.sin(a) * st.flyOrbit;
-      ctx.fillStyle = "rgba(140,255,110,0.2)";
-      ctx.beginPath();
-      ctx.arc(fx, fy, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#1a2a18";
-      ctx.beginPath();
-      ctx.arc(fx, fy, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(200,255,180,0.55)";
-      ctx.beginPath();
-      ctx.ellipse(fx - 4, fy - 1, 6, 2.5, a, 0, Math.PI * 2);
-      ctx.ellipse(fx + 4, fy + 1, 6, 2.5, a, 0, Math.PI * 2);
-      ctx.fill();
+      blob(fx, fy, 5, 5, "#101018", 0, 0);
+      blob(fx - 4, fy - 1, 6, 2.5, "rgba(200,255,180,0.7)", a, 0);
+      blob(fx + 4, fy + 1, 6, 2.5, "rgba(200,255,180,0.7)", a, 0);
     }
   }
 
@@ -2389,34 +2368,25 @@
       const a = (p.orbitAngle || 0) + (i / count) * Math.PI * 2;
       const ox = p.x + Math.cos(a) * orbitR;
       const oy = p.y + Math.sin(a) * orbitR;
-      ctx.fillStyle = "#d8d0c0";
-      ctx.beginPath();
-      ctx.ellipse(ox, oy, 7, 3.5, a, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#000";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      blob(ox, oy, 8, 4, "#e8e0d0", a, 2.5);
     }
   }
 
   function drawEcho(echo) {
     ctx.globalAlpha = 0.55;
-    ctx.fillStyle = "#4a8a58";
-    ctx.beginPath();
-    ctx.ellipse(echo.x, echo.y, 14, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
+    blob(echo.x, echo.y, 15, 13, "#4a9a58", 0, 2.5);
     ctx.globalAlpha = 1;
   }
 
   function drawPet(pet) {
     const bob = Math.sin(pet.bob) * 3;
     softShadow(pet.x, pet.y + 12, 12, 4.5);
-    paperBlob(pet.x, pet.y + bob, pet.r, pet.r, "#6dff4a", 0, 2.2);
-    paperBlob(pet.x - 2, pet.y - 2 + bob, pet.r * 0.45, pet.r * 0.4, "#b8e888", 0, 0);
+    blob(pet.x, pet.y + bob, pet.r, pet.r, "#7dff4a", 0, 2.8);
+    blob(pet.x - 2, pet.y - 2 + bob, pet.r * 0.45, pet.r * 0.4, "#c8ff90", 0, 0);
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(pet.x - 4, pet.y - 2 + bob, 2.2, 0, Math.PI * 2);
-    ctx.arc(pet.x + 4, pet.y - 2 + bob, 2.2, 0, Math.PI * 2);
+    ctx.arc(pet.x - 4, pet.y - 2 + bob, 2.3, 0, Math.PI * 2);
+    ctx.arc(pet.x + 4, pet.y - 2 + bob, 2.3, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -2424,7 +2394,7 @@
     for (const r of state.ripples) {
       ctx.globalAlpha = clamp(r.life / 0.45, 0, 1) * 0.55;
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(r.x, r.y, r.r, r.r * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -2445,9 +2415,9 @@
 
   function drawRings() {
     for (const r of state.rings) {
-      ctx.globalAlpha = clamp(r.life / r.max, 0, 1) * 0.7;
+      ctx.globalAlpha = clamp(r.life / r.max, 0, 1) * 0.75;
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
       ctx.stroke();
@@ -2456,21 +2426,17 @@
   }
 
   function drawFloats() {
-    ctx.font = "600 15px Luckiest Guy, sans-serif";
+    ctx.font = "400 16px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
     for (const f of state.floats) {
       ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
       ctx.globalAlpha = 1;
     }
-  }
-
-  function drawVignetteWorld() {
-    // subtle fog near camera edges drawn in screen space later if needed
   }
 
   // ---------- Base UI ----------
