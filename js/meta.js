@@ -86,7 +86,7 @@ window.BogMeta = (() => {
       name: "Endless Bog",
       short: "Endless",
       boss: "Endless Horror",
-      bossAt: 150,
+      bossAt: 180,
       hpMul: 2.8,
       spdMul: 1.3,
       dmgMul: 1.8,

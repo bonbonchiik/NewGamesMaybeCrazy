@@ -719,10 +719,34 @@
       });
     }
     if (e.boss) {
-      state.won = true;
       save.bossKills = (save.bossKills || 0) + 1;
       shake(16);
       flash("level", 0.25);
+      const z = currentZone();
+      // Endless: wave clear — keep playing, next Horror later
+      if (z.endless) {
+        SFX.win();
+        state.boss = null;
+        state.bossSpawned = false;
+        state.wave = (state.wave || 0) + 1;
+        BOSS_AT = state.time + 75;
+        const waveBonus = 25 + state.wave * 12;
+        state.slimeRun += waveBonus;
+        floatText(e.x, e.y - 40, `WAVE ${state.wave} +${waveBonus}`, "#ffd23a");
+        toast(`Wave ${state.wave} cleared — next Horror at ${formatTime(BOSS_AT)}`);
+        // Track live best so Survive 3:00 milestone can unlock mid-run
+        if (typeof save.bestTime !== "object" || save.bestTime === null) save.bestTime = Meta.defaultSave().bestTime;
+        save.bestTime[z.id] = Math.max(save.bestTime[z.id] || 0, state.time);
+        const ms = Meta.claimMilestones(save);
+        if (ms.length) {
+          toast(`Milestone: ${ms[0].label}`);
+          persist();
+        } else {
+          persist();
+        }
+        return;
+      }
+      state.won = true;
       SFX.win();
       endRun(true);
     }
@@ -1013,6 +1037,7 @@
     state.slimeRun = 0;
     state.bossSpawned = false;
     state.won = false;
+    state.wave = 0;
     state.levelQueue = 0;
     state.combo = 0;
     state.comboT = 0;
@@ -1075,14 +1100,17 @@
 
     state.result = { won, gained, rareGained, time: state.time, killed: state.killed, slimeRun: state.slimeRun };
     state.mode = "result";
-    $("result-eyebrow").textContent = won ? "zone cleared" : "run over";
-    $("result-title").textContent = won ? "Victory!" : "Defeat";
+    $("result-eyebrow").textContent = won ? "zone cleared" : z.endless ? "endless deepens" : "run over";
+    $("result-title").textContent = won ? "Victory!" : z.endless ? "Bog Claims You" : "Defeat";
     $("result-text").textContent = won
       ? `${z.boss} down. ${z.id < 6 ? "Next zone unlocked!" : "Endless deepens."}`
-      : "You dragged some slime back to camp.";
+      : z.endless
+        ? `Survived ${formatTime(state.time)}${state.wave ? ` · ${state.wave} Horror wave${state.wave > 1 ? "s" : ""}` : ""}. Slime hauled home.`
+        : "You dragged some slime back to camp.";
     $("result-stats").innerHTML = `
       <li><span>Zone</span><span>${z.name}</span></li>
       <li><span>Time</span><span>${formatTime(state.time)}</span></li>
+      ${z.endless ? `<li><span>Horror waves</span><span>${state.wave || 0}</span></li>` : ""}
       <li><span>Kills</span><span>${state.killed}</span></li>
       <li><span>Slime banked</span><span>${gained}${rareGained ? ` + ${rareGained} Rare` : ""}</span></li>
       <li><span>Rank XP</span><span>+${rankGain}${rankUps ? ` · Rank up x${rankUps}!` : ""}</span></li>
@@ -1126,6 +1154,20 @@
     }
 
     state.time += dt;
+    // Endless: keep bestTime live so Survive 3:00 can claim without dying first
+    {
+      const zLive = currentZone();
+      if (zLive.endless && state.time > (save.bestTime[zLive.id] || 0)) {
+        save.bestTime[zLive.id] = state.time;
+        if (state.time >= 180 && !(save.milestones || []).includes("endless")) {
+          const ms = Meta.claimMilestones(save);
+          if (ms.length) {
+            toast(`Milestone: ${ms[0].label}`);
+            persist();
+          }
+        }
+      }
+    }
     // coaching tips early in a run
     if (state.tipT > 0) {
       state.tipT -= dt;

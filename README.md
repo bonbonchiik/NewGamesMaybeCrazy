@@ -4,7 +4,9 @@ English swamp survivors for CrazyGames. Spit slime, beat bosses, grow your camp.
 
 **Look & loop** (from CrazyGames vault parts 1–4): bright Slice Master / Snake.io playground, Shell Shockers thick outlines, Capybara clarity, Smash Karts chunky CTAs, one-click **PLAY** / **PLAY AGAIN**, Camp for meta.
 
-Fonts are local (no Google CDN). All UI copy is English.
+Fonts are local OFL files (Luckiest Guy + Nunito Bold) — no Google CDN at runtime. All UI copy is English.
+
+Endless Bog keeps going after each Horror wave; Survive 3:00 milestone tracks live.
 
 ## Play
 

@@ -1,0 +1,6 @@
+These fonts are licensed under the SIL Open Font License, Version 1.1.
+
+Luckiest Guy — Copyright 2011 The Luckiest Guy Project Authors
+Nunito Bold — Copyright 2014 The Nunito Project Authors
+
+Full license: https://scripts.sil.org/OFL
