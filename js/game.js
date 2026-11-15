@@ -343,6 +343,8 @@
     ripples: [],
     tipI: 0,
     tipT: 0,
+    worldTip: "",
+    worldTipT: 0,
     slimeDisplay: 0,
   };
 
@@ -422,6 +424,9 @@
     const el = $("toast");
     el.textContent = msg;
     el.classList.remove("hidden");
+    el.classList.remove("pop");
+    void el.offsetWidth;
+    el.classList.add("pop");
   }
 
   function shake(amt = 6) {
@@ -884,12 +889,15 @@
     }
     const n = norm(dx, dy);
     p.dashDir = n;
-    p.dashT = 0.16;
+    p.dashT = 0.18;
     p.dashCd = playerStats().dashCd;
-    p.inv = Math.max(p.inv, 0.28);
-    burst(p.x, p.y, "#8cff6e", 10, 120);
-    ring(p.x, p.y, "rgba(140,255,110,0.5)", 30);
+    p.inv = Math.max(p.inv, 0.32);
+    burst(p.x, p.y, "#8cff6e", 14, 160);
+    burst(p.x, p.y, "#fffdf5", 6, 80);
+    ring(p.x, p.y, "rgba(140,255,110,0.65)", 36);
     ripple(p.x, p.y);
+    shake(3);
+    hitstop(0.025);
     SFX.dash();
   }
 
@@ -906,8 +914,14 @@
     if (gained > 0) {
       state.levelQueue += gained;
       SFX.level();
-      flash("level", 0.16);
-      shake(4);
+      flash("level", 0.2);
+      shake(5);
+      hitstop(0.06);
+      if (state.player) {
+        ring(state.player.x, state.player.y, "#7dff4a", 50);
+        starBurst(state.player.x, state.player.y, "#ffd23a", 10);
+        floatText(state.player.x, state.player.y - 36, "LEVEL UP!", "#ffd23a");
+      }
       if (state.mode === "run") openLevelUp();
     }
   }
@@ -922,6 +936,8 @@
     state.mode = "levelup";
     state.levelChoices = rollUpgrades();
     renderUpgradeCards();
+    const title = document.querySelector("#screen-levelup h2");
+    if (title) title.textContent = state.player.level <= 2 ? "Pick Your First Power!" : "Pick an Upgrade";
     showScreen("levelup");
   }
 
@@ -1129,7 +1145,9 @@
     state.slimeDisplay = 0;
     state.ripples = [];
     state.tipI = 0;
-    state.tipT = 12;
+    state.tipT = 8;
+    state.worldTip = "SPIT SLIME · SURVIVE";
+    state.worldTipT = 2.8;
     SFX.unlock();
     SFX.ui();
     toast(`${z.name}: survive to ${formatTime(z.bossAt)}`);
@@ -1280,13 +1298,16 @@
         }
       }
     }
-    // coaching tips early in a run
+    // Slice Master–style in-world coaching (not toast chips)
+    if (state.worldTipT > 0) state.worldTipT -= dt;
     if (state.tipT > 0) {
       state.tipT -= dt;
       if (state.tipT <= 0 && state.tipI < RUN_TIPS.length && state.time < 70) {
-        toast(RUN_TIPS[state.tipI]);
+        state.worldTip = RUN_TIPS[state.tipI];
+        state.worldTipT = 3.8;
         state.tipI++;
-        state.tipT = 18;
+        state.tipT = 16;
+        SFX.ui();
       }
     }
     if (state.comboT > 0) {
@@ -1307,7 +1328,8 @@
       p.dashT -= dt;
       p.x += p.dashDir.x * 780 * dt;
       p.y += p.dashDir.y * 780 * dt;
-      p.trailGhosts.push({ x: p.x, y: p.y, life: 0.25 });
+      p.trailGhosts.push({ x: p.x, y: p.y, life: 0.32 });
+      if (Math.random() < 0.5) addParticle(p.x, p.y, "#c8ff90", 0.3, -p.dashDir.x * 40, -p.dashDir.y * 40, 3);
     } else {
       p.x += moveInput.x * st.moveSpeed * dt;
       p.y += moveInput.y * st.moveSpeed * dt;
@@ -1570,16 +1592,20 @@
     }
     state.enemyShots = state.enemyShots.filter((s) => s.life > 0);
 
-    // pickups
+    // pickups — snappier magnet (low HP = panic vacuum)
+    const magnetR = st.pickup * (p.hp / p.maxHp < 0.3 ? 1.45 : 1);
     for (const pk of state.pickups) {
       pk.bob += dt * 4;
       const d = dist(pk, p);
-      if (d < st.pickup) pk.magnet = true;
+      if (d < magnetR) pk.magnet = true;
       if (pk.magnet) {
         const n = norm(p.x - pk.x, p.y - pk.y);
-        const spd = 360 + (st.pickup - d);
+        const spd = 420 + (magnetR - d) * 1.4;
         pk.x += n.x * spd * dt;
         pk.y += n.y * spd * dt;
+        if (Math.random() < dt * 8) {
+          addParticle(pk.x, pk.y, pk.rare ? "#ff8c2a" : "#7dff4a", 0.25, rand(-20, 20), rand(-40, -10), 2);
+        }
       }
       if (d < p.r + pk.r + 6) {
         pk.dead = true;
@@ -1596,7 +1622,6 @@
         gainXp(Math.ceil((pk.xp || 1) * st.xpMul));
         if (st.leech > 0 && !pk.chest) p.hp = Math.min(p.maxHp, p.hp + st.leech * 2);
         if (pk.chest) {
-          // Vault chest juice: slam → shockwave → stars → dust
           hitstop(0.08);
           shake(8);
           flash("level", 0.16);
@@ -1731,9 +1756,13 @@
     state.floats = state.floats.filter((f) => f.life > 0);
     state.slimeDisplay = lerp(state.slimeDisplay, state.slimeRun, Math.min(1, 10 * dt));
 
-    // camera
-    const tx = p.x - W / 2;
-    const ty = p.y - H / 2;
+    // camera — slight look-ahead toward move, else facing
+    const look = 52;
+    const moving = Math.abs(moveInput.x) + Math.abs(moveInput.y) > 0.05;
+    const lx = (moving ? moveInput.x : Math.cos(p.facing)) * look;
+    const ly = (moving ? moveInput.y : Math.sin(p.facing)) * look;
+    const tx = p.x - W / 2 + lx;
+    const ty = p.y - H / 2 + ly;
     state.camera.x += (tx - state.camera.x) * Math.min(1, 7 * dt);
     state.camera.y += (ty - state.camera.y) * Math.min(1, 7 * dt);
     state.camera.x = clamp(state.camera.x, 0, MAP.w - W);
@@ -1834,16 +1863,29 @@
     const p = state.player;
     $("hp-fill").style.transform = `scaleX(${clamp(p.hp / p.maxHp, 0, 1)})`;
     $("xp-fill").style.transform = `scaleX(${clamp(p.xp / p.xpNext, 0, 1)})`;
-    $("timer").textContent = formatTime(state.time);
+    const remain = Math.max(0, BOSS_AT - state.time);
+    if (!state.bossSpawned && remain <= 15 && remain > 0) {
+      $("timer").textContent = `BOSS ${formatTime(remain)}`;
+      $("timer").classList.add("boss-soon");
+    } else {
+      $("timer").textContent = formatTime(state.time);
+      $("timer").classList.remove("boss-soon");
+    }
     $("level-badge").textContent = `Lv ${p.level}`;
     const sn = $("slime-num");
     if (sn) sn.textContent = `${Math.round(state.slimeDisplay)}`;
     else $("slime-count").innerHTML = `<span class="slime-dot"></span> ${state.slimeRun}`;
     const dashMax = playerStats().dashCd;
     $("dash-fill").style.transform = `scaleY(${1 - clamp(p.dashCd / Math.max(0.75, dashMax), 0, 1)})`;
-    // low HP pulse
+    const dashMeter = $("dash-meter");
+    if (dashMeter) dashMeter.classList.toggle("ready", p.dashCd <= 0);
     const hpWrap = document.querySelector(".bar-wrap.hp");
     if (hpWrap) hpWrap.classList.toggle("pulse", p.hp / p.maxHp < 0.28);
+    const zone = $("zone-badge");
+    if (zone) {
+      const z = currentZone();
+      zone.textContent = z.endless && state.wave ? `${z.short} W${state.wave}` : z.short || z.name;
+    }
   }
 
   // ---------- Draw (vault visuals: Slice Master grass + Snake.io grid + Capybara outlines) ----------
@@ -1999,6 +2041,38 @@
 
     if (state.boss?.hp > 0) drawBossBar();
     if (state.combo >= 5) drawCombo();
+    drawLowHpVignette();
+    drawWorldTip();
+  }
+
+  function drawLowHpVignette() {
+    const p = state.player;
+    if (!p || p.hp / p.maxHp >= 0.32) return;
+    const t = 1 - p.hp / p.maxHp;
+    const pulse = 0.35 + Math.sin(state.time * 6) * 0.1;
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, H * 0.72);
+    g.addColorStop(0, "rgba(255,40,60,0)");
+    g.addColorStop(1, `rgba(255,30,50,${0.18 + t * 0.35 * pulse})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawWorldTip() {
+    if (state.mode !== "run" || state.worldTipT <= 0 || !state.worldTip) return;
+    const a = clamp(state.worldTipT / 0.4, 0, 1) * clamp((3.8 - state.worldTipT) / 0.25, 0, 1);
+    const pop = 1 + Math.sin(Math.min(1, 3.8 - state.worldTipT) * Math.PI) * 0.08;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(W / 2, H * 0.26);
+    ctx.scale(pop, pop);
+    ctx.font = "400 26px Luckiest Guy, sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = "#fffdf5";
+    ctx.strokeText(state.worldTip, 0, 0);
+    ctx.fillText(state.worldTip, 0, 0);
+    ctx.restore();
   }
 
   function drawMenuBackdrop() {
@@ -2526,13 +2600,25 @@
   }
 
   function drawCombo() {
+    const scale = 1 + Math.min(0.35, state.combo * 0.012) + Math.sin(state.time * 10) * 0.04;
+    ctx.save();
+    ctx.translate(W / 2, H - 58);
+    ctx.scale(scale, scale);
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.fillStyle = "#ffd23a";
-    ctx.font = "400 26px Luckiest Guy, sans-serif";
+    ctx.font = "400 28px Luckiest Guy, sans-serif";
     ctx.textAlign = "center";
-    ctx.strokeText(`COMBO x${state.combo}`, W / 2, H - 56);
-    ctx.fillText(`COMBO x${state.combo}`, W / 2, H - 56);
+    ctx.strokeText(`COMBO x${state.combo}`, 0, 0);
+    ctx.fillText(`COMBO x${state.combo}`, 0, 0);
+    // crown spark for big combos
+    if (state.combo >= 10) {
+      ctx.fillStyle = "#fffdf5";
+      ctx.font = "400 18px Luckiest Guy, sans-serif";
+      ctx.strokeText("CROWN", 0, -28);
+      ctx.fillText("CROWN", 0, -28);
+    }
+    ctx.restore();
   }
 
   function drawEnemyShots() {

@@ -1180,6 +1180,27 @@ h2 {
   text-align: center;
   text-shadow: 2px 2px 0 #101018;
 }
+#toast.pop { animation: stretch-pop 0.35s cubic-bezier(0.2, 1.7, 0.3, 1); }
+
+#timer.boss-soon {
+  color: #ff4a5a;
+  animation: pulse-boss 0.55s ease-in-out infinite alternate;
+}
+@keyframes pulse-boss {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
+#dash-meter.ready {
+  box-shadow: 0 0 0 3px var(--slime), 0 4px 0 #101018;
+}
+
+.levelup-panel {
+  background: linear-gradient(180deg, #4a68a8 0%, #243868 100%);
+}
+.levelup-panel h2 {
+  animation: stretch-pop 0.4s cubic-bezier(0.2, 1.8, 0.3, 1);
+}
 
 @media (max-width: 720px) {
   .upgrade-grid { grid-template-columns: 1fr; }
