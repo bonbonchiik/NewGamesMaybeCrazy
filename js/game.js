@@ -1884,7 +1884,9 @@
     const zone = $("zone-badge");
     if (zone) {
       const z = currentZone();
-      zone.textContent = z.endless && state.wave ? `${z.short} W${state.wave}` : z.short || z.name;
+      let label = z.endless && state.wave ? `${z.short} W${state.wave}` : z.short || z.name;
+      if (save.hardMode) label += " HARD";
+      zone.textContent = label;
     }
   }
 

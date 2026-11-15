@@ -1180,7 +1180,12 @@ h2 {
   text-align: center;
   text-shadow: 2px 2px 0 #101018;
 }
-#toast.pop { animation: stretch-pop 0.35s cubic-bezier(0.2, 1.7, 0.3, 1); }
+#toast.pop { animation: toast-pop 0.35s cubic-bezier(0.2, 1.7, 0.3, 1); }
+@keyframes toast-pop {
+  0% { transform: translateX(-50%) scaleY(0.35) scaleX(1.35); opacity: 0; }
+  60% { transform: translateX(-50%) scaleY(1.2) scaleX(0.92); opacity: 1; }
+  100% { transform: translateX(-50%) scaleY(1) scaleX(1); }
+}
 
 #timer.boss-soon {
   color: #ff4a5a;
