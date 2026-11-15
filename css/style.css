@@ -258,6 +258,12 @@ h2 {
   text-shadow: 2px 2px 0 #0a0a0e;
 }
 
+.btn.btn-xl {
+  min-width: min(280px, 80vw);
+  padding: 16px 32px;
+  font-size: 1.35rem;
+}
+
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;

@@ -224,7 +224,7 @@
     else if (e.code === "Escape" && state.mode === "pause") togglePause();
     if (e.code === "KeyM") {
       const m = SFX.toggleMute();
-      if ($("btn-mute")) $("btn-mute").textContent = m ? "🔇" : "🔊";
+      if ($("btn-mute")) $("btn-mute").textContent = m ? "OFF" : "SND";
     }
   });
   window.addEventListener("keyup", (e) => {
@@ -702,6 +702,8 @@
     if (state.combo === 5 || state.combo === 10 || state.combo === 20 || state.combo === 35) {
       SFX.combo(state.combo);
       toast(`COMBO x${state.combo}!`);
+      shake(4 + state.combo * 0.15);
+      ring(e.x, e.y, "#ffd23a", 40 + state.combo);
     }
     dropLoot(e);
     if (ENEMY[e.type]?.deathPuddle) {
@@ -1081,7 +1083,7 @@
       <li><span>Zone</span><span>${z.name}</span></li>
       <li><span>Time</span><span>${formatTime(state.time)}</span></li>
       <li><span>Kills</span><span>${state.killed}</span></li>
-      <li><span>Banked</span><span>● ${gained}${rareGained ? ` · ◆ ${rareGained}` : ""}</span></li>
+      <li><span>Slime banked</span><span>${gained}${rareGained ? ` + ${rareGained} Rare` : ""}</span></li>
       <li><span>Rank XP</span><span>+${rankGain}${rankUps ? ` · Rank up x${rankUps}!` : ""}</span></li>
     `;
     if ($("result-goal")) $("result-goal").textContent = Meta.nextGoal(save);
@@ -2484,7 +2486,7 @@
         (save.zoneClears[z.id] || 0) > 0 ? " cleared" : ""
       }`;
       btn.innerHTML = `<span class="zn">Z${z.id}</span>${z.short}${
-        (save.zoneClears[z.id] || 0) > 0 ? " ✓" : locked ? " 🔒" : ""
+        (save.zoneClears[z.id] || 0) > 0 ? "<br>CLEAR" : locked ? "<br>LOCKED" : ""
       }`;
       btn.addEventListener("click", () => {
         if (locked) {
@@ -2506,7 +2508,7 @@
       $("rank-line").textContent = `Rank ${save.rank} · ${save.rankXp}/${Meta.rankXpNeeded(save.rank)} XP`;
     }
     $("base-slime").innerHTML = `<span class="slime-dot"></span> ${save.slime}`;
-    if ($("base-rare")) $("base-rare").textContent = `◆ ${save.rare || 0}`;
+    if ($("base-rare")) $("base-rare").textContent = `Rare ${save.rare || 0}`;
     if ($("goal-banner")) $("goal-banner").textContent = Meta.nextGoal(save);
     renderZones();
 
@@ -2560,7 +2562,7 @@
           <button class="btn ${maxed || locked ? "ghost" : "primary"}" type="button" data-build="${id}" ${
             maxed || locked || save.slime < cost ? "disabled" : ""
           }>
-            ${locked ? "Locked" : maxed ? "Maxed" : `Build · ${cost}`}
+            ${locked ? "Locked" : maxed ? "Maxed" : `Build · ${cost} slime`}
           </button>
         </div>
       `;
@@ -2592,7 +2594,7 @@
         <div class="meta">
           <span>Lv ${lvl}/${cap}</span>
           <button class="btn ${maxed ? "ghost" : "primary"}" type="button" data-gear="${id}" ${maxed || !canBuy ? "disabled" : ""}>
-            ${maxed ? "Maxed" : useRare ? `Upgrade · ${Math.floor(cost * 0.5)} + ◆${Math.ceil(cost / 40)}` : `Upgrade · ${cost}`}
+            ${maxed ? "Maxed" : useRare ? `Upgrade · ${Math.floor(cost * 0.5)} slime + ${Math.ceil(cost / 40)} Rare` : `Upgrade · ${cost} slime`}
           </button>
         </div>
       `;
@@ -2613,7 +2615,7 @@
       const card = document.createElement("div");
       card.className = "build-card";
       card.innerHTML = `
-        <h3>${unlocked ? "✓" : "○"} ${pet.name}</h3>
+        <h3>${unlocked ? "Ready · " : "Locked · "}${pet.name}</h3>
         <p>${unlocked ? `Active companion · ~${pet.dmg} dmg` : `Requires Nest Lv ${pet.need}`}</p>
         <div class="meta"><span>${unlocked ? "Unlocked" : "Locked"}</span></div>
       `;
@@ -2628,7 +2630,7 @@
       const done = save.milestones.includes(m.id);
       const li = document.createElement("li");
       li.className = done ? "done" : "";
-      li.innerHTML = `<span>${done ? "✓" : "○"} ${m.label}</span><span class="rew">●${m.reward}${m.rare ? ` ◆${m.rare}` : ""}</span>`;
+      li.innerHTML = `<span>${done ? "Done · " : ""}${m.label}</span><span class="rew">${m.reward} slime${m.rare ? ` + ${m.rare} Rare` : ""}</span>`;
       ul.appendChild(li);
     });
     grid.appendChild(ul);
@@ -2687,7 +2689,7 @@
     renderBase();
     showScreen("base");
     if (idle.slime > 0 || idle.rare > 0) {
-      toast(`Farm yielded ●${idle.slime}${idle.rare ? ` ◆${idle.rare}` : ""}`);
+      toast(`Farm yielded ${idle.slime} slime${idle.rare ? ` + ${idle.rare} Rare` : ""}`);
     }
   }
 
@@ -2706,15 +2708,21 @@
   }
   requestAnimationFrame(frame);
 
-  // ---------- Wire UI ----------
+  // ---------- Wire UI (CrazyGames: Play = instant run) ----------
   const unlockAudio = () => SFX.unlock();
   window.addEventListener("pointerdown", unlockAudio, { once: true });
   window.addEventListener("keydown", unlockAudio, { once: true });
 
   $("btn-play").addEventListener("click", () => {
     SFX.ui();
-    goBase();
+    startRun();
   });
+  if ($("btn-camp")) {
+    $("btn-camp").addEventListener("click", () => {
+      SFX.ui();
+      goBase();
+    });
+  }
   $("btn-howto").addEventListener("click", () => {
     SFX.ui();
     state.mode = "howto";
@@ -2735,7 +2743,7 @@
   if ($("btn-mute")) {
     $("btn-mute").addEventListener("click", () => {
       const m = SFX.toggleMute();
-      $("btn-mute").textContent = m ? "🔇" : "🔊";
+      $("btn-mute").textContent = m ? "OFF" : "SND";
     });
   }
   $("btn-resume").addEventListener("click", () => {
