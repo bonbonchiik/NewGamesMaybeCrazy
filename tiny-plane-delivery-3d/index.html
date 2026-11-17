@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#4db8e8" />
+  <meta name="description" content="Tiny Plane Delivery 3D — аркадные полёты между островами с доставкой грузов" />
+  <title>Tiny Plane Delivery 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <header id="hud" class="hud" aria-live="polite">
+      <div class="hud-chip money" id="money-chip" title="Монеты">
+        <span class="hud-icon">🪙</span>
+        <span id="money-value">40</span>
+      </div>
+      <div class="hud-chip fuel" id="fuel-chip" title="Топливо">
+        <span class="hud-icon">⛽</span>
+        <div class="fuel-bar"><div id="fuel-fill"></div></div>
+      </div>
+      <div class="hud-chip speed" id="speed-chip" title="Скорость">
+        <span class="hud-icon">💨</span>
+        <span id="speed-value">0</span>
+        <small>км/ч</small>
+      </div>
+      <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук" title="Звук">🔊</button>
+      <button type="button" id="btn-hangar" class="icon-btn hangar-btn" aria-label="Ангар">🛠️</button>
+    </header>
+
+    <!-- Mission / arrow hint -->
+    <div id="mission-banner" class="mission-banner hidden">
+      <span id="mission-text">Возьми груз на полосе</span>
+    </div>
+
+    <!-- Onboarding tip -->
+    <div id="onboarding" class="onboarding hidden" role="status">
+      <div class="onboarding-arrow" aria-hidden="true">↑</div>
+      <p id="onboarding-text">Нажми W / тяни стик вверх — взлетай!</p>
+    </div>
+
+    <!-- Floating score layer -->
+    <div id="float-layer" class="float-layer" aria-hidden="true"></div>
+
+    <!-- Delivery complete toast -->
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <!-- Mobile controls -->
+    <div id="touch-controls" class="touch-controls" aria-hidden="true">
+      <div id="stick-zone" class="stick-zone">
+        <div id="stick-base" class="stick-base">
+          <div id="stick-knob" class="stick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button type="button" id="btn-throttle" class="touch-btn throttle" data-action="throttle">🚀</button>
+        <button type="button" id="btn-nitro" class="touch-btn nitro" data-action="nitro">⚡</button>
+        <button type="button" id="btn-brake" class="touch-btn brake" data-action="brake">🪂</button>
+      </div>
+    </div>
+
+    <!-- Rewarded quick actions -->
+    <div id="ad-actions" class="ad-actions">
+      <button type="button" id="btn-refuel-ad" class="ad-btn" title="Дозаправка">⛽ +Топливо</button>
+      <button type="button" id="btn-x2-ad" class="ad-btn hidden" title="x2 оплата">🎬 x2 оплата</button>
+    </div>
+
+    <!-- Hangar / Shop modal -->
+    <div id="hangar-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hangar-title">
+      <div class="modal-card hangar-card">
+        <div class="modal-head">
+          <h2 id="hangar-title">Ангар</h2>
+          <button type="button" id="btn-close-hangar" class="icon-btn close" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="modal-sub">Покупай самолёты и прокачивай скорость с топливом</p>
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="planes">Самолёты</button>
+          <button type="button" class="tab" data-tab="upgrades">Улучшения</button>
+        </div>
+        <div id="tab-planes" class="tab-panel"></div>
+        <div id="tab-upgrades" class="tab-panel hidden"></div>
+      </div>
+    </div>
+
+    <!-- Daily / Offline bonus -->
+    <div id="bonus-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bonus-title">
+      <div class="modal-card bonus-card">
+        <h2 id="bonus-title">Ежедневный бонус</h2>
+        <p id="bonus-desc">Добро пожаловать обратно! Забери награду.</p>
+        <div class="bonus-amount" id="bonus-amount">+50 🪙</div>
+        <div class="bonus-actions">
+          <button type="button" id="btn-claim-bonus" class="primary-btn">Забрать</button>
+          <button type="button" id="btn-claim-bonus-x2" class="ad-btn primary-ad">🎬 Забрать x2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result / crash overlay -->
+    <div id="result-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card result-card">
+        <h2 id="result-title">Доставка!</h2>
+        <p id="result-desc"></p>
+        <div class="result-pay" id="result-pay"></div>
+        <div class="bonus-actions">
+          <button type="button" id="btn-result-continue" class="primary-btn">Продолжить</button>
+          <button type="button" id="btn-result-x2" class="ad-btn primary-ad">🎬 x2 за рекламу</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start splash -->
+    <div id="splash" class="splash">
+      <div class="splash-inner">
+        <p class="brand">TINY PLANE</p>
+        <h1>Delivery 3D</h1>
+        <p class="tagline">Острова · грузы · трюки в небе</p>
+        <button type="button" id="btn-start" class="primary-btn big">Играть</button>
+        <p class="controls-hint">WASD / стрелки · Shift нитро · Пробел тормоз · H ангар</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
