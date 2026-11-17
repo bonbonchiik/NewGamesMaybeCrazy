@@ -272,6 +272,7 @@ export class UI {
 
   hideDaily() {
     this.els.daily?.classList.add('hidden');
+    this._dailyInfo = null;
   }
 
   showPerks(player, onPick, weapons) {

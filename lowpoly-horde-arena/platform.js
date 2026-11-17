@@ -90,10 +90,12 @@ export const PlatformSDK = {
       }
       if (this.platform === 'yandex' && this._ysdk?.adv) {
         return await new Promise((resolve) => {
+          let rewarded = false;
           this._ysdk.adv.showRewardedVideo({
             callbacks: {
-              onRewarded: () => resolve(true),
-              onClose: (was) => resolve(!!was),
+              onRewarded: () => { rewarded = true; },
+              // onClose(wasShown) — wasShown ≠ reward; only onRewarded grants
+              onClose: () => resolve(rewarded),
               onError: () => resolve(false),
             },
           });

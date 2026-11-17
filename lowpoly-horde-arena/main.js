@@ -486,25 +486,27 @@ class Game {
       this.mouse.y = e.clientY;
       this._updateMouseWorld();
     };
-    const onDown = (e) => {
-      if (e.button === 0) this.mouse.down = true;
+    const onCanvasDown = (e) => {
+      if (e.button !== 0) return;
+      this.mouse.down = true;
       this._firstAction();
     };
-    const onUp = (e) => {
-      if (e.button === 0) this.mouse.down = false;
-    };
+    const onUp = () => { this.mouse.down = false; };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerdown', onDown);
+    // Fire only from canvas presses — sticks/mute/overlays never set mouse.down
+    this.canvas.addEventListener('pointerdown', onCanvasDown);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     this.listeners.push(
       [window, 'keydown', onKeyDown],
       [window, 'keyup', onKeyUp],
       [window, 'pointermove', onMove],
-      [window, 'pointerdown', onDown],
+      [this.canvas, 'pointerdown', onCanvasDown],
       [window, 'pointerup', onUp],
+      [window, 'pointercancel', onUp],
     );
 
     this._setupSticks();
@@ -623,7 +625,8 @@ class Game {
     this.player = this._freshPlayer();
     this.player.position.set(0, 0, 0);
     this.playerMesh.position.set(0, 0, 0);
-    this.playerMesh.visible = true;
+    this._bankedThisDeath = false;
+    this._restorePlayerMesh();
     this.weapons.reset();
     this.enemies.reset();
     this.pickups.reset();
@@ -644,7 +647,19 @@ class Game {
     PlatformSDK.gameplayStop();
     this._cleanupRunObjects();
     this.clearAllTimers();
+    this._restorePlayerMesh();
     this.ui.showMenu();
+  }
+
+  _restorePlayerMesh() {
+    this.playerMesh.visible = true;
+    this.player.hurtFlash = 0;
+    this.playerMesh.traverse((o) => {
+      if (o.isMesh && o.material?.emissive) {
+        o.material.emissive.setHex(0x000000);
+        o.material.emissiveIntensity = 0;
+      }
+    });
   }
 
   _cleanupRunObjects() {
@@ -672,7 +687,8 @@ class Game {
 
   _startNextWave() {
     this.state.wave += 1;
-    this.weapons.onWaveEnd();
+    // Do NOT expire minigun here — that runs on wave clear so a rewarded
+    // "1 wave" grant actually lasts the upcoming combat wave.
     this.enemies.startWave(this.state.wave);
     this.ui.showWaveBanner(`ВОЛНА ${this.state.wave}`);
     audio.waveClear();
@@ -693,6 +709,8 @@ class Game {
       this.ui.hideDaily();
       return;
     }
+    // Consume immediately to prevent double-claim / claim+x2 race
+    this.ui._dailyInfo = null;
     const gain = Math.floor(info.amount * mult);
     const bank = (PlatformSDK.getItem('bank', 0) || 0) + gain;
     PlatformSDK.setItem('bank', bank);
@@ -709,6 +727,7 @@ class Game {
     PlatformSDK.gameplayStop();
     audio.waveClear();
     this.ui.showWaveBanner('ВОЛНА ЗАЧИЩЕНА');
+    this.weapons.onWaveCleared();
     // soft interstitial every 3 waves
     if (this.state.wave > 0 && this.state.wave % 3 === 0) {
       await PlatformSDK.showInterstitial();
@@ -788,9 +807,13 @@ class Game {
     PlatformSDK.gameplayStop();
     audio.death();
     this.playerMesh.visible = false;
-    // bank some coins
-    const bank = (PlatformSDK.getItem('bank', 0) || 0) + Math.floor(this.state.coins * 0.25);
-    PlatformSDK.setItem('bank', bank);
+    this.player.hurtFlash = 0;
+    // Bank run coins once per death-cycle (revive must not re-deposit)
+    if (!this._bankedThisDeath) {
+      this._bankedThisDeath = true;
+      const bank = (PlatformSDK.getItem('bank', 0) || 0) + Math.floor(this.state.coins * 0.25);
+      PlatformSDK.setItem('bank', bank);
+    }
     this.ui.showGameOver({ score: this.state.score, wave: this.state.wave });
   }
 
@@ -798,7 +821,7 @@ class Game {
     this.mode = 'playing';
     this.player.hp = this.player.maxHp;
     this.player.invuln = 2;
-    this.playerMesh.visible = true;
+    this._restorePlayerMesh();
     this.ui.showHud(this.isMobile);
     audio.explosion();
     this.fx.nuke(this.player.position);
@@ -863,8 +886,10 @@ class Game {
     }
     this.playerMesh.rotation.y = Math.atan2(this.aimDir.x, this.aimDir.z);
 
-    // fire
-    const wantFire = this.mouse.down || (this.isMobile && this.aimStick.active);
+    // fire — desktop: canvas press; mobile: aim stick only (never move stick)
+    const wantFire = this.isMobile
+      ? this.aimStick.active
+      : this.mouse.down;
     if (wantFire) {
       // apply fire rate perk via temporary cooldown scale
       const def = this.weapons.getDef();

@@ -118,7 +118,7 @@ export class WeaponSystem {
   clearProjectiles() {
     for (const p of this.projectiles) {
       this.scene.remove(p.mesh);
-      p.mesh.geometry?.dispose?.();
+      // Shared module geos (BULLET_GEO etc.) must NOT be disposed
       if (p.mesh.material) {
         if (Array.isArray(p.mesh.material)) p.mesh.material.forEach((m) => m.dispose());
         else p.mesh.material.dispose();
@@ -151,14 +151,29 @@ export class WeaponSystem {
     this.current = 'minigun';
   }
 
-  onWaveEnd() {
-    if (this.minigunWavesLeft > 0) {
-      this.minigunWavesLeft -= 1;
-      if (this.minigunWavesLeft <= 0 && this.current === 'minigun') {
-        this.current = 'rifle' in this.owned || this.owned.has('rifle') ? 'rifle' : 'pistol';
-        if (!this.owned.has('rifle')) this.current = [...this.owned].find((id) => id !== 'minigun') || 'pistol';
+  /** Call when a combat wave is cleared — expires temporary minigun after its paid wave */
+  onWaveCleared() {
+    if (this.minigunWavesLeft <= 0) return;
+    this.minigunWavesLeft -= 1;
+    if (this.minigunWavesLeft <= 0) {
+      this.owned.delete('minigun');
+      if (this.current === 'minigun') this._equipFallback();
+    }
+  }
+
+  _equipFallback() {
+    const order = ['rifle', 'shotgun', 'flamethrower', 'rocket', 'pistol'];
+    for (const id of order) {
+      if (!this.owned.has(id)) continue;
+      const ammo = this.ammo[id];
+      if (ammo === undefined || ammo > 0 || !Number.isFinite(ammo)) {
+        this.current = id;
+        return;
       }
     }
+    this.current = 'pistol';
+    this.owned.add('pistol');
+    this.ammo.pistol = Infinity;
   }
 
   selectSlot(n) {
@@ -168,10 +183,15 @@ export class WeaponSystem {
   }
 
   tryFire(origin, dir, audio) {
-    const def = this.getDef();
+    let def = this.getDef();
     if (!def || this.cooldown > 0) return false;
-    const ammo = this.ammo[def.id];
-    if (ammo !== undefined && ammo <= 0) return false;
+    let ammo = this.ammo[def.id];
+    if (ammo !== undefined && ammo <= 0) {
+      this._equipFallback();
+      def = this.getDef();
+      ammo = this.ammo[def.id];
+      if (ammo !== undefined && ammo <= 0) return false;
+    }
 
     this.cooldown = 1 / def.fireRate;
     if (Number.isFinite(ammo)) this.ammo[def.id] = ammo - 1;
