@@ -29,7 +29,7 @@ export class QuestSystem {
     this.completed = false; // текущее выполнено, ждёт claim
     this.claimedAll = false;
     this.packFulls = 0;
-    this.oresLifetime = {}; // lifetime collected counts
+    this.oresFound = {}; // lifetime collected counts
   }
 
   applySave(data) {

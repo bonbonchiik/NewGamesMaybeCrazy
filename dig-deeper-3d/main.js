@@ -504,8 +504,15 @@ class DigDeeperGame {
       this.smelterLight.intensity = 1.0 + Math.sin(now * 0.008) * 0.35;
     }
 
-    if (!this.playing || this.paused) {
+    if (!this.playing) {
+      // Только стартовое меню — орбита вокруг базы (пауза позицию не трогает)
       this._updateMenuCamera(dt);
+      this.world.update(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.paused) {
       this.world.update(dt);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -542,6 +549,15 @@ class DigDeeperGame {
       this.spawnWorldFloat(new THREE.Vector3(pos.x, pos.y + 0.6, pos.z), `+${price}`, digResult.dug.type.color);
       this.quests.noteOre(digResult.dug.type.key);
       this.progress.noteBlockDug(digResult.dug.type);
+      for (const extra of digResult.extras || []) {
+        this.quests.noteOre(extra.type.key);
+        this.progress.noteBlockDug(extra.type);
+        this.spawnWorldFloat(
+          new THREE.Vector3(extra.position.x, extra.position.y + 0.5, extra.position.z),
+          `+${extra.type.price}`,
+          extra.type.color,
+        );
+      }
       this.ui.markOnboardAction();
       if (this.player.packFull && !this._wasPackFull) {
         this.quests.notePackFull();

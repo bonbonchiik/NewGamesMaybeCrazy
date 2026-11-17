@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from './voxel_world.js';
+import { WORLD, BLOCK_TYPES } from './voxel_world.js';
 
 const UPGRADES = {
   drill:   { label: 'Мощность бура', base: 1, step: 0.55, baseCost: 22, costMul: 1.65 },
@@ -393,9 +393,12 @@ export class Player {
 
         if (result?.broken) {
           this.audio?.digBreak();
-          this.addOre(result.type.key);
+          const type = this.applyLuckTransform(result.type);
+          result.type = type;
+          this.addOre(type.key);
+          const extras = this.magnetPullExtras(target);
           this.shake = 0.28;
-          dugResult = { dug: result };
+          dugResult = { dug: result, extras };
         }
       } else {
         this.world.hideCrack();
@@ -455,8 +458,9 @@ export class Player {
     const pz = this.position.z;
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
+    const mag = this.progress?.magnetRange || 0;
 
-    // Приоритет: вниз под ногами (жанр dig deeper), затем вперёд-вниз и вперёд
+    // Приоритет: вниз под ногами, затем вперёд; магнит расширяет радиус поиска
     const candidates = [
       this.world.worldToGrid(px, py - 0.2, pz),
       this.world.worldToGrid(px, py - 1.05, pz),
@@ -466,10 +470,70 @@ export class Player {
       this.world.worldToGrid(px + fx * 0.85, py + 0.9, pz + fz * 0.85),
     ];
 
+    if (mag > 0) {
+      const reach = 0.7 + mag;
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * Math.PI * 2;
+        candidates.push(
+          this.world.worldToGrid(px + Math.cos(ang) * reach, py - 0.2, pz + Math.sin(ang) * reach),
+          this.world.worldToGrid(px + Math.cos(ang) * reach, py - 1.05, pz + Math.sin(ang) * reach),
+        );
+      }
+    }
+
     for (const c of candidates) {
       if (this.world.getBlock(c.x, c.y, c.z)) return c;
     }
     return null;
+  }
+
+  /**
+   * Магнит: при разрушении блока с шансом/радиусом подтягивает соседний мягкий блок.
+   */
+  magnetPullExtras(origin, maxExtra = 1) {
+    const mag = this.progress?.magnetRange || 0;
+    if (mag <= 0 || this.packFull) return [];
+    const extras = [];
+    const radius = Math.max(1, Math.ceil(mag * 2));
+    for (let dy = -1; dy <= 1 && extras.length < maxExtra; dy++) {
+      for (let dx = -radius; dx <= radius && extras.length < maxExtra; dx++) {
+        for (let dz = -radius; dz <= radius && extras.length < maxExtra; dz++) {
+          if (dx === 0 && dy === 0 && dz === 0) continue;
+          const x = origin.x + dx;
+          const y = origin.y + dy;
+          const z = origin.z + dz;
+          const block = this.world.getBlock(x, y, z);
+          if (!block || block.strength > 3) continue;
+          if (Math.random() > 0.35 + mag * 0.25) continue;
+          const destroyed = this.world.destroyBlock(x, y, z);
+          if (destroyed?.broken && this.addOre(destroyed.type.key)) {
+            extras.push(destroyed);
+          }
+          if (this.packFull) return extras;
+        }
+      }
+    }
+    return extras;
+  }
+
+  /**
+   * Удача жил: шанс заменить обычный блок на более редкую руду того же «этажа».
+   */
+  applyLuckTransform(type) {
+    const luck = (this.progress?.luckBonus || 0) + (this.world?.luckBonus || 0);
+    if (luck <= 0 || !type) return type;
+    if (!['dirt', 'sand', 'clay', 'stone', 'coal'].includes(type.key)) return type;
+    if (Math.random() > Math.min(0.45, luck)) return type;
+
+    const depth = Math.max(0, Math.floor(-this.position.y));
+    const table = depth < 16 ? ['copper', 'coal', 'iron']
+      : depth < 40 ? ['iron', 'silver', 'gold']
+        : depth < 64 ? ['gold', 'ruby', 'emerald']
+          : ['diamond', 'mythril', 'magma', 'core'];
+    const pick = table[Math.floor(Math.random() * table.length)];
+    const upgraded = BLOCK_TYPES[pick];
+    if (!upgraded) return type;
+    return { key: pick, ...upgraded };
   }
 
   _moveAxis(axis, delta) {
