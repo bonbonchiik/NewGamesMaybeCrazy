@@ -52,6 +52,9 @@ function defaultState() {
     lastSeen: Date.now(),
     lastDaily: 0,
     totalOpened: 0,
+    pendingLoot: null,
+    pendingWheel: null,
+    pendingOffline: 0,
   };
 }
 
@@ -87,6 +90,7 @@ class Game {
     this.floatLayer = createFloatingTextLayer(document.getElementById('app'));
     this.ui = createUI(this);
     this.handleRetentionPopups();
+    this.restorePendingTransactions();
     PlatformSDK.gameplayStart();
     this.loop();
     this.ui.refresh();
@@ -96,19 +100,48 @@ class Game {
   }
 
   _onUnload = () => {
-    this.state.lastSeen = Date.now();
-    this.save();
+    if (!this.state.pendingOffline) this.state.lastSeen = Date.now();
+    this.save({ touchLastSeen: false });
   };
 
   _onVisibility = () => {
     if (document.hidden) {
-      this.state.lastSeen = Date.now();
-      this.save();
+      if (!this.state.pendingOffline) this.state.lastSeen = Date.now();
+      this.save({ touchLastSeen: false });
       PlatformSDK.gameplayStop();
     } else {
       PlatformSDK.gameplayStart();
+      this.applyHiddenCatchUp();
     }
   };
+
+  applyHiddenCatchUp() {
+    if (this.state.pendingOffline) return;
+    const now = Date.now();
+    const last = this.state.lastSeen || now;
+    const elapsed = Math.max(0, (now - last) / 1000);
+    if (elapsed <= 2 || this.incomePerSec <= 0) {
+      this.state.lastSeen = now;
+      this.save({ touchLastSeen: false });
+      return;
+    }
+    const capped = Math.min(elapsed, ECONOMY.offlineCapHours * 3600);
+    const gained = Math.floor(this.incomePerSec * capped * 0.65);
+    if (gained <= 0) {
+      this.state.lastSeen = now;
+      this.save({ touchLastSeen: false });
+      return;
+    }
+    if (elapsed > 45) {
+      this.state.pendingOffline = gained;
+      this.save({ touchLastSeen: false });
+      this.ui?.showOffline?.(gained);
+    } else {
+      this.addMoney(gained, 'catchup');
+      this.state.lastSeen = now;
+      this.save({ touchLastSeen: false });
+    }
+  }
 
   bindCanvasGuards() {
     const canvas = this.renderer.domElement;
@@ -480,8 +513,10 @@ class Game {
     if (reason) this.ui?.setStatus?.(`+$${Math.floor(amount)} (${reason})`);
   }
 
-  save() {
-    this.state.lastSeen = Date.now();
+  save({ touchLastSeen = true } = {}) {
+    if (touchLastSeen && !this.state.pendingOffline) {
+      this.state.lastSeen = Date.now();
+    }
     PlatformSDK.save(SAVE_KEY, this.state);
   }
 
@@ -493,6 +528,8 @@ class Game {
   resetSave() {
     this.clearShelvedMeshes();
     this.clearPodiumItem();
+    this.pendingLoot = null;
+    this.busy = false;
     PlatformSDK.clearAll();
     this.state = defaultState();
     this.selectedTier = 'rusty';
@@ -502,30 +539,30 @@ class Game {
 
   handleRetentionPopups() {
     const now = Date.now();
-    const last = this.state.lastSeen || now;
-    const elapsedSec = Math.max(0, (now - last) / 1000);
     const lastDaily = this.state.lastDaily || 0;
     const dailyDue = now - lastDaily > DAY_MS;
     const dailyAmount = ECONOMY.dailyBase + Math.min(220, this.state.totalOpened * 2);
 
-    let offlineAmount = 0;
-    if (elapsedSec > 45 && this.incomePerSec > 0) {
-      const capped = Math.min(elapsedSec, ECONOMY.offlineCapHours * 3600);
-      offlineAmount = Math.floor(this.incomePerSec * capped * 0.65);
+    let offlineAmount = Number(this.state.pendingOffline) || 0;
+    if (!offlineAmount) {
+      const last = this.state.lastSeen || now;
+      const elapsedSec = Math.max(0, (now - last) / 1000);
+      if (elapsedSec > 45 && this.incomePerSec > 0) {
+        const capped = Math.min(elapsedSec, ECONOMY.offlineCapHours * 3600);
+        offlineAmount = Math.floor(this.incomePerSec * capped * 0.65);
+      }
     }
 
     if (offlineAmount > 0) {
+      this.state.pendingOffline = offlineAmount;
+      this.save({ touchLastSeen: false });
       this.ui.showOffline(offlineAmount);
-      // Show daily after offline is claimed
-      if (dailyDue) {
-        this._pendingDaily = dailyAmount;
-      }
-    } else if (dailyDue) {
-      this.ui.showDaily(dailyAmount);
+      if (dailyDue) this._pendingDaily = dailyAmount;
+    } else {
+      this.state.lastSeen = now;
+      this.save({ touchLastSeen: false });
+      if (dailyDue) this.ui.showDaily(dailyAmount);
     }
-
-    this.state.lastSeen = now;
-    this.save();
   }
 
   maybeShowPendingDaily() {
@@ -536,10 +573,44 @@ class Game {
     }
   }
 
+  claimOffline(amount) {
+    const pay = Math.max(0, Math.floor(amount || this.state.pendingOffline || 0));
+    this.state.pendingOffline = 0;
+    this.state.lastSeen = Date.now();
+    if (pay > 0) this.addMoney(pay, 'offline');
+    else this.save({ touchLastSeen: false });
+    return pay;
+  }
+
   claimDaily(amount) {
     this.addMoney(amount, 'daily');
     this.state.lastDaily = Date.now();
     this.save();
+  }
+
+  restorePendingTransactions() {
+    if (this.state.pendingWheel) {
+      const prize = this.state.pendingWheel;
+      this.state.pendingWheel = null;
+      this.save({ touchLastSeen: false });
+      this.ui?.applyWheelPrize?.(prize);
+    }
+    if (this.state.pendingLoot) {
+      this.pendingLoot = this.state.pendingLoot;
+      this.busy = true;
+      this.showPodiumLoot(this.pendingLoot);
+      this.ui.showReveal(this.pendingLoot);
+    }
+  }
+
+  setPendingLoot(loot) {
+    this.pendingLoot = loot;
+    this.state.pendingLoot = loot;
+  }
+
+  clearPendingLoot() {
+    this.pendingLoot = null;
+    this.state.pendingLoot = null;
   }
 
   upgradeLuck() {
@@ -585,12 +656,16 @@ class Game {
 
   async buyAndOpen(tierId) {
     const tier = CONTAINER_TIERS.find((t) => t.id === tierId);
-    if (!tier || this.busy) return;
+    if (!tier || this.busy) return false;
     if (!this.spend(tier.price)) {
       this.ui.toast('Недостаточно средств');
-      return;
+      return false;
     }
     this.busy = true;
+    const loot = rollLoot(this.state.luck, tier);
+    this.setPendingLoot(loot);
+    this.state.totalOpened += 1;
+    this.save();
     this.ui.refresh();
     this.ui.audio.drumroll();
     if (this.selectedTier !== tierId) this.buildContainer(tierId);
@@ -599,25 +674,31 @@ class Game {
     const { leftDoor, rightDoor } = this.containerRig.userData;
     await openContainerDoors(leftDoor, rightDoor, 850);
     this.shake.bump(0.32, 9);
-    const loot = rollLoot(this.state.luck, tier);
-    this.pendingLoot = loot;
-    this.state.totalOpened += 1;
     const color = RARITIES[loot.rarity].color;
     spawnParticleBurst(this.scene, new THREE.Vector3(0, 1.5, 0.5), color, 56);
     flashLight(this.flash, color, 10, 600);
     this.showPodiumLoot(loot);
     this.ui.showReveal(loot);
-    this.save();
-    // Soft interstitial every 5 opens (non-blocking mock)
     if (this.state.totalOpened % 5 === 0) {
       PlatformSDK.showInterstitial('between_opens');
     }
+    return true;
   }
 
   async openForced(minRarity) {
-    if (this.busy) return;
+    if (this.busy) return false;
     this.busy = true;
+    const loot = rollLoot(this.state.luck + 25, CONTAINER_TIERS[2]);
+    const order = Object.keys(RARITIES);
+    if (order.indexOf(loot.rarity) < order.indexOf(minRarity)) loot.rarity = minRarity;
+    const def = ITEM_DEFS.find((d) => d.id === loot.itemId);
+    const rar = RARITIES[loot.rarity];
+    loot.value = Math.round(def.baseValue * rar.valueMul);
+    loot.income = +(def.baseValue * 0.012 * rar.incomeMul).toFixed(2);
+    this.setPendingLoot(loot);
+    this.state.totalOpened += 1;
     this.selectedTier = 'golden';
+    this.save();
     this.buildContainer('golden');
     this.ui.refresh();
     this.ui.audio.drumroll();
@@ -626,21 +707,11 @@ class Game {
     const { leftDoor, rightDoor } = this.containerRig.userData;
     await openContainerDoors(leftDoor, rightDoor, 850);
     this.shake.bump(0.35, 9);
-    const loot = rollLoot(this.state.luck + 25, CONTAINER_TIERS[2]);
-    // Ensure at least epic
-    const order = Object.keys(RARITIES);
-    if (order.indexOf(loot.rarity) < order.indexOf(minRarity)) loot.rarity = minRarity;
-    const def = ITEM_DEFS.find((d) => d.id === loot.itemId);
-    const rar = RARITIES[loot.rarity];
-    loot.value = Math.round(def.baseValue * rar.valueMul);
-    loot.income = +(def.baseValue * 0.012 * rar.incomeMul).toFixed(2);
-    this.pendingLoot = loot;
-    this.state.totalOpened += 1;
     spawnParticleBurst(this.scene, new THREE.Vector3(0, 1.5, 0.5), rar.color, 64);
     flashLight(this.flash, rar.color, 12, 700);
     this.showPodiumLoot(loot);
     this.ui.showReveal(loot);
-    this.save();
+    return true;
   }
 
   showPodiumLoot(loot) {
@@ -662,11 +733,13 @@ class Game {
   }
 
   async resolveReveal(action) {
-    const loot = this.pendingLoot;
-    this.pendingLoot = null;
+    const loot = this.pendingLoot || this.state.pendingLoot;
+    this.clearPendingLoot();
     this.ui.hideReveal();
     if (!loot) {
       this.busy = false;
+      this.save();
+      this.ui.refresh();
       return;
     }
     if (action === 'sell') {
@@ -677,7 +750,6 @@ class Game {
     } else {
       this.state.inventory.push(loot);
       this.ui.toast(`${loot.name} в инвентаре`);
-      // auto-shelf if space
       if (this.state.shelved.length < this.state.capacity) {
         this.shelfItem(loot.uid);
       }
@@ -746,12 +818,7 @@ class Game {
       idx = this.state.shelved.findIndex((i) => i.uid === uid);
       if (idx >= 0) {
         item = this.state.shelved.splice(idx, 1)[0];
-        const mesh = this.shelvedMeshes.get(uid);
-        if (mesh) {
-          this.scene.remove(mesh);
-          disposeObject3D(mesh);
-          this.shelvedMeshes.delete(uid);
-        }
+        this.rebuildShelves();
       }
     }
     if (!item) return 0;
@@ -780,14 +847,33 @@ class Game {
     return gained;
   }
 
-  sellAllInventory(mult = 1) {
+  /** Consumes doubleSell only when inventory had items to sell. */
+  sellAllInventory() {
+    if (!this.state.inventory.length) {
+      return { gained: 0, usedDouble: false };
+    }
+    const usedDouble = !!this.state.doubleSell;
+    const mult = usedDouble ? 2 : 1;
     let gained = 0;
     for (const item of this.state.inventory) gained += item.value * mult;
     this.state.inventory = [];
+    if (usedDouble) this.state.doubleSell = false;
     if (gained > 0) this.addMoney(gained, 'sell_all');
-    this.save();
+    else this.save();
     this.ui.refresh();
-    return gained;
+    return { gained, usedDouble };
+  }
+
+  beginWheelSpin(prize) {
+    this.state.pendingWheel = prize;
+    this.save();
+  }
+
+  finishWheelSpin() {
+    const prize = this.state.pendingWheel;
+    this.state.pendingWheel = null;
+    this.save();
+    return prize;
   }
 
   wait(ms) {

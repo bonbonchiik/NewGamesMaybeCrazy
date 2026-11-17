@@ -295,7 +295,10 @@ export function createUI(game) {
     if (els.btnWheel) {
       const free = game.freeWheelReady();
       els.btnWheel.textContent = free ? 'Крутить · Бесплатно' : 'Крутить · $150';
+      els.btnWheel.disabled = wheelSpinning || game.busy;
     }
+    if (els.btnFreeEpic) els.btnFreeEpic.disabled = !!game.busy;
+    if (els.btnDoubleSell) els.btnDoubleSell.disabled = !!game.busy;
     renderInventory();
     updateMuteButton();
   }
@@ -375,6 +378,14 @@ export function createUI(game) {
     ctx.fill();
   }
 
+  function applyWheelPrize(prize) {
+    if (!prize || typeof prize.index !== 'number') return null;
+    const slice = WHEEL_SLICES[prize.index];
+    if (!slice) return null;
+    slice.apply(game);
+    return slice;
+  }
+
   function spinWheel() {
     if (wheelSpinning) return;
     const free = game.freeWheelReady();
@@ -390,6 +401,7 @@ export function createUI(game) {
     els.wheelResult.textContent = 'Крутим...';
     audio.drumroll();
     const index = Math.floor(Math.random() * WHEEL_SLICES.length);
+    game.beginWheelSpin({ index, label: WHEEL_SLICES[index].label });
     const n = WHEEL_SLICES.length;
     const arc = (Math.PI * 2) / n;
     const target = Math.PI * 2 * 5 + (Math.PI * 1.5 - (index + 0.5) * arc);
@@ -405,11 +417,11 @@ export function createUI(game) {
         requestAnimationFrame(frame);
       } else {
         wheelSpinning = false;
-        const slice = WHEEL_SLICES[index];
-        slice.apply(game);
-        els.wheelResult.textContent = `Выигрыш: ${slice.label}`;
+        const prize = game.finishWheelSpin() || { index };
+        const slice = applyWheelPrize(prize);
+        els.wheelResult.textContent = `Выигрыш: ${slice?.label || WHEEL_SLICES[index].label}`;
         audio.win();
-        toast(`Колесо: ${slice.label}`);
+        toast(`Колесо: ${slice?.label || WHEEL_SLICES[index].label}`);
         game.save();
         refresh();
       }
@@ -441,6 +453,9 @@ export function createUI(game) {
     els.offlineAmount.textContent = formatMoney(amount);
     els.offlineOverlay.hidden = false;
     els.offlineOverlay.dataset.amount = String(amount);
+    els.offlineOverlay.dataset.claimed = '0';
+    if (els.offlineClaim) els.offlineClaim.disabled = false;
+    if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
   }
 
   function showDaily(amount) {
@@ -448,6 +463,15 @@ export function createUI(game) {
     els.dailyAmount.textContent = formatMoney(amount);
     els.dailyOverlay.hidden = false;
     els.dailyOverlay.dataset.amount = String(amount);
+    els.dailyOverlay.dataset.claimed = '0';
+    if (els.dailyClaim) els.dailyClaim.disabled = false;
+    if (els.dailyClaimX2) els.dailyClaimX2.disabled = false;
+  }
+
+  function lockClaimPair(claimBtn, x2Btn, overlay) {
+    if (overlay) overlay.dataset.claimed = '1';
+    if (claimBtn) claimBtn.disabled = true;
+    if (x2Btn) x2Btn.disabled = true;
   }
 
   function bind() {
@@ -475,14 +499,14 @@ export function createUI(game) {
       toast(n > 0 ? `Продано дубликатов на ${formatMoney(n)}` : 'Дубликатов нет');
       refresh();
     });
-    on(els.btnSellAll, 'click', async () => {
+    on(els.btnSellAll, 'click', () => {
       audio.click();
-      const mult = game.state.doubleSell ? 2 : 1;
-      const gained = game.sellAllInventory(mult);
-      toast(`Продано на ${formatMoney(gained)}`);
-      if (game.state.doubleSell) {
-        game.state.doubleSell = false;
-        toast('Бонус x2 израсходован');
+      const { gained, usedDouble } = game.sellAllInventory();
+      if (gained <= 0) {
+        toast('Инвентарь пуст');
+      } else {
+        toast(`Продано на ${formatMoney(gained)}`);
+        if (usedDouble) toast('Бонус x2 израсходован');
       }
       refresh();
     });
@@ -524,13 +548,20 @@ export function createUI(game) {
     on(els.btnFreeEpic, 'click', async () => {
       audio.click();
       dismissOnboarding();
+      if (game.busy) {
+        toast('Дождись окончания открытия');
+        return;
+      }
       els.btnFreeEpic.disabled = true;
       const res = await PlatformSDK.showRewarded('free_epic');
-      els.btnFreeEpic.disabled = false;
-      if (res?.success) {
-        game.openForced('epic');
-        toast('Бесплатный Epic-контейнер!');
+      if (!res?.success) {
+        els.btnFreeEpic.disabled = false;
+        return;
       }
+      const ok = await game.openForced('epic');
+      if (ok) toast('Бесплатный Epic-контейнер!');
+      else toast('Дождись окончания открытия');
+      refresh();
     });
 
     on(els.btnDoubleSell, 'click', async () => {
@@ -556,31 +587,39 @@ export function createUI(game) {
     });
 
     on(els.offlineClaim, 'click', () => {
+      if (els.offlineOverlay?.dataset.claimed === '1') return;
       const amount = Number(els.offlineOverlay.dataset.amount || 0);
-      game.addMoney(amount, 'offline');
+      lockClaimPair(els.offlineClaim, els.offlineClaimX2, els.offlineOverlay);
+      const paid = game.claimOffline(amount);
       audio.coin();
       els.offlineOverlay.hidden = true;
-      toast(`Оффлайн-доход: ${formatMoney(amount)}`);
+      toast(`Оффлайн-доход: ${formatMoney(paid)}`);
       refresh();
       game.maybeShowPendingDaily?.();
     });
     on(els.offlineClaimX2, 'click', async () => {
-      els.offlineClaimX2.disabled = true;
+      if (els.offlineOverlay?.dataset.claimed === '1') return;
+      lockClaimPair(els.offlineClaim, els.offlineClaimX2, els.offlineOverlay);
       const res = await PlatformSDK.showRewarded('offline_x2');
-      els.offlineClaimX2.disabled = false;
-      if (res?.success) {
-        const amount = Number(els.offlineOverlay.dataset.amount || 0) * 2;
-        game.addMoney(amount, 'offline_x2');
-        audio.coin();
-        els.offlineOverlay.hidden = true;
-        toast(`Оффлайн x2: ${formatMoney(amount)}`);
-        refresh();
-        game.maybeShowPendingDaily?.();
+      if (!res?.success) {
+        els.offlineOverlay.dataset.claimed = '0';
+        if (els.offlineClaim) els.offlineClaim.disabled = false;
+        if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
+        return;
       }
+      const amount = Number(els.offlineOverlay.dataset.amount || 0) * 2;
+      const paid = game.claimOffline(amount);
+      audio.coin();
+      els.offlineOverlay.hidden = true;
+      toast(`Оффлайн x2: ${formatMoney(paid)}`);
+      refresh();
+      game.maybeShowPendingDaily?.();
     });
 
     on(els.dailyClaim, 'click', () => {
+      if (els.dailyOverlay?.dataset.claimed === '1') return;
       const amount = Number(els.dailyOverlay.dataset.amount || 0);
+      lockClaimPair(els.dailyClaim, els.dailyClaimX2, els.dailyOverlay);
       game.claimDaily(amount);
       audio.win();
       els.dailyOverlay.hidden = true;
@@ -588,17 +627,21 @@ export function createUI(game) {
       refresh();
     });
     on(els.dailyClaimX2, 'click', async () => {
-      els.dailyClaimX2.disabled = true;
+      if (els.dailyOverlay?.dataset.claimed === '1') return;
+      lockClaimPair(els.dailyClaim, els.dailyClaimX2, els.dailyOverlay);
       const res = await PlatformSDK.showRewarded('daily_x2');
-      els.dailyClaimX2.disabled = false;
-      if (res?.success) {
-        const amount = Number(els.dailyOverlay.dataset.amount || 0) * 2;
-        game.claimDaily(amount);
-        audio.win();
-        els.dailyOverlay.hidden = true;
-        toast(`Ежедневный x2: ${formatMoney(amount)}`);
-        refresh();
+      if (!res?.success) {
+        els.dailyOverlay.dataset.claimed = '0';
+        if (els.dailyClaim) els.dailyClaim.disabled = false;
+        if (els.dailyClaimX2) els.dailyClaimX2.disabled = false;
+        return;
       }
+      const amount = Number(els.dailyOverlay.dataset.amount || 0) * 2;
+      game.claimDaily(amount);
+      audio.win();
+      els.dailyOverlay.hidden = true;
+      toast(`Ежедневный x2: ${formatMoney(amount)}`);
+      refresh();
     });
 
   }
@@ -651,6 +694,7 @@ export function createUI(game) {
     hideReveal,
     showOffline,
     showDaily,
+    applyWheelPrize,
     dismissOnboarding,
     maybeShowOnboarding,
     formatMoney,
