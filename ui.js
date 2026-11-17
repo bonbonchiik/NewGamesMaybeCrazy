@@ -324,7 +324,14 @@ export function createUI(game) {
   /* —— Fortune wheel —— */
   const WHEEL_SLICES = [
     { label: '+$80', color: '#3d5c3a', apply: (g) => g.addMoney(80, 'wheel') },
-    { label: '+Удача', color: '#38bdf8', apply: (g) => { g.state.luck += 1; } },
+    {
+      label: '+Удача',
+      color: '#38bdf8',
+      apply: (g) => {
+        g.state.luck += 1;
+        g.save({ touchLastSeen: false });
+      },
+    },
     { label: '+$200', color: '#c9a227', apply: (g) => g.addMoney(200, 'wheel') },
     { label: 'Rare лут', color: '#c084fc', apply: (g) => g.grantRandomLoot('rare') },
     { label: '+$50', color: '#556677', apply: (g) => g.addMoney(50, 'wheel') },
@@ -381,8 +388,12 @@ export function createUI(game) {
   function applyWheelPrize(prize) {
     if (!prize || typeof prize.index !== 'number') return null;
     const slice = WHEEL_SLICES[prize.index];
-    if (!slice) return null;
+    if (!slice) {
+      game.clearPendingWheel?.();
+      return null;
+    }
     slice.apply(game);
+    game.clearPendingWheel?.();
     return slice;
   }
 
@@ -417,12 +428,11 @@ export function createUI(game) {
         requestAnimationFrame(frame);
       } else {
         wheelSpinning = false;
-        const prize = game.finishWheelSpin() || { index };
+        const prize = game.takePendingWheel?.() || { index };
         const slice = applyWheelPrize(prize);
         els.wheelResult.textContent = `Выигрыш: ${slice?.label || WHEEL_SLICES[index].label}`;
         audio.win();
         toast(`Колесо: ${slice?.label || WHEEL_SLICES[index].label}`);
-        game.save();
         refresh();
       }
     }
@@ -588,9 +598,8 @@ export function createUI(game) {
 
     on(els.offlineClaim, 'click', () => {
       if (els.offlineOverlay?.dataset.claimed === '1') return;
-      const amount = Number(els.offlineOverlay.dataset.amount || 0);
       lockClaimPair(els.offlineClaim, els.offlineClaimX2, els.offlineOverlay);
-      const paid = game.claimOffline(amount);
+      const paid = game.claimOffline(1);
       audio.coin();
       els.offlineOverlay.hidden = true;
       toast(`Оффлайн-доход: ${formatMoney(paid)}`);
@@ -607,8 +616,7 @@ export function createUI(game) {
         if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
         return;
       }
-      const amount = Number(els.offlineOverlay.dataset.amount || 0) * 2;
-      const paid = game.claimOffline(amount);
+      const paid = game.claimOffline(2);
       audio.coin();
       els.offlineOverlay.hidden = true;
       toast(`Оффлайн x2: ${formatMoney(paid)}`);

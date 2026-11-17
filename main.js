@@ -100,13 +100,13 @@ class Game {
   }
 
   _onUnload = () => {
-    if (!this.state.pendingOffline) this.state.lastSeen = Date.now();
+    this.state.lastSeen = Date.now();
     this.save({ touchLastSeen: false });
   };
 
   _onVisibility = () => {
     if (document.hidden) {
-      if (!this.state.pendingOffline) this.state.lastSeen = Date.now();
+      this.state.lastSeen = Date.now();
       this.save({ touchLastSeen: false });
       PlatformSDK.gameplayStop();
     } else {
@@ -115,32 +115,57 @@ class Game {
     }
   };
 
-  applyHiddenCatchUp() {
-    if (this.state.pendingOffline) return;
+  /**
+   * Accrue income for time since lastSeen, then advance lastSeen.
+   * Existing pendingOffline is kept and increased (capped), so unclaimed
+   * overlays never block later absences.
+   */
+  accrueAwayTime({ forceModal = false } = {}) {
     const now = Date.now();
     const last = this.state.lastSeen || now;
     const elapsed = Math.max(0, (now - last) / 1000);
+    this.state.lastSeen = now;
+
     if (elapsed <= 2 || this.incomePerSec <= 0) {
-      this.state.lastSeen = now;
       this.save({ touchLastSeen: false });
-      return;
+      return {
+        elapsed,
+        gained: 0,
+        total: Number(this.state.pendingOffline) || 0,
+        instant: false,
+      };
     }
-    const capped = Math.min(elapsed, ECONOMY.offlineCapHours * 3600);
-    const gained = Math.floor(this.incomePerSec * capped * 0.65);
+
+    const cap = Math.floor(this.incomePerSec * ECONOMY.offlineCapHours * 3600 * 0.65);
+    const already = Number(this.state.pendingOffline) || 0;
+    const gained = Math.min(
+      Math.max(0, cap - already),
+      Math.floor(this.incomePerSec * elapsed * 0.65)
+    );
+
     if (gained <= 0) {
-      this.state.lastSeen = now;
       this.save({ touchLastSeen: false });
-      return;
+      return { elapsed, gained: 0, total: already, instant: false };
     }
-    if (elapsed > 45) {
-      this.state.pendingOffline = gained;
-      this.save({ touchLastSeen: false });
-      this.ui?.showOffline?.(gained);
-    } else {
+
+    if (!forceModal && already === 0 && elapsed <= 45) {
       this.addMoney(gained, 'catchup');
-      this.state.lastSeen = now;
-      this.save({ touchLastSeen: false });
+      return { elapsed, gained, total: 0, instant: true };
     }
+
+    this.state.pendingOffline = already + gained;
+    this.save({ touchLastSeen: false });
+    return {
+      elapsed,
+      gained,
+      total: this.state.pendingOffline,
+      instant: false,
+    };
+  }
+
+  applyHiddenCatchUp() {
+    const result = this.accrueAwayTime();
+    if (result.total > 0) this.ui?.showOffline?.(result.total);
   }
 
   bindCanvasGuards() {
@@ -514,9 +539,7 @@ class Game {
   }
 
   save({ touchLastSeen = true } = {}) {
-    if (touchLastSeen && !this.state.pendingOffline) {
-      this.state.lastSeen = Date.now();
-    }
+    if (touchLastSeen) this.state.lastSeen = Date.now();
     PlatformSDK.save(SAVE_KEY, this.state);
   }
 
@@ -543,25 +566,12 @@ class Game {
     const dailyDue = now - lastDaily > DAY_MS;
     const dailyAmount = ECONOMY.dailyBase + Math.min(220, this.state.totalOpened * 2);
 
-    let offlineAmount = Number(this.state.pendingOffline) || 0;
-    if (!offlineAmount) {
-      const last = this.state.lastSeen || now;
-      const elapsedSec = Math.max(0, (now - last) / 1000);
-      if (elapsedSec > 45 && this.incomePerSec > 0) {
-        const capped = Math.min(elapsedSec, ECONOMY.offlineCapHours * 3600);
-        offlineAmount = Math.floor(this.incomePerSec * capped * 0.65);
-      }
-    }
-
-    if (offlineAmount > 0) {
-      this.state.pendingOffline = offlineAmount;
-      this.save({ touchLastSeen: false });
-      this.ui.showOffline(offlineAmount);
+    const result = this.accrueAwayTime({ forceModal: true });
+    if (result.total > 0) {
+      this.ui.showOffline(result.total);
       if (dailyDue) this._pendingDaily = dailyAmount;
-    } else {
-      this.state.lastSeen = now;
-      this.save({ touchLastSeen: false });
-      if (dailyDue) this.ui.showDaily(dailyAmount);
+    } else if (dailyDue) {
+      this.ui.showDaily(dailyAmount);
     }
   }
 
@@ -573,11 +583,12 @@ class Game {
     }
   }
 
-  claimOffline(amount) {
-    const pay = Math.max(0, Math.floor(amount || this.state.pendingOffline || 0));
+  claimOffline(mult = 1) {
+    const base = Number(this.state.pendingOffline) || 0;
+    const pay = Math.max(0, Math.floor(base * Math.max(1, mult)));
     this.state.pendingOffline = 0;
     this.state.lastSeen = Date.now();
-    if (pay > 0) this.addMoney(pay, 'offline');
+    if (pay > 0) this.addMoney(pay, mult > 1 ? 'offline_x2' : 'offline');
     else this.save({ touchLastSeen: false });
     return pay;
   }
@@ -590,10 +601,8 @@ class Game {
 
   restorePendingTransactions() {
     if (this.state.pendingWheel) {
-      const prize = this.state.pendingWheel;
-      this.state.pendingWheel = null;
-      this.save({ touchLastSeen: false });
-      this.ui?.applyWheelPrize?.(prize);
+      // Apply before clearing so luck / non-saving slices still persist.
+      this.ui?.applyWheelPrize?.(this.state.pendingWheel);
     }
     if (this.state.pendingLoot) {
       this.pendingLoot = this.state.pendingLoot;
@@ -866,14 +875,17 @@ class Game {
 
   beginWheelSpin(prize) {
     this.state.pendingWheel = prize;
-    this.save();
+    this.save({ touchLastSeen: false });
   }
 
-  finishWheelSpin() {
-    const prize = this.state.pendingWheel;
+  /** Return pending prize without clearing — applyWheelPrize clears + saves. */
+  takePendingWheel() {
+    return this.state.pendingWheel;
+  }
+
+  clearPendingWheel() {
     this.state.pendingWheel = null;
-    this.save();
-    return prize;
+    this.save({ touchLastSeen: false });
   }
 
   wait(ms) {
