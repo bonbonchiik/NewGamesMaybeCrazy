@@ -547,23 +547,26 @@ class Game {
 
   load() {
     const raw = PlatformSDK.load(SAVE_KEY, null);
-    this.state = raw ? { ...defaultState(), ...raw } : defaultState();
-    this.migrateEconomySave();
+    if (!raw) {
+      this.state = defaultState();
+      return;
+    }
+    // Inspect RAW before merging defaults — otherwise missing economyVersion
+    // would be filled with SAVE_ECONOMY_VERSION and skip migration.
+    const needsEconomyMigration =
+      raw.economyVersion == null || Number(raw.economyVersion) < SAVE_ECONOMY_VERSION;
+    this.state = { ...defaultState(), ...raw };
+    if (needsEconomyMigration) this.migrateEconomySave();
+    else if (!this.state.offlineAccruedThrough) {
+      this.state.offlineAccruedThrough = this.state.lastSeen || Date.now();
+    }
   }
 
   /**
-   * One-shot: treat existing pendingOffline as already fully counted and
-   * start the accrual cursor at "now" so legacy frozen lastSeen cannot
-   * double-pay. Fresh / already-migrated saves keep their cursor.
+   * One-shot for legacy saves: pendingOffline is kept as-is, accrual cursor
+   * jumps to now so a frozen lastSeen cannot double-pay the same absence.
    */
   migrateEconomySave() {
-    const ver = Number(this.state.economyVersion) || 0;
-    if (ver >= SAVE_ECONOMY_VERSION) {
-      if (!this.state.offlineAccruedThrough) {
-        this.state.offlineAccruedThrough = this.state.lastSeen || Date.now();
-      }
-      return;
-    }
     const now = Date.now();
     if (Number(this.state.pendingOffline) > 0) {
       this.state.offlineAccruedThrough = now;
