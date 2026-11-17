@@ -55,6 +55,8 @@ function defaultState() {
     pendingLoot: null,
     pendingWheel: null,
     pendingOffline: 0,
+    /** Timestamp through which pendingOffline has already been counted */
+    offlineAccruedThrough: 0,
   };
 }
 
@@ -116,28 +118,36 @@ class Game {
   };
 
   /**
-   * Accrue income for time since lastSeen, then advance lastSeen.
-   * Existing pendingOffline is kept and increased (capped), so unclaimed
-   * overlays never block later absences.
+   * Accrue income only for time after offlineAccruedThrough / lastSeen.
+   * Migrates old saves that froze lastSeen while pendingOffline was set
+   * so the same absence is never counted twice.
    */
   accrueAwayTime({ forceModal = false } = {}) {
     const now = Date.now();
-    const last = this.state.lastSeen || now;
-    const elapsed = Math.max(0, (now - last) / 1000);
+    const already = Number(this.state.pendingOffline) || 0;
+
+    // Old saves: pendingOffline set but lastSeen never advanced → skip that gap once.
+    if (already > 0 && !this.state.offlineAccruedThrough) {
+      this.state.offlineAccruedThrough = now;
+      this.state.lastSeen = now;
+      this.save({ touchLastSeen: false });
+      return { elapsed: 0, gained: 0, total: already, instant: false };
+    }
+
+    const cursor = Math.max(
+      Number(this.state.offlineAccruedThrough) || 0,
+      Number(this.state.lastSeen) || now
+    );
+    const elapsed = Math.max(0, (now - cursor) / 1000);
     this.state.lastSeen = now;
+    this.state.offlineAccruedThrough = now;
 
     if (elapsed <= 2 || this.incomePerSec <= 0) {
       this.save({ touchLastSeen: false });
-      return {
-        elapsed,
-        gained: 0,
-        total: Number(this.state.pendingOffline) || 0,
-        instant: false,
-      };
+      return { elapsed, gained: 0, total: already, instant: false };
     }
 
     const cap = Math.floor(this.incomePerSec * ECONOMY.offlineCapHours * 3600 * 0.65);
-    const already = Number(this.state.pendingOffline) || 0;
     const gained = Math.min(
       Math.max(0, cap - already),
       Math.floor(this.incomePerSec * elapsed * 0.65)
@@ -586,8 +596,10 @@ class Game {
   claimOffline(mult = 1) {
     const base = Number(this.state.pendingOffline) || 0;
     const pay = Math.max(0, Math.floor(base * Math.max(1, mult)));
+    const now = Date.now();
     this.state.pendingOffline = 0;
-    this.state.lastSeen = Date.now();
+    this.state.lastSeen = now;
+    this.state.offlineAccruedThrough = now;
     if (pay > 0) this.addMoney(pay, mult > 1 ? 'offline_x2' : 'offline');
     else this.save({ touchLastSeen: false });
     return pay;

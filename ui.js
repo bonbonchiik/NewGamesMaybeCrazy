@@ -463,6 +463,8 @@ export function createUI(game) {
     els.offlineAmount.textContent = formatMoney(amount);
     els.offlineOverlay.hidden = false;
     els.offlineOverlay.dataset.amount = String(amount);
+    // Do not unlock mid-claim (e.g. tab return during rewarded x2 ad).
+    if (els.offlineOverlay.dataset.claimed === '1') return;
     els.offlineOverlay.dataset.claimed = '0';
     if (els.offlineClaim) els.offlineClaim.disabled = false;
     if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
@@ -473,6 +475,7 @@ export function createUI(game) {
     els.dailyAmount.textContent = formatMoney(amount);
     els.dailyOverlay.hidden = false;
     els.dailyOverlay.dataset.amount = String(amount);
+    if (els.dailyOverlay.dataset.claimed === '1') return;
     els.dailyOverlay.dataset.claimed = '0';
     if (els.dailyClaim) els.dailyClaim.disabled = false;
     if (els.dailyClaimX2) els.dailyClaimX2.disabled = false;
