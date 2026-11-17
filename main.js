@@ -23,6 +23,7 @@ import { createUI } from './ui.js';
 import { PlatformSDK } from './platform.js';
 
 const SAVE_KEY = 'game_v1';
+const SAVE_ECONOMY_VERSION = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Balanced for first upgrades in ~30–40s of active play */
@@ -56,7 +57,8 @@ function defaultState() {
     pendingWheel: null,
     pendingOffline: 0,
     /** Timestamp through which pendingOffline has already been counted */
-    offlineAccruedThrough: 0,
+    offlineAccruedThrough: Date.now(),
+    economyVersion: SAVE_ECONOMY_VERSION,
   };
 }
 
@@ -118,33 +120,17 @@ class Game {
   };
 
   /**
-   * Accrue income only for time after offlineAccruedThrough / lastSeen.
-   * If an old save froze lastSeen while pendingOffline already covered that
-   * gap, skip double-counting; otherwise keep accruing from lastSeen.
+   * Accrue only time after offlineAccruedThrough. Migration in load() ensures
+   * that cursor is never a frozen pre-pending lastSeen.
    */
   accrueAwayTime({ forceModal = false } = {}) {
     const now = Date.now();
     const already = Number(this.state.pendingOffline) || 0;
-    const last = Number(this.state.lastSeen) || now;
-    const capSec = ECONOMY.offlineCapHours * 3600;
-    const ips = this.incomePerSec;
-
-    if (!this.state.offlineAccruedThrough) {
-      const gapSec = Math.max(0, (now - last) / 1000);
-      const rawIfFromLast = Math.floor(ips * Math.min(gapSec, capSec) * 0.65);
-      // Frozen-lastSeen save: pending already ≈ full gap → don't re-add it.
-      const looksFrozen =
-        already > 0 && rawIfFromLast > 0 && already >= rawIfFromLast * 0.8;
-      this.state.offlineAccruedThrough = looksFrozen ? now : last;
-      if (looksFrozen) {
-        this.state.lastSeen = now;
-        this.save({ touchLastSeen: false });
-        return { elapsed: 0, gained: 0, total: already, instant: false };
-      }
-    }
-
-    const cursor = Math.max(Number(this.state.offlineAccruedThrough) || 0, last);
+    const cursor = Number(this.state.offlineAccruedThrough) || Number(this.state.lastSeen) || now;
     const elapsed = Math.max(0, (now - cursor) / 1000);
+    const ips = this.incomePerSec;
+    const capSec = ECONOMY.offlineCapHours * 3600;
+
     this.state.lastSeen = now;
     this.state.offlineAccruedThrough = now;
 
@@ -562,6 +548,31 @@ class Game {
   load() {
     const raw = PlatformSDK.load(SAVE_KEY, null);
     this.state = raw ? { ...defaultState(), ...raw } : defaultState();
+    this.migrateEconomySave();
+  }
+
+  /**
+   * One-shot: treat existing pendingOffline as already fully counted and
+   * start the accrual cursor at "now" so legacy frozen lastSeen cannot
+   * double-pay. Fresh / already-migrated saves keep their cursor.
+   */
+  migrateEconomySave() {
+    const ver = Number(this.state.economyVersion) || 0;
+    if (ver >= SAVE_ECONOMY_VERSION) {
+      if (!this.state.offlineAccruedThrough) {
+        this.state.offlineAccruedThrough = this.state.lastSeen || Date.now();
+      }
+      return;
+    }
+    const now = Date.now();
+    if (Number(this.state.pendingOffline) > 0) {
+      this.state.offlineAccruedThrough = now;
+      this.state.lastSeen = now;
+    } else {
+      this.state.offlineAccruedThrough = this.state.lastSeen || now;
+    }
+    this.state.economyVersion = SAVE_ECONOMY_VERSION;
+    this.save({ touchLastSeen: false });
   }
 
   resetSave() {
