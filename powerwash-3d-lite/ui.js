@@ -197,6 +197,56 @@ export class AudioBus {
     });
   }
 
+  async playEvent() {
+    await this.ensure();
+    if (this.muted) return;
+    const t = this.ctx.currentTime;
+    [880, 1174, 1568].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(f, t + i * 0.07);
+      this._env(g, t + i * 0.07, 0.01, 0.16, 0.08);
+      o.connect(g);
+      g.connect(this.master);
+      o.start(t + i * 0.07);
+      o.stop(t + i * 0.07 + 0.2);
+    });
+  }
+
+  async playLevelUp() {
+    await this.ensure();
+    if (this.muted) return;
+    const t = this.ctx.currentTime;
+    [392, 523, 659, 784, 1046].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f, t + i * 0.08);
+      this._env(g, t + i * 0.08, 0.01, 0.25, 0.12);
+      o.connect(g);
+      g.connect(this.master);
+      o.start(t + i * 0.08);
+      o.stop(t + i * 0.08 + 0.3);
+    });
+  }
+
+  async playQuest() {
+    await this.ensure();
+    if (this.muted) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(740, t);
+    o.frequency.exponentialRampToValueAtTime(1180, t + 0.12);
+    this._env(g, t, 0.01, 0.18, 0.14);
+    o.connect(g);
+    g.connect(this.master);
+    o.start(t);
+    o.stop(t + 0.22);
+  }
+
   async startSpray() {
     this._sprayWanted = true;
     await this.ensure();
@@ -256,13 +306,20 @@ export class AudioBus {
 }
 
 export class GameUI {
-  constructor({ onUpgrade, onTurbo, onFinish, onMute, onBonusClaim, onBonusDismiss }) {
-    this.onUpgrade = onUpgrade;
-    this.onTurbo = onTurbo;
-    this.onFinish = onFinish;
-    this.onMute = onMute;
-    this.onBonusClaim = onBonusClaim;
-    this.onBonusDismiss = onBonusDismiss;
+  constructor(handlers = {}) {
+    this.onUpgrade = handlers.onUpgrade;
+    this.onTurbo = handlers.onTurbo;
+    this.onFinish = handlers.onFinish;
+    this.onMute = handlers.onMute;
+    this.onBonusClaim = handlers.onBonusClaim;
+    this.onBonusDismiss = handlers.onBonusDismiss;
+    this.onPlay = handlers.onPlay;
+    this.onPause = handlers.onPause;
+    this.onResume = handlers.onResume;
+    this.onToMenu = handlers.onToMenu;
+    this.onQuality = handlers.onQuality;
+    this.onQuestClaim = handlers.onQuestClaim;
+    this.onLevelUpOk = handlers.onLevelUpOk;
 
     this.els = {
       money: document.getElementById('money-value'),
@@ -290,12 +347,38 @@ export class GameUI {
       bonusClose: document.getElementById('bonus-close'),
       floatLayer: document.getElementById('float-layer'),
       sprayBtn: document.getElementById('spray-btn'),
+      startScreen: document.getElementById('start-screen'),
+      pauseScreen: document.getElementById('pause-screen'),
+      playBtn: document.getElementById('play-btn'),
+      resumeBtn: document.getElementById('resume-btn'),
+      toMenuBtn: document.getElementById('to-menu-btn'),
+      pauseBtn: document.getElementById('pause-btn'),
+      hud: document.getElementById('hud'),
+      sidePanel: document.getElementById('side-panel'),
+      questCard: document.getElementById('quest-card'),
+      questText: document.getElementById('quest-text'),
+      questProgress: document.getElementById('quest-progress'),
+      questReward: document.getElementById('quest-reward'),
+      questClaim: document.getElementById('quest-claim'),
+      questClaimX2: document.getElementById('quest-claim-x2'),
+      levelValue: document.getElementById('level-value'),
+      xpFill: document.getElementById('xp-fill'),
+      xpBar: document.getElementById('xp-bar'),
+      eventBanner: document.getElementById('event-banner'),
+      eventBannerText: document.getElementById('event-banner-text'),
+      levelUpModal: document.getElementById('levelup-modal'),
+      levelUpAmount: document.getElementById('levelup-amount'),
+      levelUpSub: document.getElementById('levelup-sub'),
+      levelUpOk: document.getElementById('levelup-ok'),
+      fxLayer: document.getElementById('fx-layer'),
     };
 
     this._toastTimer = null;
+    this._bannerTimer = null;
     this._listeners = [];
     this.state = null;
     this.pendingBonus = null;
+    this.playing = false;
 
     this._bind();
   }
@@ -307,9 +390,7 @@ export class GameUI {
       this._listeners.push({ el, type, fn, opts });
     };
 
-    add(this.els.shopBtn, 'click', () => {
-      this.openShop();
-    });
+    add(this.els.shopBtn, 'click', () => this.openShop());
     add(this.els.shopClose, 'click', () => this.closeShop());
     add(this.els.shopModal, 'click', (e) => {
       if (e.target === this.els.shopModal) this.closeShop();
@@ -317,11 +398,33 @@ export class GameUI {
     add(this.els.turboBtn, 'click', () => this.onTurbo?.());
     add(this.els.finishBtn, 'click', () => this.onFinish?.());
     add(this.els.muteBtn, 'click', () => this.onMute?.());
+    add(this.els.pauseBtn, 'click', () => this.onPause?.());
+    add(this.els.playBtn, 'click', () => this.onPlay?.());
+    add(this.els.resumeBtn, 'click', () => this.onResume?.());
+    add(this.els.toMenuBtn, 'click', () => this.onToMenu?.());
     add(this.els.bonusClaim, 'click', () => this._claimBonus(1));
     add(this.els.bonusClaimX2, 'click', () => this._claimBonus(2));
     add(this.els.bonusClose, 'click', () => this.hideBonus(true));
     add(this.els.bonusModal, 'click', (e) => {
       if (e.target === this.els.bonusModal) this.hideBonus(true);
+    });
+    add(this.els.questClaim, 'click', () => {
+      if (this.state?.questReady) this.onQuestClaim?.(1);
+    });
+    add(this.els.questClaimX2, 'click', () => {
+      if (this.state?.questReady) this.onQuestClaim?.(2);
+    });
+    add(this.els.levelUpOk, 'click', () => {
+      this.hideLevelUp();
+      this.onLevelUpOk?.();
+    });
+
+    document.querySelectorAll('.q-btn').forEach((btn) => {
+      add(btn, 'click', () => {
+        const q = btn.getAttribute('data-q');
+        this.setQualityUI(q);
+        this.onQuality?.(q);
+      });
     });
   }
 
@@ -355,7 +458,97 @@ export class GameUI {
     this.els.muteBtn.setAttribute('aria-label', s.muted ? 'Включить звук' : 'Выключить звук');
     this.els.turboBtn.disabled = !!s.turboActive;
     this.els.turboBtn.textContent = s.turboActive ? '⚡ Турбо активно' : '🎬 Турбо 60с';
+
+    if (this.els.levelValue) this.els.levelValue.textContent = String(s.level || 1);
+    const xpPct = s.xpNeed ? Math.min(100, ((s.xpIntoLevel || 0) / s.xpNeed) * 100) : 0;
+    if (this.els.xpFill) this.els.xpFill.style.width = `${xpPct}%`;
+    if (this.els.xpBar) this.els.xpBar.setAttribute('aria-valuenow', String(Math.floor(xpPct)));
+
+    this.renderQuest();
+    this.setQualityUI(s.quality || 'high');
     this.renderShop();
+  }
+
+  renderQuest() {
+    if (!this.els.questCard || !this.state) return;
+    const s = this.state;
+    this.els.questText.textContent = s.questText || '—';
+    this.els.questProgress.textContent = `${Math.min(s.questProgress || 0, s.questTarget || 1)} / ${s.questTarget || 1}`;
+    this.els.questCard.classList.toggle('ready', !!s.questReady);
+    this.els.questReward.classList.toggle('hidden', !s.questReady);
+    if (s.questReady && this.els.questClaim) {
+      this.els.questClaim.textContent = `Забрать $${s.questReward || 0}`;
+    }
+  }
+
+  setQualityUI(q) {
+    document.querySelectorAll('.q-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-q') === q);
+    });
+  }
+
+  setPlaying(playing) {
+    this.playing = playing;
+    const hudEls = [this.els.hud, this.els.sprayBtn, this.els.sidePanel, this.els.questCard];
+    for (const el of hudEls) {
+      if (!el) continue;
+      el.classList.toggle('hud-hidden', !playing);
+    }
+    this.els.startScreen?.classList.toggle('hidden', playing);
+    if (!playing) this.hidePause();
+  }
+
+  showPause() {
+    this.els.pauseScreen?.classList.remove('hidden');
+    this.els.pauseScreen?.setAttribute('aria-hidden', 'false');
+  }
+
+  hidePause() {
+    this.els.pauseScreen?.classList.add('hidden');
+    this.els.pauseScreen?.setAttribute('aria-hidden', 'true');
+  }
+
+  showEventBanner(text, ms = 2800) {
+    if (!this.els.eventBanner) return;
+    this.els.eventBannerText.textContent = text;
+    this.els.eventBanner.classList.remove('hidden');
+    this.els.eventBanner.setAttribute('aria-hidden', 'false');
+    if (this._bannerTimer) clearTimeout(this._bannerTimer);
+    this._bannerTimer = setTimeout(() => {
+      this.els.eventBanner.classList.add('hidden');
+      this.els.eventBanner.setAttribute('aria-hidden', 'true');
+      this._bannerTimer = null;
+    }, ms);
+  }
+
+  showLevelUp(level, reward, unlockText) {
+    this.els.levelUpAmount.textContent = `Уровень ${level} · +$${reward}`;
+    this.els.levelUpSub.textContent = unlockText || 'Новые объекты разблокированы!';
+    this.els.levelUpModal.classList.remove('hidden');
+    this.els.levelUpModal.setAttribute('aria-hidden', 'false');
+    this.fireworks();
+  }
+
+  hideLevelUp() {
+    this.els.levelUpModal?.classList.add('hidden');
+    this.els.levelUpModal?.setAttribute('aria-hidden', 'true');
+  }
+
+  fireworks() {
+    const layer = this.els.fxLayer;
+    if (!layer) return;
+    for (let i = 0; i < 36; i++) {
+      const sp = document.createElement('div');
+      sp.className = 'fx-spark';
+      sp.style.left = `${40 + Math.random() * 20}%`;
+      sp.style.top = `${35 + Math.random() * 20}%`;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 40 + Math.random() * 120;
+      sp.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+      sp.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+      layer.appendChild(sp);
+      setTimeout(() => sp.remove(), 950);
+    }
   }
 
   renderShop() {
@@ -522,6 +715,20 @@ export function defaultSave() {
     lastVisit: Date.now(),
     lastDailyClaim: 0,
     totalCleaned: 0,
+    // Meta progression (merged safely onto old saves)
+    xp: 0,
+    quality: 'high',
+    questIndex: 0,
+    questReady: false,
+    moneyEarned: 0,
+    moneyEarnedAtQuestStart: 0,
+    objectsCleaned: 0,
+    upgradesBought: 0,
+    turboUsed: 0,
+    cratesCollected: 0,
+    goldRushSeen: 0,
+    raresCleaned: 0,
+    cleanPercentTotal: 0,
   };
 }
 

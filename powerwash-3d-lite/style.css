@@ -601,3 +601,311 @@ button, input, textarea {
     height: 42px;
   }
 }
+
+/* ——— Start / pause / meta UI ——— */
+.overlay-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(46, 196, 255, 0.18), transparent 50%),
+    rgba(4, 14, 20, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.overlay-screen.hidden {
+  display: none !important;
+}
+
+.start-card {
+  width: min(420px, 94vw);
+  text-align: center;
+  background: linear-gradient(180deg, rgba(24, 54, 70, 0.96), rgba(8, 24, 32, 0.98));
+  border: 2px solid var(--line);
+  border-radius: 22px;
+  padding: 22px 18px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: popIn 280ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.start-brand {
+  font-size: clamp(1.7rem, 5vw, 2.35rem);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  text-shadow: 0 4px 24px rgba(46, 196, 255, 0.35);
+}
+
+.start-tag {
+  margin: 8px 0 18px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.play-btn {
+  border: none;
+  border-radius: 18px;
+  min-width: 200px;
+  min-height: 64px;
+  padding: 14px 28px;
+  font: 900 1.35rem/1 var(--display);
+  color: #041018;
+  cursor: pointer;
+  background: linear-gradient(180deg, #7dffb3, #2ec4ff);
+  box-shadow: 0 12px 28px rgba(46, 196, 255, 0.35);
+  animation: pulsePlay 1.6s ease-in-out infinite;
+}
+
+.play-btn-sm {
+  min-height: 54px;
+  font-size: 1.15rem;
+  animation: none;
+}
+
+@keyframes pulsePlay {
+  0%, 100% { transform: scale(1); box-shadow: 0 12px 28px rgba(46, 196, 255, 0.35); }
+  50% { transform: scale(1.04); box-shadow: 0 16px 36px rgba(125, 255, 179, 0.45); }
+}
+
+.quality-row {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.quality-toggle {
+  display: inline-flex;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.q-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.q-btn.active {
+  background: linear-gradient(180deg, #2ec4ff, #1488b8);
+  color: #041018;
+}
+
+.controls-hint {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.menu-return {
+  margin: 14px auto 0;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 160px;
+}
+
+.hud-hidden {
+  opacity: 0;
+  pointer-events: none !important;
+}
+
+#hud:not(.hud-hidden),
+#spray-btn:not(.hud-hidden),
+#side-panel:not(.hud-hidden),
+#quest-card:not(.hud-hidden) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.xp-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 10px;
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow);
+  width: min(240px, 54vw);
+}
+
+.xp-label {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--foam);
+  white-space: nowrap;
+}
+
+.xp-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.xp-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffb347, #7dffb3);
+  transition: width 120ms linear;
+}
+
+.quest-card {
+  position: absolute;
+  top: calc(88px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
+  z-index: 9;
+  width: min(210px, 46vw);
+  text-align: left;
+  border: 2px solid var(--line);
+  background: var(--panel-strong);
+  color: var(--text);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  cursor: default;
+  transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.quest-card.ready {
+  border-color: rgba(125, 255, 179, 0.75);
+  background: rgba(12, 48, 36, 0.92);
+  cursor: pointer;
+  animation: questPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes questPulse {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.quest-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--water);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quest-text {
+  margin-top: 4px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.quest-progress {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.quest-reward {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.quest-reward.hidden {
+  display: none;
+}
+
+.quest-claim-btn {
+  flex: 1;
+  border: none;
+  border-radius: 10px;
+  min-height: 36px;
+  font-weight: 800;
+  font-size: 0.78rem;
+  cursor: pointer;
+  background: linear-gradient(180deg, #7dffb3, #2ec4ff);
+  color: #041018;
+}
+
+.quest-x2 {
+  background: linear-gradient(180deg, #ffd27a, #f0a024);
+}
+
+.event-banner {
+  position: absolute;
+  top: calc(18px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  background: linear-gradient(90deg, #ffb347, #ffd27a);
+  color: #2a1a00;
+  font-weight: 900;
+  font-size: 0.95rem;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(255, 179, 71, 0.35);
+  animation: bannerIn 420ms ease;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event-banner.hidden {
+  display: none !important;
+}
+
+@keyframes bannerIn {
+  from { opacity: 0; transform: translate(-50%, -12px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 28;
+  overflow: hidden;
+}
+
+.fx-spark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #ffb347 40%, transparent 70%);
+  animation: fxBurst 900ms ease-out forwards;
+}
+
+@keyframes fxBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+}
+
+@media (max-width: 640px) {
+  .quest-card {
+    top: auto;
+    bottom: calc(190px + var(--safe-bottom));
+    right: calc(10px + var(--safe-right));
+    width: min(180px, 44vw);
+  }
+
+  .xp-wrap {
+    width: min(200px, 48vw);
+  }
+}

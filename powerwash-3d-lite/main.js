@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { WashSystem } from './wash.js';
 import {
   OBJECT_DEFS,
+  unlockedObjects,
   createWashObject,
+  createYardDecor,
+  createGoldCrate,
   animateSpawn,
   disposeObject,
 } from './objects.js';
@@ -14,6 +17,14 @@ import {
   computeRetentionBonus,
   SHOP_ITEMS,
 } from './ui.js';
+import {
+  levelFromXp,
+  moneyRewardForLevel,
+  getQuest,
+  questProgressValue,
+  nextEventDelayMs,
+  pickEventType,
+} from './meta.js';
 
 const MONEY_PER_PERCENT_BASE = 1.5;
 
@@ -37,6 +48,7 @@ class PowerWashGame {
     this.washer = null;
     this.nozzle = new THREE.Object3D();
     this.nozzleWorld = new THREE.Vector3();
+    this.yardDecor = null;
 
     this.pointerClient = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
     this.orbit = { yaw: 0.55, pitch: 0.38, dist: 6.2, target: new THREE.Vector3(0, 0.9, 0) };
@@ -53,8 +65,18 @@ class PowerWashGame {
     this._turboUiTimer = null;
     this._pendingRetentionMark = null;
 
+    this.playing = false;
+    this.paused = false;
+    this.menuOrbit = true;
+    this.goldMulUntil = 0;
+    this.eventDueAt = 0;
+    this.activeCrate = null;
+    this.lastEventType = null;
+    this._sessionCleanFloor = 0;
+
     this.hemi = null;
     this.sun = null;
+    this.fill = null;
   }
 
   async start() {
@@ -69,6 +91,13 @@ class PowerWashGame {
       onMute: () => this.toggleMute(),
       onBonusClaim: (amount) => this.claimBonus(amount),
       onBonusDismiss: () => this.dismissBonus(),
+      onPlay: () => this.enterPlay(),
+      onPause: () => this.pauseGame(),
+      onResume: () => this.resumeGame(),
+      onToMenu: () => this.returnToMenu(),
+      onQuality: (q) => this.setQuality(q),
+      onQuestClaim: () => this.claimQuest(),
+      onLevelUpOk: () => {},
     });
 
     this._initScene();
@@ -82,16 +111,32 @@ class PowerWashGame {
     this._bindInput();
     this._preventBrowserChrome();
 
-    // Retention must run before any persist() that stamps lastVisit,
-    // otherwise offline away-time collapses to ~0.
+    this.setQuality(this.save.quality || 'high');
     this._maybeShowRetention();
-    this.spawnObject(this.save.objectIndex % OBJECT_DEFS.length, true);
+    this.spawnObject(this._clampObjectIndex(this.save.objectIndex), true);
     this._syncUI();
-    if (!this.save.onboarded) this.ui.showOnboarding(true);
+    this.ui.setPlaying(false);
+    this.menuOrbit = true;
+    this.eventDueAt = performance.now() + nextEventDelayMs();
 
     this.clock.start();
     this._loop();
     this._onResize();
+  }
+
+  _playerLevel() {
+    return levelFromXp(this.save.xp || 0).level;
+  }
+
+  _clampObjectIndex(index) {
+    const pool = unlockedObjects(this._playerLevel());
+    if (!pool.length) return 0;
+    const id = OBJECT_DEFS[index % OBJECT_DEFS.length]?.id;
+    const unlockedIdx = pool.findIndex((d) => d.id === id);
+    if (unlockedIdx >= 0) {
+      return OBJECT_DEFS.findIndex((d) => d.id === pool[unlockedIdx].id);
+    }
+    return OBJECT_DEFS.findIndex((d) => d.id === pool[0].id);
   }
 
   _initScene() {
@@ -110,8 +155,7 @@ class PowerWashGame {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    const sky = new THREE.Color(0x7ec8e3);
-    this.scene.background = sky;
+    this.scene.background = new THREE.Color(0x7ec8e3);
     this.scene.fog = new THREE.Fog(0x9fd3e8, 12, 34);
 
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 80);
@@ -135,21 +179,18 @@ class PowerWashGame {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    const fill = new THREE.DirectionalLight(0x9fdfff, 0.28);
-    fill.position.set(-5, 3, -4);
-    this.scene.add(fill);
+    this.fill = new THREE.DirectionalLight(0x9fdfff, 0.28);
+    this.fill.position.set(-5, 3, -4);
+    this.scene.add(this.fill);
 
-    const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x6f8f55,
-      roughness: 0.95,
-      metalness: 0,
-    });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 48), groundMat);
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(16, 48),
+      new THREE.MeshStandardMaterial({ color: 0x6f8f55, roughness: 0.95, metalness: 0 })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // Soft yard pad
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(4.2, 4.2, 0.08, 40),
       new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.9, metalness: 0.05 })
@@ -158,24 +199,18 @@ class PowerWashGame {
     pad.receiveShadow = true;
     this.scene.add(pad);
 
-    // Horizon props
-    for (let i = 0; i < 10; i++) {
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.12, 0.7, 6),
-        new THREE.MeshStandardMaterial({ color: 0x6a4430, flatShading: true })
+    // Painted yard stripes
+    for (let i = 0; i < 4; i++) {
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.02, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0xfff3e0, roughness: 0.9 })
       );
-      trunk.position.y = 0.35;
-      const crown = new THREE.Mesh(
-        new THREE.SphereGeometry(0.55 + Math.random() * 0.25, 8, 6),
-        new THREE.MeshStandardMaterial({ color: 0x3f7a3a, flatShading: true })
-      );
-      crown.position.y = 1.0;
-      tree.add(trunk, crown);
-      const ang = (i / 10) * Math.PI * 2;
-      tree.position.set(Math.cos(ang) * 11.5, 0, Math.sin(ang) * 11.5);
-      this.scene.add(tree);
+      stripe.position.set(-1.2 + i * 0.8, 0.05, 3.4);
+      this.scene.add(stripe);
     }
+
+    this.yardDecor = createYardDecor();
+    this.scene.add(this.yardDecor);
   }
 
   _createWasherGun() {
@@ -184,6 +219,11 @@ class PowerWashGame {
       new THREE.BoxGeometry(0.12, 0.14, 0.35),
       new THREE.MeshStandardMaterial({ color: 0xffb347, roughness: 0.45, metalness: 0.2, flatShading: true })
     );
+    const grip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.18, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x37474f, flatShading: true })
+    );
+    grip.position.set(0, -0.12, 0.05);
     const wand = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.03, 0.55, 8),
       new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.3, metalness: 0.7, flatShading: true })
@@ -197,11 +237,73 @@ class PowerWashGame {
     tip.rotation.x = Math.PI / 2;
     tip.position.set(0, 0.02, -0.68);
     this.nozzle.position.set(0, 0.02, -0.72);
-    this.washer.add(body, wand, tip, this.nozzle);
+    this.washer.add(body, grip, wand, tip, this.nozzle);
     this.camera.add(this.washer);
     this.scene.add(this.camera);
     this.washer.position.set(0.35, -0.28, -0.55);
     this.washer.rotation.set(0.15, 0.15, 0.05);
+  }
+
+  setQuality(q) {
+    const quality = q === 'low' ? 'low' : 'high';
+    this.save.quality = quality;
+    if (!this.renderer) return;
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      if (this.sun) this.sun.castShadow = false;
+      this.renderer.toneMappingExposure = 1.0;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.shadowMap.enabled = true;
+      if (this.sun) {
+        this.sun.castShadow = true;
+        this.sun.shadow.mapSize.set(1024, 1024);
+      }
+      this.renderer.toneMappingExposure = 1.05;
+    }
+    this.persist(false);
+    this._syncUI();
+  }
+
+  enterPlay() {
+    this.audio.ensure();
+    this.audio.playClick();
+    this.playing = true;
+    this.paused = false;
+    this.menuOrbit = false;
+    this.ui.setPlaying(true);
+    this.ui.hidePause();
+    if (!this.save.onboarded) this.ui.showOnboarding(true);
+    this.eventDueAt = performance.now() + nextEventDelayMs();
+  }
+
+  pauseGame() {
+    if (!this.playing || this.paused) return;
+    this.paused = true;
+    this._setSpray(false);
+    this.ui.showPause();
+    this.audio.playClick();
+  }
+
+  resumeGame() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.ui.hidePause();
+    this.audio.playClick();
+  }
+
+  returnToMenu() {
+    this.paused = false;
+    this.playing = false;
+    this.menuOrbit = true;
+    this._setSpray(false);
+    this._clearCrate();
+    this.goldMulUntil = 0;
+    this.ui.hidePause();
+    this.ui.setPlaying(false);
+    this.audio.playClick();
+    this.persist(false);
   }
 
   _bindInput() {
@@ -211,11 +313,19 @@ class PowerWashGame {
     };
 
     on(window, 'resize', () => this._onResize());
-
     on(this.canvas, 'contextmenu', (e) => e.preventDefault());
     on(this.canvas, 'selectstart', (e) => e.preventDefault());
 
     const beginSpray = (clientX, clientY, pointerId, button, shiftKey) => {
+      if (!this.playing || this.paused) {
+        if (button === 2 || button === 1 || shiftKey) {
+          this.draggingOrbit = true;
+          this.lastDrag.x = clientX;
+          this.lastDrag.y = clientY;
+          return 'orbit';
+        }
+        return null;
+      }
       this.audio.ensure();
       this.pointerClient.x = clientX;
       this.pointerClient.y = clientY;
@@ -229,6 +339,10 @@ class PowerWashGame {
       }
 
       if (button === 0 || button === undefined) {
+        if (this.activeCrate) {
+          // Try collecting crate by aiming near it
+          this._tryCollectCrate();
+        }
         if (pointerId != null) this._sprayPointers.add(pointerId);
         else this._sprayPointers.add('mouse');
         this._setSpray(true);
@@ -241,7 +355,6 @@ class PowerWashGame {
       this.pointerClient.x = clientX;
       this.pointerClient.y = clientY;
       this.wash.setPointerFromEvent(clientX, clientY);
-
       if (this.draggingOrbit) {
         const dx = clientX - this.lastDrag.x;
         const dy = clientY - this.lastDrag.y;
@@ -249,6 +362,7 @@ class PowerWashGame {
         this.lastDrag.y = clientY;
         this.orbit.yaw -= dx * 0.005;
         this.orbit.pitch = THREE.MathUtils.clamp(this.orbit.pitch + dy * 0.004, 0.12, 1.25);
+        this.menuOrbit = false;
       }
     };
 
@@ -269,9 +383,7 @@ class PowerWashGame {
         }
       }
     });
-
     on(this.canvas, 'pointermove', (e) => movePointer(e.clientX, e.clientY));
-
     const endPtrEvt = (e) => {
       endPointer(e.pointerId);
       try {
@@ -282,19 +394,15 @@ class PowerWashGame {
     };
     on(this.canvas, 'pointerup', endPtrEvt);
     on(this.canvas, 'pointercancel', endPtrEvt);
-    on(this.canvas, 'pointerleave', () => {
-      if (!this._sprayBtnHeld && this._sprayPointers.size === 0) this._setSpray(false);
-    });
 
-    // Mouse fallbacks (headless CDP / older embeds)
     on(this.canvas, 'mousedown', (e) => beginSpray(e.clientX, e.clientY, 'mouse', e.button, e.shiftKey));
     on(this.canvas, 'mousemove', (e) => movePointer(e.clientX, e.clientY));
     on(this.canvas, 'mouseup', () => endPointer('mouse'));
 
-    // Touch spray button
     this._sprayBtnHeld = false;
     const sprayDown = (e) => {
       e.preventDefault();
+      if (!this.playing || this.paused) return;
       this.audio.ensure();
       this._sprayBtnHeld = true;
       this.sprayBtn.classList.add('active');
@@ -318,11 +426,16 @@ class PowerWashGame {
       this._setSpray(false);
       this.persist(false);
     });
-
     on(document, 'visibilitychange', () => {
       if (document.hidden) {
         this._setSpray(false);
         this.persist(false);
+      }
+    });
+    on(window, 'keydown', (e) => {
+      if (e.key === 'Escape' && this.playing) {
+        if (this.paused) this.resumeGame();
+        else this.pauseGame();
       }
     });
   }
@@ -342,7 +455,7 @@ class PowerWashGame {
   }
 
   _setSpray(on) {
-    if (this.completed) on = false;
+    if (!this.playing || this.paused || this.completed) on = false;
     this.wash.setSpraying(on);
     if (on) {
       void this.audio.startSpray();
@@ -367,30 +480,62 @@ class PowerWashGame {
     });
   }
 
+  _questStats() {
+    const lvl = this._playerLevel();
+    return {
+      cleanPercentTotal: this.save.cleanPercentTotal || 0,
+      moneyEarned: this.save.moneyEarned || 0,
+      moneyEarnedAtQuestStart: this.save.moneyEarnedAtQuestStart || 0,
+      objectsCleaned: this.save.objectsCleaned || 0,
+      upgradesBought: this.save.upgradesBought || 0,
+      turboUsed: this.save.turboUsed || 0,
+      level: lvl,
+      cratesCollected: this.save.cratesCollected || 0,
+      goldRushSeen: this.save.goldRushSeen || 0,
+      raresCleaned: this.save.raresCleaned || 0,
+    };
+  }
+
   _syncUI() {
     const def = OBJECT_DEFS[this.save.objectIndex % OBJECT_DEFS.length];
+    const lv = levelFromXp(this.save.xp || 0);
+    const quest = getQuest(this.save.questIndex || 0);
+    const progress = questProgressValue(quest, this._questStats());
+    const ready = !!this.save.questReady || (quest && progress >= quest.target);
+    if (ready && !this.save.questReady) {
+      this.save.questReady = true;
+      this.audio.playQuest();
+    }
+
     this.ui.setState({
       money: this.save.money,
-      objectName: def.name,
-      cleanPercent: this.wash.cleanPercent,
+      objectName: def?.name || '—',
+      cleanPercent: this.wash?.cleanPercent || 0,
       muted: this.save.muted,
       radiusLevel: this.save.radiusLevel,
       pressureLevel: this.save.pressureLevel,
       soap: this.save.soap,
-      turboActive: this.wash.isTurboActive(),
+      turboActive: this.wash?.isTurboActive?.() || false,
+      level: lv.level,
+      xpIntoLevel: lv.xpIntoLevel,
+      xpNeed: lv.xpNeed,
+      quality: this.save.quality || 'high',
+      questText: quest?.text || 'Все задания выполнены!',
+      questProgress: progress,
+      questTarget: quest?.target || 1,
+      questReady: !!this.save.questReady,
+      questReward: quest?.reward || 0,
     });
   }
 
   _maybeShowRetention() {
     const bonus = computeRetentionBonus(this.save);
     if (!bonus) {
-      // No reward path already touched lastVisit inside computeRetentionBonus.
       PlatformSDK.save(this.save);
       return;
     }
-    // Keep original lastVisit until claim/dismiss so mark() owns the stamp.
     this._pendingRetentionMark = bonus.mark.bind(bonus);
-    this._delay(400, () => {
+    this._delay(500, () => {
       if (this._disposed) return;
       this.ui.showBonus({
         title: bonus.title,
@@ -407,7 +552,7 @@ class PowerWashGame {
     } else {
       this.save.lastVisit = Date.now();
     }
-    this.save.money += amount;
+    this._grantMoney(amount, false);
     this.audio.playCoin();
     this.ui.toast(`Получено $${amount}`);
     this.ui.floatMoney(amount, window.innerWidth * 0.5, window.innerHeight * 0.35);
@@ -416,7 +561,6 @@ class PowerWashGame {
   }
 
   dismissBonus() {
-    // Closing without claim still advances lastVisit so persist isn't blocked.
     this._pendingRetentionMark = null;
     this.save.lastVisit = Date.now();
     this.persist(false);
@@ -435,9 +579,16 @@ class PowerWashGame {
 
     this.completed = false;
     this.ui.hideComplete();
-    this.save.objectIndex = index % OBJECT_DEFS.length;
-    const def = OBJECT_DEFS[this.save.objectIndex];
+    this._sessionCleanFloor = 0;
+
+    const level = this._playerLevel();
+    const pool = unlockedObjects(level);
+    let def = OBJECT_DEFS[index % OBJECT_DEFS.length];
+    if (!pool.find((d) => d.id === def.id)) def = pool[0] || OBJECT_DEFS[0];
+    this.save.objectIndex = OBJECT_DEFS.findIndex((d) => d.id === def.id);
+
     const root = createWashObject(def.id);
+    if (def.rare) root.userData.rare = true;
     this.currentRoot = root;
     this.scene.add(root);
     this.wash.attachTarget(root);
@@ -445,6 +596,15 @@ class PowerWashGame {
     this.shake = 0.08;
     this._syncUI();
     this.persist(false);
+  }
+
+  _nextObjectIndex() {
+    const level = this._playerLevel();
+    const pool = unlockedObjects(level);
+    const curId = OBJECT_DEFS[this.save.objectIndex]?.id;
+    const curPoolIdx = Math.max(0, pool.findIndex((d) => d.id === curId));
+    const next = pool[(curPoolIdx + 1) % pool.length];
+    return OBJECT_DEFS.findIndex((d) => d.id === next.id);
   }
 
   buyUpgrade(id, price) {
@@ -463,10 +623,12 @@ class PowerWashGame {
       this.save[key] = level + 1;
     }
 
+    this.save.upgradesBought = (this.save.upgradesBought || 0) + 1;
     this.audio.playBuy();
     this.ui.toast('Улучшение куплено!');
     this._spawnBuySparks();
     this._applyUpgradesToWash();
+    this.addXp(8);
     this._syncUI();
     this.persist(true);
   }
@@ -495,6 +657,7 @@ class PowerWashGame {
     }
     this.wash.activateTurbo(60000);
     this._wasTurbo = true;
+    this.save.turboUsed = (this.save.turboUsed || 0) + 1;
     this.shake = 0.2;
     this.ui.toast('Супер-насадка Турбо на 60 сек!');
     this._syncUI();
@@ -542,15 +705,84 @@ class PowerWashGame {
     this.persist(false);
   }
 
+  _incomeMul() {
+    return performance.now() < this.goldMulUntil ? 2 : 1;
+  }
+
+  _grantMoney(amount, countEarned = true) {
+    const gain = Math.floor(amount);
+    this.save.money += gain;
+    if (countEarned) this.save.moneyEarned = (this.save.moneyEarned || 0) + gain;
+    return gain;
+  }
+
   _awardPercents(n) {
     if (n <= 0) return;
     const def = OBJECT_DEFS[this.save.objectIndex % OBJECT_DEFS.length];
-    const gain = Math.round(n * def.rewardPerPercent * MONEY_PER_PERCENT_BASE);
-    this.save.money += gain;
+    const mul = this._incomeMul();
+    const gain = Math.round(n * def.rewardPerPercent * MONEY_PER_PERCENT_BASE * mul);
+    this._grantMoney(gain, true);
     this.save.totalCleaned = (this.save.totalCleaned || 0) + n;
+    this.save.cleanPercentTotal = (this.save.cleanPercentTotal || 0) + n;
+    this.addXp(n * 0.85);
     this.audio.playCoin();
     this.ui.floatMoney(gain, this.pointerClient.x, this.pointerClient.y);
     this.shake = Math.min(0.25, this.shake + 0.015 * n);
+  }
+
+  addXp(amount) {
+    const before = levelFromXp(this.save.xp || 0).level;
+    this.save.xp = (this.save.xp || 0) + amount;
+    const after = levelFromXp(this.save.xp).level;
+    if (after > before) {
+      for (let lvl = before + 1; lvl <= after; lvl++) this._onLevelUp(lvl);
+    }
+  }
+
+  _onLevelUp(level) {
+    const reward = moneyRewardForLevel(level);
+    this._grantMoney(reward, true);
+    this.audio.playLevelUp();
+    const unlocked = OBJECT_DEFS.filter((d) => d.minLevel === level);
+    const unlockText = unlocked.length
+      ? `Открыто: ${unlocked.map((d) => d.name).join(', ')}`
+      : 'Награда за уровень получена!';
+    this.ui.showLevelUp(level, reward, unlockText);
+    this.ui.toast(`Уровень ${level}!`);
+    this.persist(true);
+  }
+
+  async claimQuest(mult = 1) {
+    if (!this.save.questReady) return;
+    const quest = getQuest(this.save.questIndex || 0);
+    if (!quest) return;
+    this.audio.playClick();
+
+    let rewardMult = Math.max(1, mult | 0);
+    if (rewardMult > 1) {
+      const ok = await PlatformSDK.showRewarded('quest_x2');
+      if (!ok) {
+        this.ui.toast('Реклама недоступна');
+        return;
+      }
+    }
+
+    const reward = Math.floor((quest.reward || 0) * rewardMult);
+    this._grantMoney(reward, true);
+    this.addXp(quest.xp || 10);
+    this.audio.playQuest();
+    this.ui.floatMoney(reward, window.innerWidth * 0.75, window.innerHeight * 0.2);
+    this.ui.fireworks();
+
+    this.save.questReady = false;
+    this.save.questIndex = (this.save.questIndex || 0) + 1;
+    const next = getQuest(this.save.questIndex);
+    if (next?.loop) {
+      this.save.moneyEarnedAtQuestStart = this.save.moneyEarned || 0;
+    }
+    this.ui.toast(`Задание выполнено! +$${reward}`);
+    this._syncUI();
+    this.persist(true);
   }
 
   _checkComplete() {
@@ -560,13 +792,18 @@ class PowerWashGame {
     this.audio.playWin();
     this.shake = 0.28;
 
-    const nextIndex = (this.save.objectIndex + 1) % OBJECT_DEFS.length;
-    const nextName = OBJECT_DEFS[nextIndex].name;
+    this.save.objectsCleaned = (this.save.objectsCleaned || 0) + 1;
+    if (this.currentRoot?.userData?.rare) {
+      this.save.raresCleaned = (this.save.raresCleaned || 0) + 1;
+    }
+    this.addXp(35);
+
+    const nextIndex = this._nextObjectIndex();
+    const nextName = OBJECT_DEFS[nextIndex]?.name;
     this.ui.showComplete(nextName);
     this.persist(true);
 
-    // Soft interstitial every full cycle
-    const showAd = nextIndex === 0;
+    const showAd = (this.save.objectsCleaned || 0) % 5 === 0;
     this._delay(1400, async () => {
       if (this._disposed) return;
       if (showAd) await PlatformSDK.showInterstitial('object_cycle');
@@ -575,9 +812,92 @@ class PowerWashGame {
     });
   }
 
+  // ——— World events ———
+  _updateEvents(now) {
+    if (!this.playing || this.paused) return;
+    if (this.activeCrate) {
+      this.activeCrate.rotation.y += 0.03;
+      this.activeCrate.position.y = 1.2 + Math.sin(now * 0.005) * 0.15;
+      // Auto-collect if spraying near pointer hit? handled on spray start
+    }
+    if (now >= this.eventDueAt) {
+      this._triggerRandomEvent();
+      this.eventDueAt = now + nextEventDelayMs();
+    }
+  }
+
+  _triggerRandomEvent() {
+    const type = pickEventType(this.lastEventType);
+    this.lastEventType = type;
+    if (type === 'gold_rush') this._startGoldRush();
+    else if (type === 'gold_crate') this._spawnCrate();
+    else this._spawnRareJob();
+  }
+
+  _startGoldRush() {
+    this.goldMulUntil = performance.now() + 20000;
+    this.save.goldRushSeen = (this.save.goldRushSeen || 0) + 1;
+    this.audio.playEvent();
+    this.ui.showEventBanner('⚡ Золотая лихорадка! x2 доход 20 сек');
+    this._syncUI();
+  }
+
+  _spawnCrate() {
+    this._clearCrate();
+    const crate = createGoldCrate();
+    crate.position.set((Math.random() - 0.5) * 3.2, 3.5, (Math.random() - 0.5) * 2.4);
+    this.scene.add(crate);
+    this.activeCrate = crate;
+    this.audio.playEvent();
+    this.ui.showEventBanner('🎁 Золотой ящик! Кликни струёй, чтобы забрать');
+  }
+
+  _clearCrate() {
+    if (!this.activeCrate) return;
+    disposeObject(this.activeCrate);
+    this.activeCrate = null;
+  }
+
+  _tryCollectCrate() {
+    if (!this.activeCrate || !this.playing) return;
+    // Ray from camera through pointer vs crate
+    this.wash.raycaster.setFromCamera(this.wash.pointer, this.camera);
+    const hits = this.wash.raycaster.intersectObject(this.activeCrate, true);
+    if (!hits.length) {
+      // Also allow proximity collect while spraying anywhere near center
+      const dist = this.activeCrate.position.distanceTo(this.orbit.target);
+      if (dist > 4.5) return;
+    }
+    const reward = 80 + Math.floor(Math.random() * 70);
+    this._grantMoney(reward, true);
+    this.save.cratesCollected = (this.save.cratesCollected || 0) + 1;
+    this.addXp(20);
+    this.audio.playCoin();
+    this.ui.floatMoney(reward, this.pointerClient.x, this.pointerClient.y);
+    this.ui.toast(`Ящик! +$${reward}`);
+    this.ui.fireworks();
+    this._clearCrate();
+    this._syncUI();
+    this.persist(false);
+  }
+
+  _spawnRareJob() {
+    // Interrupt current object with a temporary rare rocket if unlocked, else gold suv boost
+    const level = this._playerLevel();
+    const rare = OBJECT_DEFS.find((d) => d.rare && d.minLevel <= level) || OBJECT_DEFS.find((d) => d.id === 'rocket');
+    if (!rare) {
+      this._startGoldRush();
+      return;
+    }
+    this.audio.playEvent();
+    this.ui.showEventBanner(`✨ Редкий заказ: ${rare.name}!`);
+    const idx = OBJECT_DEFS.findIndex((d) => d.id === rare.id);
+    this.spawnObject(idx);
+    // Boost reward temporarily via gold mul short burst
+    this.goldMulUntil = Math.max(this.goldMulUntil, performance.now() + 12000);
+  }
+
   persist(force) {
-    // Don't stamp lastVisit while a retention bonus is waiting to be claimed,
-    // or offline away-time would be wiped by the next autosave.
     if (!this._pendingRetentionMark) {
       this.save.lastVisit = Date.now();
     }
@@ -600,6 +920,11 @@ class PowerWashGame {
   }
 
   _updateCamera(dt) {
+    if (this.menuOrbit && !this.draggingOrbit) {
+      this.orbit.yaw += dt * 0.22;
+      this.orbit.pitch = 0.36 + Math.sin(performance.now() * 0.0004) * 0.05;
+    }
+
     const { yaw, pitch, dist, target } = this.orbit;
     const x = target.x + Math.cos(pitch) * Math.sin(yaw) * dist;
     const y = target.y + Math.sin(pitch) * dist;
@@ -614,15 +939,48 @@ class PowerWashGame {
       this.shake = Math.max(0, this.shake - dt * 1.8);
     }
 
-    // Aim washer slightly toward pointer
     if (this.washer) {
       const tx = THREE.MathUtils.clamp(this.wash.pointer.x, -1, 1);
       const ty = THREE.MathUtils.clamp(this.wash.pointer.y, -1, 1);
       this.washer.rotation.x = 0.15 - ty * 0.25;
       this.washer.rotation.y = 0.15 + tx * 0.35;
+      this.washer.visible = this.playing && !this.paused;
       if (this.wash.spraying) {
         this.washer.position.z = -0.55 + Math.sin(performance.now() * 0.04) * 0.01;
       }
+    }
+  }
+
+  _animateWorld(dt, now) {
+    if (this.currentRoot) {
+      const bob = this.currentRoot.userData.bob || 0;
+      if (bob) {
+        const phase = this.currentRoot.userData.bobPhase || 0;
+        this.currentRoot.position.y = Math.sin(now * 0.002 + phase) * bob;
+      }
+      if (this.currentRoot.userData.rotor) {
+        this.currentRoot.userData.rotor.rotation.y += dt * (this.wash.spraying ? 10 : this.playing ? 3 : 1.2);
+      }
+      if (this.currentRoot.userData.tailRotor) {
+        this.currentRoot.userData.tailRotor.rotation.x += dt * 18;
+      }
+      if (this.currentRoot.userData.flame) {
+        const f = this.currentRoot.userData.flame;
+        f.scale.y = 0.8 + Math.sin(now * 0.02) * 0.25;
+        f.material.emissiveIntensity = 0.6 + Math.random() * 0.4;
+      }
+      if (this.currentRoot.userData.blink) {
+        const on = Math.floor(now / 400) % 2 === 0;
+        this.currentRoot.userData.blink.material.emissiveIntensity = on ? 0.8 : 0.05;
+      }
+    }
+
+    if (this.yardDecor) {
+      this.yardDecor.children.forEach((child) => {
+        if (child.userData.sway) {
+          child.rotation.z = Math.sin(now * 0.001 * child.userData.sway + child.userData.swayPhase) * 0.04;
+        }
+      });
     }
   }
 
@@ -630,36 +988,39 @@ class PowerWashGame {
     if (this._disposed) return;
     this._raf = requestAnimationFrame(this._loop);
     const dt = Math.min(0.05, this.clock.getDelta());
+    const now = performance.now();
 
-    if (this.currentRoot?.userData?.rotor) {
-      this.currentRoot.userData.rotor.rotation.y += dt * (this.wash.spraying ? 8 : 1.5);
-    }
+    this._animateWorld(dt, now);
 
-    this.nozzle.getWorldPosition(this.nozzleWorld);
-    const result = this.wash.update(dt, this.nozzleWorld);
+    if (this.playing && !this.paused) {
+      this.nozzle.getWorldPosition(this.nozzleWorld);
+      const result = this.wash.update(dt, this.nozzleWorld);
 
-    const turboNow = this.wash.isTurboActive();
-    if (turboNow !== this._wasTurbo) {
-      this._wasTurbo = turboNow;
-      this._syncUI();
-    }
+      const turboNow = this.wash.isTurboActive();
+      if (turboNow !== this._wasTurbo) {
+        this._wasTurbo = turboNow;
+        this._syncUI();
+      }
 
-    if (result.awardedPercent > 0) {
-      this._awardPercents(result.awardedPercent);
-      this._syncUI();
-      // Autosave occasionally while earning
-      if (Math.floor(this.save.totalCleaned) % 5 === 0) this.persist(false);
-    } else if (Math.abs((result.cleanPercent || 0) - (this.ui.state?.cleanPercent || 0)) >= 0.2) {
-      this._syncUI();
-    }
+      if (result.awardedPercent > 0) {
+        this._awardPercents(result.awardedPercent);
+        this._syncUI();
+        if (Math.floor(this.save.totalCleaned) % 5 === 0) this.persist(false);
+      } else if (Math.abs((result.cleanPercent || 0) - (this.ui.state?.cleanPercent || 0)) >= 0.2) {
+        this._syncUI();
+      }
 
-    if (result.hitPoint && this.wash.spraying) {
-      this.shake = Math.max(this.shake, 0.035);
+      if (result.hitPoint && this.wash.spraying) {
+        this.shake = Math.max(this.shake, 0.035);
+        if (this.activeCrate) this._tryCollectCrate();
+      }
+
+      this._updateEvents(now);
+      this._checkComplete();
     }
 
     this._updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
-    this._checkComplete();
   };
 
   dispose() {
@@ -667,17 +1028,17 @@ class PowerWashGame {
     cancelAnimationFrame(this._raf);
     this._clearTimers();
     this._setSpray(false);
+    this._clearCrate();
     this.audio.dispose();
     this.ui?.dispose();
     this.wash?.dispose();
     if (this.cancelSpawn) this.cancelSpawn();
     if (this.currentRoot) disposeObject(this.currentRoot);
-
+    if (this.yardDecor) disposeObject(this.yardDecor);
     for (const { el, type, fn, opts } of this._bound) {
       el.removeEventListener(type, fn, opts);
     }
     this._bound = [];
-
     this.renderer?.dispose();
   }
 }
@@ -687,11 +1048,8 @@ game.start().catch((err) => {
   console.error('Failed to start PowerWash 3D Lite', err);
 });
 
-// Debug / QA hook (safe no-op in production if unused)
 window.__powerwash = game;
 
-// HMR / navigation safety
 window.addEventListener('pagehide', () => {
-  // Keep save; avoid full dispose on bfcache quirks in some embeds
   game.persist(false);
 });
