@@ -269,17 +269,26 @@ class Game {
     this._addListener(window, 'keydown', (e) => {
       keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (e.code === 'Escape' && this.state === 'playing') this.pauseGame();
-      else if (e.code === 'Escape' && this.state === 'paused') this.resumeGame();
-      if (this.state === 'playing' && (e.code === 'Space' || e.code.startsWith('Key'))) {
+      if (e.code === 'Escape') {
+        if (this._levelUpPaused) {
+          // Free the cursor / dismiss level-up instead of opening the pause menu.
+          this.ui.els.levelup?.classList.add('hidden');
+          this.onLevelUpResume();
+        } else if (this.state === 'playing') {
+          this.pauseGame();
+        } else if (this.state === 'paused') {
+          this.resumeGame();
+        }
+      }
+      if (this.state === 'playing' && !this._levelUpPaused && (e.code === 'Space' || e.code.startsWith('Key'))) {
         this.ui.completeOnboarding();
       }
-      if (this.state === 'playing' && e.code === 'Space') this._requestJump();
+      if (this.state === 'playing' && !this._levelUpPaused && e.code === 'Space') this._requestJump();
     });
     this._addListener(window, 'keyup', (e) => keys.delete(e.code));
 
     this._addListener(this.canvas, 'mousedown', (e) => {
-      if (this.state !== 'playing' || this.isMobile) return;
+      if (this.state !== 'playing' || this.isMobile || this._levelUpPaused || this.paused) return;
       if (e.button === 0) this.canvas.requestPointerLock?.();
     });
     this._addListener(document, 'pointerlockchange', () => {
@@ -409,6 +418,8 @@ class Game {
     if (this.state === 'playing') {
       this._levelUpPaused = true;
       this.paused = true;
+      if (document.pointerLockElement) document.exitPointerLock?.();
+      pointerLocked = false;
       this.clock.getDelta();
     }
   }
@@ -418,6 +429,7 @@ class Game {
       this._levelUpPaused = false;
       this.paused = false;
       this.clock.getDelta();
+      // Do not re-lock the pointer automatically — next canvas click will.
     }
   }
 
