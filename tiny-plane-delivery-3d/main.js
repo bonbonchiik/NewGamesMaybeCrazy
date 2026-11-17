@@ -141,6 +141,7 @@ let activeEvent = null;
 let goldenCrate = null;
 let lastTrickSeen = 0;
 let userPaused = false;
+let questClaiming = false;
 
 const tmpV = new THREE.Vector3();
 
@@ -169,7 +170,8 @@ async function boot() {
   });
 
   const q = ui.loadQuality();
-  applyGraphicsQuality(q);
+  // Do not persist yet — stamping lastVisit here would kill offline bonus.
+  applyGraphicsQuality(q, { persistSave: false });
 
   world = new IslandsWorld(scene);
   const def = getPlaneDef(save.equipped);
@@ -192,6 +194,8 @@ async function boot() {
 
   bindInput();
   maybeShowRetention();
+  // Persist after retention read so lastVisit from the previous session is intact.
+  persist({ updateVisit: true });
 
   lastT = performance.now();
   raf = requestAnimationFrame(frame);
@@ -210,8 +214,8 @@ function loadSave() {
   };
 }
 
-function persist() {
-  save.lastVisit = Date.now();
+function persist({ updateVisit = true } = {}) {
+  if (updateVisit) save.lastVisit = Date.now();
   PlatformSDK.save(SAVE_KEY, save);
 }
 
@@ -636,24 +640,29 @@ function refreshQuestUi() {
 }
 
 async function handleQuestClaim(withAd) {
+  if (questClaiming) return;
   const idx = save.questIndex || 0;
   const quest = getQuest(idx);
   if (!quest) return;
   const prog = questProgress(quest, buildStats(save));
   if (!prog.done) return;
 
+  questClaiming = true;
+  // Advance immediately so a second tap cannot re-claim the same quest.
+  save.questIndex = idx + 1;
+  persist({ updateVisit: false });
+  refreshQuestUi();
+
   let reward = quest.reward;
   if (withAd) {
     const res = await PlatformSDK.showRewarded('quest_x2');
     if (res.ok) reward *= 2;
   }
-  grantMoney(reward);
+  grantMoney(reward, { applyEventMul: true });
   addXp(quest.xp || 25);
   audio.questComplete();
   ui.floatText(`Задание +${reward}🪙`, 50, 40, 'good');
-  save.questIndex = idx + 1;
-  persist();
-  refreshQuestUi();
+  questClaiming = false;
 }
 
 function handlePauseToggle(forceResume) {
@@ -668,13 +677,13 @@ function handlePauseToggle(forceResume) {
   else ui.hidePause();
 }
 
-function applyGraphicsQuality(q) {
+function applyGraphicsQuality(q, { persistSave = true } = {}) {
   const low = q === 'low';
   renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = !low;
   if (world?.sun) world.sun.castShadow = !low;
   save.graphicsQuality = low ? 'low' : 'high';
-  persist();
+  if (persistSave) persist({ updateVisit: false });
 }
 
 function clearGoldenCrate() {
@@ -723,10 +732,12 @@ function triggerWorldEvent() {
   } else if (ev.id === 'goldenCrate') {
     spawnGoldenCrate();
   } else if (ev.id === 'vipOrder') {
-    // Replace current undelivered order with VIP if not mid-cargo, else flag next.
+    // Upgrade current undelivered order to VIP once; else flag next offer.
     if (order && !order.picked) {
-      order.vip = true;
-      order.basePay = Math.round(order.basePay * 2.2);
+      if (!order.vip) {
+        order.vip = true;
+        order.basePay = Math.round(order.basePay * 2.2);
+      }
       ui.setMission(`⭐ VIP на «${order.fromName}» — повышенная оплата!`);
       ui.showToast('VIP-заказ!');
     } else {

@@ -278,6 +278,7 @@ export class GameUI {
     this._onboardingDone = false;
     this.pendingResultPay = 0;
     this._questReady = false;
+    this._questClaiming = false;
     this.quality = 'high';
 
     this._bind();
@@ -374,6 +375,8 @@ export class GameUI {
     this._on(this.els.pauseHangar, 'click', () => {
       this.audio.ui();
       this.hidePause();
+      // Clear userPaused so closing hangar does not leave the sim frozen.
+      this.onPauseToggle?.(false);
       this.openHangar();
     });
     this._on(this.els.pauseModal, 'click', (e) => {
@@ -385,10 +388,16 @@ export class GameUI {
     });
 
     this._on(this.els.quest, 'click', (e) => {
-      if (!this._questReady) return;
+      if (!this._questReady || this._questClaiming) return;
       this.audio.ui();
+      this._questClaiming = true;
+      this._questReady = false;
+      this.els.quest.classList.remove('ready');
+      this.els.questClaimRow?.classList.add('hidden');
       const wantX2 = e.target?.classList?.contains('quest-x2') || e.clientX > this.els.quest.getBoundingClientRect().right - 70;
-      this.onQuestClaim?.(wantX2);
+      Promise.resolve(this.onQuestClaim?.(wantX2)).finally(() => {
+        this._questClaiming = false;
+      });
     });
 
     document.querySelectorAll('.quality-btn').forEach((btn) => {
