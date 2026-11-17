@@ -334,9 +334,15 @@ class CarDealerGame {
       scene: this.scene,
       getListings: () => this.listings,
       onOffer: (payload) => this.onBuyerOffer(payload),
-      onLeave: () => this.ui.hideOffer(),
+      onLeave: (customer) => {
+        // Hide offer UI only when the leaving customer owned the open deal.
+        if (!this.buyers?.activeOffer || this.buyers.activeOffer.customer === customer) {
+          this.ui.hideOffer();
+        }
+      },
       vipChance: 0.08 + this.state.vipLevel * 0.12
     });
+    this.claimingBonus = false;
 
     this.ui.bind();
     this.bindUIEvents();
@@ -620,6 +626,11 @@ class CarDealerGame {
     });
   }
 
+  listedPriceFor(typeId) {
+    const row = this.catalogPrices().find((t) => t.id === typeId);
+    return row?.price ?? null;
+  }
+
   openBuy() {
     this.ui.openBuyMenu(this.catalogPrices(), this.state.money, (typeId) => this.buyCar(typeId));
   }
@@ -656,7 +667,9 @@ class CarDealerGame {
   buyCar(typeId) {
     const type = CAR_TYPES.find((t) => t.id === typeId);
     if (!type) return;
-    const price = Math.round(type.buyMin + Math.random() * (type.buyMax - type.buyMin));
+    // Charge the same price shown in the buy menu (catalog midpoint).
+    const price = this.listedPriceFor(typeId);
+    if (price == null) return;
     if (this.state.money < price) {
       this.ui.toast('Недостаточно денег');
       this.sfx.fail();
@@ -782,6 +795,13 @@ class CarDealerGame {
     const near = this.findInteractable();
     let hint = '';
 
+    // Never carry hold progress onto a different car.
+    if (this.washTarget && this.washTarget !== near) {
+      this.washProgress = 0;
+      this.washTarget = null;
+      this.ui.hideActionProgress();
+    }
+
     if (near) {
       if (near.status === 'dirty') {
         hint = 'Зажмите E — мойка и ремонт';
@@ -807,9 +827,14 @@ class CarDealerGame {
           this.washProgress += dt / 0.9;
           this.ui.showActionProgress(this.washProgress, 'Выставляем…');
           if (this.washProgress >= 1) this.listForSale(near);
-        } else {
-          this.washProgress = 0;
-          this.ui.hideActionProgress();
+        } else if (this.washTarget === near) {
+          this.washProgress = Math.max(0, this.washProgress - dt * 0.5);
+          if (this.washProgress <= 0) {
+            this.washTarget = null;
+            this.ui.hideActionProgress();
+          } else {
+            this.ui.showActionProgress(this.washProgress, 'Выставляем…');
+          }
         }
       } else if (near.status === 'forSale') {
         hint = `В продаже · $${formatMoney(near.askPrice)}`;
@@ -907,14 +932,20 @@ class CarDealerGame {
   }
 
   completeSale(listing, amount) {
-    if (!listing) return;
+    if (!listing || listing.status === 'sold') return;
+    listing.status = 'sold';
+    const pos = listing.mesh?.position?.clone?.() || this.player.position.clone();
     const gained = this.earn(amount, `Продано: ${listing.typeName}`);
     this.state.carsSold += 1;
     this.interstitialSales += 1;
     this.shake = Math.max(this.shake, 0.35);
-    this.spawnParticles(listing.mesh.position.clone().setY(1.3), 0x69f0ae, 28);
+    this.spawnParticles(pos.setY(1.3), 0x69f0ae, 28);
 
-    disposeCar(listing.mesh);
+    const mesh = listing.mesh;
+    listing.mesh = null;
+    disposeCar(mesh);
+    this.buyers?.abortListing(listing.id);
+    this.ui.hideOffer();
     this.listings = this.listings.filter((l) => l.id !== listing.id);
     this.persistListings();
     this.queueSave();
@@ -987,29 +1018,47 @@ class CarDealerGame {
   }
 
   async claimRetention(mult) {
-    if (!this.pendingBonus) {
+    if (this.claimingBonus) return;
+    const bonus = this.pendingBonus;
+    if (!bonus) {
       this.ui.hideRetention();
       return;
     }
-    if (mult === 2) {
-      const ok = await PlatformSDK.showRewarded('retention_x2');
-      if (!ok) {
-        this.ui.toast('Реклама недоступна');
-        return;
+
+    this.claimingBonus = true;
+    const claimBtn = this.ui.els.btnClaimBonus;
+    const claimX2 = this.ui.els.btnClaimBonusX2;
+    if (claimBtn) claimBtn.disabled = true;
+    if (claimX2) claimX2.disabled = true;
+
+    try {
+      if (mult === 2) {
+        const ok = await PlatformSDK.showRewarded('retention_x2');
+        if (!ok) {
+          this.ui.toast('Реклама недоступна');
+          return;
+        }
       }
+      // Snapshot already taken — ignore late/double clicks.
+      if (this.pendingBonus !== bonus) return;
+
+      const amount = bonus.amount * mult;
+      if (bonus.type === 'daily') {
+        this.state.lastDailyClaim = Date.now();
+      }
+      this.pendingBonus = null;
+      this.ui.hideRetention();
+      this.state.money = Math.round(this.state.money + amount);
+      this.ui.setMoney(this.state.money);
+      this.sfx.success();
+      this.ui.floatText(`+$${formatMoney(amount)}`, 0.5, 0.36, 'gain');
+      this.ui.toast(mult === 2 ? 'Бонус x2 получен!' : 'Бонус получен!');
+      this.queueSave();
+    } finally {
+      this.claimingBonus = false;
+      if (claimBtn) claimBtn.disabled = false;
+      if (claimX2) claimX2.disabled = false;
     }
-    const amount = this.pendingBonus.amount * mult;
-    if (this.pendingBonus.type === 'daily') {
-      this.state.lastDailyClaim = Date.now();
-    }
-    this.pendingBonus = null;
-    this.ui.hideRetention();
-    this.state.money = Math.round(this.state.money + amount);
-    this.ui.setMoney(this.state.money);
-    this.sfx.success();
-    this.ui.floatText(`+$${formatMoney(amount)}`, 0.5, 0.36, 'gain');
-    this.ui.toast(mult === 2 ? 'Бонус x2 получен!' : 'Бонус получен!');
-    this.queueSave();
   }
 
   toggleMute() {
@@ -1190,6 +1239,10 @@ class CarDealerGame {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
 
+    // Persist inventory BEFORE tearing down meshes/listings.
+    this.persistListings();
+    void this.saveGame();
+
     for (const { target, type, fn, opts } of this._listeners) {
       target.removeEventListener(type, fn, opts);
     }
@@ -1233,7 +1286,6 @@ class CarDealerGame {
     this.renderer?.dispose();
     this.scene = null;
     PlatformSDK.gameplayStop();
-    this.saveGame();
   }
 }
 

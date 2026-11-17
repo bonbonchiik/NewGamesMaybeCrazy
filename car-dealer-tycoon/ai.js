@@ -186,12 +186,13 @@ export class BuyerAI {
 
   makeOffer(c) {
     if (this.activeOffer) {
-      this.beginLeave(c, false);
+      // Another deal is open — quietly leave without touching the active UI.
+      this.beginLeave(c, false, { silent: true });
       return;
     }
     const listing = c.targetListing;
-    if (!listing || listing.status !== 'forSale') {
-      this.beginLeave(c, false);
+    if (!listing || !listing.mesh || listing.status !== 'forSale') {
+      this.beginLeave(c, false, { silent: true });
       return;
     }
 
@@ -223,6 +224,11 @@ export class BuyerAI {
     let result = { action, success: false, amount: 0, listing: null };
 
     if (action === 'accept') {
+      if (!listing || listing.status !== 'forSale' || !listing.mesh) {
+        this.activeOffer = null;
+        this.beginLeave(customer, false, { silent: true });
+        return { action, success: false, amount: 0, listing, customer, stale: true };
+      }
       result = { action, success: true, amount: offer.amount, listing, customer };
       this.activeOffer = null;
       this.beginLeave(customer, true);
@@ -273,12 +279,27 @@ export class BuyerAI {
     return result;
   }
 
-  beginLeave(c, happy) {
+  beginLeave(c, happy, { silent = false } = {}) {
     if (c.mesh?.userData?.think) c.mesh.userData.think.visible = false;
     c.state = STATE.LEAVE;
     c.leaveDone = false;
-    if (this.activeOffer?.customer === c) this.activeOffer = null;
-    this.onLeave?.(c, happy);
+    const wasActive = this.activeOffer?.customer === c;
+    if (wasActive) this.activeOffer = null;
+    // Only notify UI when this customer owned the open offer (or silent bypass).
+    if (!silent && wasActive) this.onLeave?.(c, happy);
+  }
+
+  /** Invalidate buyers targeting a listing that was just sold/removed. */
+  abortListing(listingId) {
+    if (this.activeOffer?.listing?.id === listingId) {
+      this.activeOffer = null;
+    }
+    for (const c of this.customers) {
+      if (c.targetListing?.id === listingId && c.state !== STATE.LEAVE) {
+        c.targetListing = null;
+        this.beginLeave(c, false, { silent: true });
+      }
+    }
   }
 
   removeCustomer(c) {
