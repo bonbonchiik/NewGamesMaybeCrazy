@@ -270,10 +270,10 @@ class Game {
       keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.code === 'Escape') {
-        if (this._levelUpPaused) {
+        if (this._levelUpPaused || !this.ui.els.levelup?.classList.contains('hidden')) {
           // Free the cursor / dismiss level-up instead of opening the pause menu.
           this.ui.els.levelup?.classList.add('hidden');
-          this.onLevelUpResume();
+          this.clearLevelUpPause();
         } else if (this.state === 'playing') {
           this.pauseGame();
         } else if (this.state === 'paused') {
@@ -414,8 +414,18 @@ class Game {
     void reward;
   }
 
+  clearLevelUpPause() {
+    const wasLevelUp = this._levelUpPaused;
+    this._levelUpPaused = false;
+    // Only unfreeze the sim if we are still in an active round and not in the pause menu.
+    if (wasLevelUp && this.state === 'playing') {
+      this.paused = false;
+      this.clock.getDelta();
+    }
+  }
+
   onLevelUpPause() {
-    if (this.state === 'playing') {
+    if (this.state === 'playing' || this.state === 'paused') {
       this._levelUpPaused = true;
       this.paused = true;
       if (document.pointerLockElement) document.exitPointerLock?.();
@@ -425,12 +435,8 @@ class Game {
   }
 
   onLevelUpResume() {
-    if (this._levelUpPaused && this.state === 'playing') {
-      this._levelUpPaused = false;
-      this.paused = false;
-      this.clock.getDelta();
-      // Do not re-lock the pointer automatically — next canvas click will.
-    }
+    this.clearLevelUpPause();
+    // Do not re-lock the pointer automatically — next canvas click will.
   }
 
   _grantCoins(amount, opts) {
@@ -492,15 +498,21 @@ class Game {
 
   pauseGame() {
     if (this.state !== 'playing') return;
+    // Dismiss level-up if it is open so its pause flag cannot stick after resume.
+    this.ui.els.levelup?.classList.add('hidden');
+    this._levelUpPaused = false;
     this.state = 'paused';
     this.paused = true;
     if (document.pointerLockElement) document.exitPointerLock?.();
+    pointerLocked = false;
     PlatformSDK.gameplayStop();
     this.ui.showPause();
   }
 
   resumeGame() {
     if (this.state !== 'paused') return;
+    this.ui.els.levelup?.classList.add('hidden');
+    this._levelUpPaused = false;
     this.state = 'playing';
     this.paused = false;
     this.clock.getDelta();
