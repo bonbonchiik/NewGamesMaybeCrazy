@@ -115,7 +115,8 @@ export class UI {
       onMove(e);
     };
     const onMove = (e) => {
-      if (active !== null && e.pointerId !== active) return;
+      // Двигаем только при активном нажатии (не на hover)
+      if (active === null || e.pointerId !== active) return;
       const rect = stick.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
@@ -130,7 +131,7 @@ export class UI {
       this.player.mobile.y = dy / maxR;
     };
     const onEnd = (e) => {
-      if (active !== null && e.pointerId !== active) return;
+      if (active === null || e.pointerId !== active) return;
       active = null;
       setKnob(0, 0);
       this.player.mobile.x = 0;

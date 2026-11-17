@@ -82,7 +82,13 @@ export class Player {
   _buildMesh() {
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.55, metalness: 0.1 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2433, roughness: 0.7 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0xffc94a, roughness: 0xffb000, emissiveIntensity: 0.35 });
+    const accent = new THREE.MeshStandardMaterial({
+      color: 0xffc94a,
+      roughness: 0.35,
+      metalness: 0.45,
+      emissive: 0xffb000,
+      emissiveIntensity: 0.35,
+    });
     const skin = new THREE.MeshStandardMaterial({ color: 0xffd3a8, roughness: 0.7 });
 
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.4), bodyMat);
@@ -214,8 +220,10 @@ export class Player {
   }
 
   teleportToBase() {
-    this.position.set(0, 1.2, 0);
+    // Рядом с плавильней на площадке, не в кратер шахты (0,0)
+    this.position.set(5.5, 1.35, 1.2);
     this.velocity.set(0, 0, 0);
+    this.yaw = Math.PI;
     this.jetFuel = 1;
     this.audio?.teleport();
     this.shake = 0.35;

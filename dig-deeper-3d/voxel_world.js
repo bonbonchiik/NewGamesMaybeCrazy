@@ -360,6 +360,8 @@ export class VoxelWorld {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
+      // Старше 256 — только стареют и симулируются, без отрисовки (иначе backlog не умирает)
+      if (alive >= 256) continue;
       const t = 1 - p.age / p.life;
       this.dummy.position.set(p.x, p.y, p.z);
       this.dummy.scale.setScalar(p.scale * t);
@@ -368,9 +370,12 @@ export class VoxelWorld {
       this.particleMesh.setMatrixAt(alive, this.dummy.matrix);
       this.particleMesh.setColorAt(alive, this._color.setHex(p.color));
       alive += 1;
-      if (alive >= 256) break;
     }
     this.particles = this.particles.filter((p) => p.age < p.life);
+    // Жёсткий потолок на случай супер-бура
+    if (this.particles.length > 512) {
+      this.particles.splice(0, this.particles.length - 512);
+    }
     this.particleMesh.count = alive;
     this.particleMesh.instanceMatrix.needsUpdate = true;
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
