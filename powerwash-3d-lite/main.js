@@ -502,10 +502,14 @@ class PowerWashGame {
     const lv = levelFromXp(this.save.xp || 0);
     const quest = getQuest(this.save.questIndex || 0);
     const progress = questProgressValue(quest, this._questStats());
-    const ready = !!this.save.questReady || (quest && progress >= quest.target);
-    if (ready && !this.save.questReady) {
+    const met = !!(quest && progress >= quest.target);
+    // Never re-arm readiness while a claim is in flight — otherwise the just-cleared
+    // completed quest latches questReady true and the next quest becomes free.
+    if (met && !this.save.questReady && !this._claimingQuest) {
       this.save.questReady = true;
       this.audio.playQuest();
+    } else if (!met && !this._claimingQuest) {
+      this.save.questReady = false;
     }
 
     this.ui.setState({
@@ -524,7 +528,7 @@ class PowerWashGame {
       questText: quest?.text || 'Все задания выполнены!',
       questProgress: progress,
       questTarget: quest?.target || 1,
-      questReady: !!this.save.questReady,
+      questReady: !!this.save.questReady && !this._claimingQuest,
       questReward: quest?.reward || 0,
     });
   }
@@ -783,15 +787,16 @@ class PowerWashGame {
       this.ui.fireworks();
 
       this.save.questIndex = (this.save.questIndex || 0) + 1;
+      this.save.questReady = false;
       const next = getQuest(this.save.questIndex);
       if (next?.loop) {
         this.save.moneyEarnedAtQuestStart = this.save.moneyEarned || 0;
       }
       this.ui.toast(`Задание выполнено! +$${reward}`);
-      this._syncUI();
       this.persist(true);
     } finally {
       this._claimingQuest = false;
+      this._syncUI();
     }
   }
 
