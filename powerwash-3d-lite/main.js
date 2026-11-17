@@ -49,6 +49,9 @@ class PowerWashGame {
     this._disposed = false;
     this._bound = [];
     this._sprayPointers = new Set();
+    this._wasTurbo = false;
+    this._turboUiTimer = null;
+    this._pendingRetentionMark = null;
 
     this.hemi = null;
     this.sun = null;
@@ -65,6 +68,7 @@ class PowerWashGame {
       onFinish: () => this.claimFinish(),
       onMute: () => this.toggleMute(),
       onBonusClaim: (amount) => this.claimBonus(amount),
+      onBonusDismiss: () => this.dismissBonus(),
     });
 
     this._initScene();
@@ -78,9 +82,11 @@ class PowerWashGame {
     this._bindInput();
     this._preventBrowserChrome();
 
+    // Retention must run before any persist() that stamps lastVisit,
+    // otherwise offline away-time collapses to ~0.
+    this._maybeShowRetention();
     this.spawnObject(this.save.objectIndex % OBJECT_DEFS.length, true);
     this._syncUI();
-    this._maybeShowRetention();
     if (!this.save.onboarded) this.ui.showOnboarding(true);
 
     this.clock.start();
@@ -339,7 +345,7 @@ class PowerWashGame {
     if (this.completed) on = false;
     this.wash.setSpraying(on);
     if (on) {
-      this.audio.startSpray();
+      void this.audio.startSpray();
       this._markOnboarded();
     } else {
       this.audio.stopSpray();
@@ -377,9 +383,13 @@ class PowerWashGame {
 
   _maybeShowRetention() {
     const bonus = computeRetentionBonus(this.save);
-    this.persist(false);
-    if (!bonus) return;
-    // Defer slightly so first paint is clean
+    if (!bonus) {
+      // No reward path already touched lastVisit inside computeRetentionBonus.
+      PlatformSDK.save(this.save);
+      return;
+    }
+    // Keep original lastVisit until claim/dismiss so mark() owns the stamp.
+    this._pendingRetentionMark = bonus.mark.bind(bonus);
     this._delay(400, () => {
       if (this._disposed) return;
       this.ui.showBonus({
@@ -387,7 +397,6 @@ class PowerWashGame {
         sub: bonus.sub,
         amount: bonus.amount,
       });
-      this._pendingRetentionMark = bonus.mark.bind(bonus);
     });
   }
 
@@ -395,6 +404,8 @@ class PowerWashGame {
     if (this._pendingRetentionMark) {
       this._pendingRetentionMark();
       this._pendingRetentionMark = null;
+    } else {
+      this.save.lastVisit = Date.now();
     }
     this.save.money += amount;
     this.audio.playCoin();
@@ -402,6 +413,13 @@ class PowerWashGame {
     this.ui.floatMoney(amount, window.innerWidth * 0.5, window.innerHeight * 0.35);
     this._syncUI();
     this.persist(true);
+  }
+
+  dismissBonus() {
+    // Closing without claim still advances lastVisit so persist isn't blocked.
+    this._pendingRetentionMark = null;
+    this.save.lastVisit = Date.now();
+    this.persist(false);
   }
 
   spawnObject(index, first = false) {
@@ -476,9 +494,23 @@ class PowerWashGame {
       return;
     }
     this.wash.activateTurbo(60000);
+    this._wasTurbo = true;
     this.shake = 0.2;
     this.ui.toast('Супер-насадка Турбо на 60 сек!');
     this._syncUI();
+    if (this._turboUiTimer) {
+      clearTimeout(this._turboUiTimer);
+      this._timers.delete(this._turboUiTimer);
+    }
+    this._turboUiTimer = setTimeout(() => {
+      this._timers.delete(this._turboUiTimer);
+      this._turboUiTimer = null;
+      if (this._disposed) return;
+      this._wasTurbo = false;
+      this._syncUI();
+      this.ui.toast('Турбо закончилось');
+    }, 60000);
+    this._timers.add(this._turboUiTimer);
   }
 
   async claimFinish() {
@@ -544,7 +576,11 @@ class PowerWashGame {
   }
 
   persist(force) {
-    this.save.lastVisit = Date.now();
+    // Don't stamp lastVisit while a retention bonus is waiting to be claimed,
+    // or offline away-time would be wiped by the next autosave.
+    if (!this._pendingRetentionMark) {
+      this.save.lastVisit = Date.now();
+    }
     PlatformSDK.save(this.save);
     if (force) this._syncUI();
   }
@@ -601,6 +637,12 @@ class PowerWashGame {
 
     this.nozzle.getWorldPosition(this.nozzleWorld);
     const result = this.wash.update(dt, this.nozzleWorld);
+
+    const turboNow = this.wash.isTurboActive();
+    if (turboNow !== this._wasTurbo) {
+      this._wasTurbo = turboNow;
+      this._syncUI();
+    }
 
     if (result.awardedPercent > 0) {
       this._awardPercents(result.awardedPercent);

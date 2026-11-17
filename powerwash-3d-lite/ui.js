@@ -198,8 +198,9 @@ export class AudioBus {
   }
 
   async startSpray() {
+    this._sprayWanted = true;
     await this.ensure();
-    if (this.muted || this.sprayNodes) return;
+    if (!this._sprayWanted || this.muted || this.sprayNodes) return;
     const t = this.ctx.currentTime;
     const bufferSize = 2 * this.ctx.sampleRate;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -224,11 +225,16 @@ export class AudioBus {
     g.connect(this.master);
     noise.start();
     this.sprayNodes = { noise, filter, g };
+
+    // Quick tap: stop may have fired while we were awaiting resume/buffer build.
+    if (!this._sprayWanted) this.stopSpray();
   }
 
   stopSpray() {
+    this._sprayWanted = false;
     if (!this.sprayNodes || !this.ctx) return;
     const { noise, g } = this.sprayNodes;
+    this.sprayNodes = null;
     const t = this.ctx.currentTime;
     try {
       g.gain.cancelScheduledValues(t);
@@ -238,7 +244,6 @@ export class AudioBus {
     } catch (_) {
       /* already stopped */
     }
-    this.sprayNodes = null;
   }
 
   dispose() {
@@ -251,12 +256,13 @@ export class AudioBus {
 }
 
 export class GameUI {
-  constructor({ onUpgrade, onTurbo, onFinish, onMute, onBonusClaim }) {
+  constructor({ onUpgrade, onTurbo, onFinish, onMute, onBonusClaim, onBonusDismiss }) {
     this.onUpgrade = onUpgrade;
     this.onTurbo = onTurbo;
     this.onFinish = onFinish;
     this.onMute = onMute;
     this.onBonusClaim = onBonusClaim;
+    this.onBonusDismiss = onBonusDismiss;
 
     this.els = {
       money: document.getElementById('money-value'),
@@ -313,9 +319,9 @@ export class GameUI {
     add(this.els.muteBtn, 'click', () => this.onMute?.());
     add(this.els.bonusClaim, 'click', () => this._claimBonus(1));
     add(this.els.bonusClaimX2, 'click', () => this._claimBonus(2));
-    add(this.els.bonusClose, 'click', () => this.hideBonus());
+    add(this.els.bonusClose, 'click', () => this.hideBonus(true));
     add(this.els.bonusModal, 'click', (e) => {
-      if (e.target === this.els.bonusModal) this.hideBonus();
+      if (e.target === this.els.bonusModal) this.hideBonus(true);
     });
   }
 
@@ -440,6 +446,9 @@ export class GameUI {
 
   showBonus({ title, sub, amount }) {
     this.pendingBonus = { amount };
+    this._claimingBonus = false;
+    this.els.bonusClaim.disabled = false;
+    this.els.bonusClaimX2.disabled = false;
     this.els.bonusTitle.textContent = title;
     this.els.bonusSub.textContent = sub;
     this.els.bonusAmount.textContent = `+$${amount}`;
@@ -447,25 +456,40 @@ export class GameUI {
     this.els.bonusModal.setAttribute('aria-hidden', 'false');
   }
 
-  hideBonus() {
+  hideBonus(fromDismiss = false) {
+    const hadPending = !!this.pendingBonus;
     this.pendingBonus = null;
+    this._claimingBonus = false;
     this.els.bonusModal.classList.add('hidden');
     this.els.bonusModal.setAttribute('aria-hidden', 'true');
+    if (fromDismiss && hadPending) this.onBonusDismiss?.();
   }
 
   async _claimBonus(mult) {
-    if (!this.pendingBonus) return;
+    if (!this.pendingBonus || this._claimingBonus) return;
+    this._claimingBonus = true;
     const base = this.pendingBonus.amount;
-    if (mult > 1) {
-      const ok = await PlatformSDK.showRewarded('daily_bonus_x2');
-      if (!ok) {
-        this.toast('Реклама недоступна');
-        return;
+    this.pendingBonus = null;
+    this.els.bonusClaim.disabled = true;
+    this.els.bonusClaimX2.disabled = true;
+
+    try {
+      if (mult > 1) {
+        const ok = await PlatformSDK.showRewarded('daily_bonus_x2');
+        if (!ok) {
+          this.pendingBonus = { amount: base };
+          this.els.bonusClaim.disabled = false;
+          this.els.bonusClaimX2.disabled = false;
+          this.toast('Реклама недоступна');
+          return;
+        }
       }
+      const total = Math.floor(base * mult);
+      this.hideBonus();
+      this.onBonusClaim?.(total, mult > 1);
+    } finally {
+      this._claimingBonus = false;
     }
-    const total = Math.floor(base * mult);
-    this.hideBonus();
-    this.onBonusClaim?.(total, mult > 1);
   }
 }
 

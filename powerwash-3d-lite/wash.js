@@ -271,6 +271,8 @@ export class WashSystem {
       entry.texture.needsUpdate = true;
     }
     this._recomputePercent(true);
+    // Prevent wash.update from re-awarding the same percents after an explicit payout.
+    this.lastAwardedPercent = Math.floor(this.cleanPercent);
   }
 
   update(dt, nozzleWorldPos) {
