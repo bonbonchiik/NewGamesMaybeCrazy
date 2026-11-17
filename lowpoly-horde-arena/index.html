@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1f2e" />
+  <meta name="description" content="LowPoly Horde Arena — twin-stick зомби-шутер в браузере" />
+  <title>LowPoly Horde Arena</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" tabindex="0" aria-label="Игровое поле LowPoly Horde Arena"></canvas>
+
+    <button id="btn-mute" class="mute-btn" type="button" aria-label="Выключить звук" title="Звук">SND</button>
+
+    <div id="float-layer" aria-hidden="true"></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-block">
+          <span class="label">ВОЛНА</span>
+          <span id="hud-wave">1</span>
+        </div>
+        <div class="hud-block hp-block">
+          <span class="label">HP</span>
+          <div class="bar"><div id="hud-hp" class="fill hp"></div></div>
+        </div>
+        <div class="hud-block xp-block">
+          <span class="label">XP</span>
+          <div class="bar"><div id="hud-xp" class="fill xp"></div></div>
+          <span id="hud-level">Lv.1</span>
+        </div>
+        <div class="hud-block">
+          <span class="label">МОНЕТЫ</span>
+          <span id="hud-coins">0</span>
+        </div>
+        <div class="hud-block">
+          <span class="label">СЧЁТ</span>
+          <span id="hud-score">0</span>
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <div id="weapon-slot" class="weapon-slot">
+          <span id="weapon-name">Пистолет</span>
+          <span id="weapon-ammo">∞</span>
+        </div>
+        <div id="wave-banner" class="wave-banner hidden"></div>
+        <div id="fps-meter" class="fps-meter">60 FPS</div>
+      </div>
+    </div>
+
+    <div id="onboard-hint" class="onboard hidden">
+      <div class="onboard-card">
+        <div class="onboard-arrow">↓</div>
+        <p><b>WASD</b> — бег · <b>мышь</b> — прицел · <b>ЛКМ</b> — огонь</p>
+        <p class="onboard-mobile">На телефоне: левый стик — ходьба, правый — стрельба</p>
+      </div>
+    </div>
+
+    <div id="mobile-controls" class="hidden">
+      <div id="stick-move" class="stick-zone left">
+        <div class="stick-base"><div class="stick-knob"></div></div>
+        <span class="stick-label">ХОД</span>
+      </div>
+      <div id="stick-aim" class="stick-zone right">
+        <div class="stick-base"><div class="stick-knob"></div></div>
+        <span class="stick-label">ОГОНЬ</span>
+      </div>
+    </div>
+
+    <div id="menu-screen" class="overlay">
+      <div class="panel hero-panel">
+        <p class="brand">LOWPOLY</p>
+        <h1>HORDE ARENA</h1>
+        <p class="tagline">Городской перекрёсток. Волны зомби. Twin-stick выживание.</p>
+        <p class="record">Рекорд: <span id="menu-record">0</span></p>
+        <button id="btn-start" class="btn primary" type="button">ИГРАТЬ</button>
+        <p class="hint">WASD — движение · мышь — прицел · зажать ЛКМ — огонь · 1–5 — оружие</p>
+      </div>
+    </div>
+
+    <div id="daily-screen" class="overlay hidden">
+      <div class="panel daily-panel">
+        <h2>БОНУС</h2>
+        <p class="daily-sub sub">Ежедневный бонус / оффлайн-доход</p>
+        <p id="daily-amount" class="daily-amount">+40 монет</p>
+        <div class="btn-row">
+          <button id="btn-daily-claim" class="btn primary" type="button">ЗАБРАТЬ</button>
+          <button id="btn-daily-x2" class="btn ad" type="button">▶ Забрать x2 за рекламу</button>
+          <button id="btn-daily-close" class="btn ghost" type="button">Позже</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="perk-screen" class="overlay hidden">
+      <div class="panel perk-panel">
+        <h2>ВЫБОР ПЕРКА</h2>
+        <p class="sub">Выбери усиление перед следующей волной</p>
+        <div id="perk-cards" class="perk-cards"></div>
+        <p class="shop-title">Магазин оружия</p>
+        <div id="shop-row" class="shop-row"></div>
+      </div>
+    </div>
+
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="panel">
+        <h2>ТЫ ПАЛ</h2>
+        <p class="go-line">Счёт: <span id="go-score">0</span></p>
+        <p class="go-line">Волна: <span id="go-wave">1</span></p>
+        <p class="go-line record">Рекорд: <span id="go-record">0</span></p>
+        <div class="btn-row">
+          <button id="btn-revive" class="btn ad" type="button">▶ Реклама: Воскрешение + Ядерный взрыв</button>
+          <button id="btn-restart" class="btn primary" type="button">ЗАНОВО</button>
+          <button id="btn-menu" class="btn ghost" type="button">МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ad-toast" class="toast hidden" role="status"></div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
