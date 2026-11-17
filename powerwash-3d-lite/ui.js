@@ -458,18 +458,19 @@ export class GameUI {
 
   hideBonus(fromDismiss = false) {
     const hadPending = !!this.pendingBonus;
+    const wasClaiming = this._claimingBonus;
     this.pendingBonus = null;
-    this._claimingBonus = false;
     this.els.bonusModal.classList.add('hidden');
     this.els.bonusModal.setAttribute('aria-hidden', 'true');
-    if (fromDismiss && hadPending) this.onBonusDismiss?.();
+    // Dismiss during an in-flight rewarded claim must also release retention lock.
+    if (fromDismiss && (hadPending || wasClaiming)) this.onBonusDismiss?.();
+    if (fromDismiss) this._claimingBonus = false;
   }
 
   async _claimBonus(mult) {
     if (!this.pendingBonus || this._claimingBonus) return;
     this._claimingBonus = true;
     const base = this.pendingBonus.amount;
-    this.pendingBonus = null;
     this.els.bonusClaim.disabled = true;
     this.els.bonusClaimX2.disabled = true;
 
@@ -477,15 +478,20 @@ export class GameUI {
       if (mult > 1) {
         const ok = await PlatformSDK.showRewarded('daily_bonus_x2');
         if (!ok) {
-          this.pendingBonus = { amount: base };
-          this.els.bonusClaim.disabled = false;
-          this.els.bonusClaimX2.disabled = false;
-          this.toast('Реклама недоступна');
+          // Modal still open → restore buttons. Closed mid-ad → already dismissed.
+          if (this.pendingBonus) {
+            this.els.bonusClaim.disabled = false;
+            this.els.bonusClaimX2.disabled = false;
+            this.toast('Реклама недоступна');
+          }
           return;
         }
       }
+
       const total = Math.floor(base * mult);
-      this.hideBonus();
+      const stillOpen = !!this.pendingBonus;
+      if (stillOpen) this.hideBonus(false);
+      // Grant even if the player closed the dialog while the ad finished.
       this.onBonusClaim?.(total, mult > 1);
     } finally {
       this._claimingBonus = false;
