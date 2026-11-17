@@ -41,8 +41,9 @@ export class BuyerAI {
     if (!this.activeOffer) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = 5 + Math.random() * 5;
-        this.trySpawn();
+        const base = this._spawnIntervalBase || 7;
+      this.spawnTimer = base + Math.random() * 3;
+      this.trySpawn();
       }
     }
 
@@ -83,12 +84,12 @@ export class BuyerAI {
     this.customers.push(customer);
   }
 
-  /** Force an instant VIP buyer for rewarded ad stub. */
-  spawnVipNow() {
+  /** Force an instant VIP / special buyer. */
+  spawnVipNow(kind = 'normal') {
     const listings = this.getListings().filter((l) => l.status === 'forSale');
     if (!listings.length) return false;
 
-    const mesh = createCustomer(true);
+    const mesh = createCustomer(true, kind);
     mesh.position.set(CUSTOMER_ENTRY.x, 0, CUSTOMER_ENTRY.z);
     this.scene.add(mesh);
     popScaleIn(mesh, 1, 12);
@@ -104,7 +105,7 @@ export class BuyerAI {
       targetListing,
       thinkTimer: 0,
       waitTimer: 0,
-      patience: 20,
+      patience: kind === 'celebrity' ? 28 : 20,
       offer: null,
       leaveDone: false,
       speed: 3.6,
@@ -112,6 +113,10 @@ export class BuyerAI {
     });
     this.spawnTimer = 8;
     return true;
+  }
+
+  setSpawnInterval(seconds) {
+    this._spawnIntervalBase = seconds;
   }
 
   updateCustomer(c, dt) {
@@ -197,7 +202,8 @@ export class BuyerAI {
     }
 
     const ask = listing.askPrice;
-    const bias = c.isVip ? 0.92 : 0.72;
+    const kindBias = c.mesh?.userData?.offerBias || 1;
+    const bias = (c.isVip ? 0.92 : 0.72) * kindBias;
     const jitter = 0.88 + Math.random() * 0.18;
     let offer = Math.round(ask * bias * jitter);
     offer = Math.max(Math.round(listing.buyPrice * 1.05), offer);

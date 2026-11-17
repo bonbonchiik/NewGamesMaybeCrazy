@@ -12,14 +12,29 @@ import {
   createParticleBurst,
   updateParticleBurst,
   popScaleIn,
-  updateScaleAnim
+  updateScaleAnim,
+  animateCarVisuals,
+  animateLot,
+  createGoldenCrate,
+  animateGoldenCrate
 } from './models.js';
 import { BuyerAI } from './ai.js';
 import { GameUI, formatMoney } from './ui.js';
+import {
+  xpForLevel,
+  LEVEL_REWARDS,
+  QUEST_CHAIN,
+  getQuest,
+  pickWeightedEvent,
+  buildUpgradeDefs,
+  sellMultBonus,
+  customerSpawnInterval
+} from './meta.js';
 
 const SAVE_KEY = 'carDealerTycoon_v1';
 const SKY = 0x87b7e0;
 const FOG = 0x9ec5e8;
+const UPGRADE_DEFS = buildUpgradeDefs();
 
 /* -------------------------------------------------------------------------- */
 /* PlatformSDK — single place for ads + persistence (CrazyGames / Yandex)     */
@@ -186,6 +201,18 @@ class SoundSynth {
     this.tone({ freq: 220, dur: 0.16, type: 'sawtooth', gain: 0.08, slide: -80 });
   }
 
+  levelUp() {
+    this.tone({ freq: 392, dur: 0.1, type: 'sine', gain: 0.14 });
+    this.tone({ freq: 523, dur: 0.12, type: 'sine', gain: 0.14, delay: 0.08 });
+    this.tone({ freq: 659, dur: 0.12, type: 'triangle', gain: 0.12, delay: 0.16 });
+    this.tone({ freq: 784, dur: 0.2, type: 'triangle', gain: 0.12, delay: 0.26 });
+  }
+
+  eventFanfare() {
+    this.tone({ freq: 660, dur: 0.1, type: 'square', gain: 0.08, slide: 120 });
+    this.tone({ freq: 880, dur: 0.16, type: 'triangle', gain: 0.1, delay: 0.08 });
+  }
+
   dispose() {
     try { this.ctx?.close(); } catch (_) { /* noop */ }
     this.ctx = null;
@@ -201,77 +228,34 @@ const DEFAULT_STATE = () => ({
   unlockedSlots: 2,
   washSpeedLevel: 0,
   vipLevel: 0,
+  marketingLevel: 0,
+  mechanicLevel: 0,
+  showroomLevel: 0,
+  cafeLevel: 0,
+  securityLevel: 0,
+  detailingLevel: 0,
   carsSold: 0,
   onboardingDone: false,
   lastSeen: Date.now(),
   lastDailyClaim: 0,
   muted: false,
-  listings: []
-});
-
-const UPGRADE_DEFS = [
-  {
-    id: 'slot3',
-    title: 'Слот №3',
-    desc: 'Открывает третье парковочное место.',
-    price: 1800,
-    apply: (s) => { s.unlockedSlots = Math.max(s.unlockedSlots, 3); }
-  },
-  {
-    id: 'slot4',
-    title: 'Слот №4',
-    desc: 'Открывает четвёртое парковочное место.',
-    price: 3200,
-    requires: 'slot3',
-    apply: (s) => { s.unlockedSlots = Math.max(s.unlockedSlots, 4); }
-  },
-  {
-    id: 'slot5',
-    title: 'Слот №5',
-    desc: 'Открывает пятое парковочное место.',
-    price: 5200,
-    requires: 'slot4',
-    apply: (s) => { s.unlockedSlots = Math.max(s.unlockedSlots, 5); }
-  },
-  {
-    id: 'slot6',
-    title: 'Слот №6',
-    desc: 'Открывает все 6 мест на площадке.',
-    price: 8000,
-    requires: 'slot5',
-    apply: (s) => { s.unlockedSlots = 6; }
-  },
-  {
-    id: 'wash1',
-    title: 'Быстрая мойка I',
-    desc: 'Мойка и ремонт на 30% быстрее.',
-    price: 1500,
-    apply: (s) => { s.washSpeedLevel = Math.max(s.washSpeedLevel, 1); }
-  },
-  {
-    id: 'wash2',
-    title: 'Быстрая мойка II',
-    desc: 'Мойка ещё быстрее (−50% времени).',
-    price: 4000,
-    requires: 'wash1',
-    apply: (s) => { s.washSpeedLevel = Math.max(s.washSpeedLevel, 2); }
-  },
-  {
-    id: 'vip1',
-    title: 'VIP-клиенты',
-    desc: 'Чаще приходят VIP с щедрыми офферами.',
-    price: 2500,
-    apply: (s) => { s.vipLevel = Math.max(s.vipLevel, 1); }
-  },
-  {
-    id: 'vip2',
-    title: 'VIP-клуб',
-    desc: 'Ещё больше VIP и лучший торг.',
-    price: 6000,
-    requires: 'vip1',
-    apply: (s) => { s.vipLevel = Math.max(s.vipLevel, 2); }
+  listings: [],
+  // Meta progression (backward-compatible defaults for old saves)
+  level: 1,
+  xp: 0,
+  questIndex: 0,
+  questProgress: 0,
+  graphicsQuality: 'high',
+  stats: {
+    moneyEarned: 0,
+    buys: 0,
+    washes: 0,
+    upgradesBought: 0,
+    haggleWins: 0,
+    crates: 0,
+    vipSales: 0
   }
-];
+});
 
 /* -------------------------------------------------------------------------- */
 /* Game                                                                       */
@@ -293,13 +277,22 @@ class CarDealerGame {
     this.washTarget = null;
 
     this.doubleProfitUntil = 0;
+    this.flashSaleUntil = 0;
     this.particles = [];
     this.shake = 0;
     this.clock = new THREE.Clock();
     this.raf = 0;
     this.running = false;
+    this.playing = false;
+    this.paused = false;
+    this.menuOrbit = true;
+    this.orbitAngle = 0;
     this.saveTimer = 0;
     this.interstitialSales = 0;
+    this.eventTimer = 8 + Math.random() * 6;
+    this.activeCrate = null;
+    this.claimingBonus = false;
+    this.claimingQuest = false;
 
     this._listeners = [];
     this._intervals = [];
@@ -314,6 +307,7 @@ class CarDealerGame {
 
     try {
       this.setupRenderer();
+      this.applyQuality(this.state.graphicsQuality || 'high');
       this.setupScene();
       this.setupLights();
       this.setupPlayer();
@@ -335,14 +329,13 @@ class CarDealerGame {
       getListings: () => this.listings,
       onOffer: (payload) => this.onBuyerOffer(payload),
       onLeave: (customer) => {
-        // Hide offer UI only when the leaving customer owned the open deal.
         if (!this.buyers?.activeOffer || this.buyers.activeOffer.customer === customer) {
           this.ui.hideOffer();
         }
       },
       vipChance: 0.08 + this.state.vipLevel * 0.12
     });
-    this.claimingBonus = false;
+    this.buyers.enabled = false;
 
     this.ui.bind();
     this.bindUIEvents();
@@ -352,17 +345,58 @@ class CarDealerGame {
     this.ui.setMoney(this.state.money);
     this.ui.setMute(this.state.muted);
     this.sfx.setMuted(this.state.muted);
+    this.refreshXPUI();
+    this.refreshQuestUI();
+    this.ui.setQualityButtons(this.state.graphicsQuality || 'high');
     this.ui.hideLoading();
+    this.ui.showStart();
 
+    this.running = true;
+    this.clock.start();
+    this.raf = requestAnimationFrame(this.boundLoop);
+  }
+
+  beginPlay() {
+    if (this.playing) return;
+    this.playing = true;
+    this.paused = false;
+    this.menuOrbit = false;
+    this.buyers.enabled = true;
+    this.ui.hideStart();
+    this.ui.hidePause();
+    this.refreshQuestUI();
     this.maybeShowRetention();
     if (!this.state.onboardingDone) {
       this.ui.showOnboarding('Открой «Купить» и закажи первую машину');
     }
-
-    this.running = true;
-    this.clock.start();
     PlatformSDK.gameplayStart();
-    this.raf = requestAnimationFrame(this.boundLoop);
+    void this.sfx.resume();
+    this.sfx.click();
+  }
+
+  setPaused(paused) {
+    if (!this.playing) return;
+    this.paused = paused;
+    if (paused) {
+      this.ui.showPause();
+      this.ui.setQualityButtons(this.state.graphicsQuality || 'high');
+      PlatformSDK.gameplayStop();
+      this.saveGame();
+    } else {
+      this.ui.hidePause();
+      PlatformSDK.gameplayStart();
+    }
+  }
+
+  applyQuality(quality) {
+    const high = quality !== 'low';
+    this.state.graphicsQuality = high ? 'high' : 'low';
+    if (!this.renderer) return;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+    this.renderer.shadowMap.enabled = high;
+    if (this.sun) this.sun.castShadow = high;
+    this.ui.setQualityButtons(this.state.graphicsQuality);
+    this.queueSave();
   }
 
   setupRenderer() {
@@ -490,7 +524,13 @@ class CarDealerGame {
   }
 
   bindUIEvents() {
+    this.ui.on('play', () => this.beginPlay());
+    this.ui.on('pause', () => this.setPaused(true));
+    this.ui.on('resume', () => this.setPaused(false));
+    this.ui.on('quality', (q) => this.applyQuality(q));
+
     this.ui.on('openMenu', (menu) => {
+      if (!this.playing || this.paused) return;
       void this.sfx.resume();
       this.sfx.click();
       if (!this.state.onboardingDone && menu === 'buy') {
@@ -508,15 +548,19 @@ class CarDealerGame {
     });
     this.ui.on('ad', (kind) => { void this.handleAd(kind); });
     this.ui.on('claimBonus', (mult) => { void this.claimRetention(mult); });
+    this.ui.on('claimQuest', (mult) => { void this.claimQuest(mult); });
   }
 
   bindInput() {
     const onKey = (e, down) => {
       const k = e.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'ц', 'ф', 'ы', 'в', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'e', 'у'].includes(k)) {
+      if (['w', 'a', 's', 'd', 'ц', 'ф', 'ы', 'в', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'e', 'у', 'escape', 'p'].includes(k)) {
         e.preventDefault();
       }
       this.keys[k] = down;
+      if (down && (k === 'escape' || k === 'p')) {
+        if (this.playing) this.setPaused(!this.paused);
+      }
       if (down && (k === 'e' || k === 'у')) this.actionHeld = true;
       if (!down && (k === 'e' || k === 'у')) this.actionHeld = false;
       if (down) this.sfx.resume();
@@ -620,9 +664,12 @@ class CarDealerGame {
   /* ---- menus / economy ---- */
 
   catalogPrices() {
+    const flash = performance.now() < this.flashSaleUntil;
     return CAR_TYPES.map((t) => {
-      const price = Math.round((t.buyMin + t.buyMax) / 2);
-      return { ...t, price };
+      let price = Math.round((t.buyMin + t.buyMax) / 2);
+      if (flash) price = Math.round(price * 0.75);
+      const locked = (this.state.level || 1) < (t.minLevel || 1);
+      return { ...t, price, locked };
     });
   }
 
@@ -632,14 +679,20 @@ class CarDealerGame {
   }
 
   openBuy() {
-    this.ui.openBuyMenu(this.catalogPrices(), this.state.money, (typeId) => this.buyCar(typeId));
+    this.ui.openBuyMenu(
+      this.catalogPrices(),
+      this.state.money,
+      (typeId) => this.buyCar(typeId),
+      performance.now() < this.flashSaleUntil
+    );
   }
 
   openUpgrades() {
     const list = UPGRADE_DEFS.map((u) => {
       const owned = this.ownedUpgrades.has(u.id) || this.isUpgradeEffectOwned(u.id);
-      const locked = u.requires ? !this.ownedUpgrades.has(u.requires) && !this.isUpgradeEffectOwned(u.requires) : false;
-      return { ...u, owned, locked };
+      const reqLocked = u.requires ? !this.ownedUpgrades.has(u.requires) && !this.isUpgradeEffectOwned(u.requires) : false;
+      const lvlLocked = (this.state.level || 1) < (u.minLevel || 1);
+      return { ...u, owned, locked: reqLocked || lvlLocked };
     });
     this.ui.openUpgradesMenu(list, this.state.money, (id) => this.buyUpgrade(id));
   }
@@ -651,8 +704,18 @@ class CarDealerGame {
     if (id === 'slot6') return this.state.unlockedSlots >= 6;
     if (id === 'wash1') return this.state.washSpeedLevel >= 1;
     if (id === 'wash2') return this.state.washSpeedLevel >= 2;
+    if (id === 'wash3') return this.state.washSpeedLevel >= 3;
     if (id === 'vip1') return this.state.vipLevel >= 1;
     if (id === 'vip2') return this.state.vipLevel >= 2;
+    if (id === 'vip3') return this.state.vipLevel >= 3;
+    if (id === 'marketing1') return (this.state.marketingLevel || 0) >= 1;
+    if (id === 'marketing2') return (this.state.marketingLevel || 0) >= 2;
+    if (id === 'mechanic1') return (this.state.mechanicLevel || 0) >= 1;
+    if (id === 'mechanic2') return (this.state.mechanicLevel || 0) >= 2;
+    if (id === 'showroom') return (this.state.showroomLevel || 0) >= 1;
+    if (id === 'cafe') return (this.state.cafeLevel || 0) >= 1;
+    if (id === 'security') return (this.state.securityLevel || 0) >= 1;
+    if (id === 'detailing') return (this.state.detailingLevel || 0) >= 1;
     return false;
   }
 
@@ -667,7 +730,12 @@ class CarDealerGame {
   buyCar(typeId) {
     const type = CAR_TYPES.find((t) => t.id === typeId);
     if (!type) return;
-    // Charge the same price shown in the buy menu (catalog midpoint).
+    if ((this.state.level || 1) < (type.minLevel || 1)) {
+      this.ui.toast(`Нужен уровень ${type.minLevel}`);
+      this.sfx.fail();
+      return;
+    }
+    // Charge the same price shown in the buy menu (catalog midpoint / flash).
     const price = this.listedPriceFor(typeId);
     if (price == null) return;
     if (this.state.money < price) {
@@ -710,6 +778,9 @@ class CarDealerGame {
       arriveT: 0
     };
     this.listings.push(listing);
+    this.state.stats.buys = (this.state.stats.buys || 0) + 1;
+    this.addQuestProgress('buy_cars', 1);
+    this.addXP(18);
     this.ui.toast(`${type.name} едет на слот #${slotIndex + 1}`);
     this.ui.floatText(`-$${formatMoney(price)}`, 0.5, 0.35, 'spend');
     this.spawnParticles(mesh.position.clone().setY(1), 0xff8a65);
@@ -740,6 +811,9 @@ class CarDealerGame {
     this.spend(def.price);
     this.ownedUpgrades.add(id);
     def.apply(this.state);
+    this.state.stats.upgradesBought = (this.state.stats.upgradesBought || 0) + 1;
+    this.addQuestProgress('buy_upgrades', 1);
+    this.addXP(35);
     this.sfx.upgrade();
     this.ui.toast(`Куплено: ${def.title}`);
     this.ui.floatText(def.title, 0.5, 0.38, 'info');
@@ -760,6 +834,8 @@ class CarDealerGame {
     let gain = Math.round(amount);
     if (performance.now() < this.doubleProfitUntil) gain *= 2;
     this.state.money = Math.round(this.state.money + gain);
+    this.state.stats.moneyEarned = (this.state.stats.moneyEarned || 0) + gain;
+    this.addQuestProgress('earn_money', gain);
     this.ui.setMoney(this.state.money);
     this.sfx.coin();
     this.ui.floatText(`+$${formatMoney(gain)}`, 0.5, 0.4, 'gain');
@@ -768,11 +844,114 @@ class CarDealerGame {
     return gain;
   }
 
+  /* ---- XP / quests ---- */
+
+  refreshXPUI() {
+    const need = xpForLevel(this.state.level || 1);
+    this.ui.setXP(this.state.level || 1, this.state.xp || 0, need);
+  }
+
+  addXP(amount) {
+    if (!amount) return;
+    this.state.xp = (this.state.xp || 0) + amount;
+    let leveled = false;
+    while (this.state.xp >= xpForLevel(this.state.level || 1)) {
+      this.state.xp -= xpForLevel(this.state.level || 1);
+      this.state.level = (this.state.level || 1) + 1;
+      leveled = true;
+      this.onLevelUp(this.state.level);
+    }
+    this.refreshXPUI();
+    this.addQuestProgress('reach_level', 0);
+    if (leveled) this.queueSave();
+  }
+
+  onLevelUp(level) {
+    this.sfx.levelUp();
+    const reward = LEVEL_REWARDS[level] || { money: 300 + level * 150, note: 'Новый уровень!' };
+    this.state.money = Math.round(this.state.money + reward.money);
+    this.ui.setMoney(this.state.money);
+    this.ui.toast(`Уровень ${level}! +$${formatMoney(reward.money)} · ${reward.note}`);
+    this.ui.floatText(`LVL ${level}`, 0.5, 0.32, 'info');
+    this.spawnParticles(this.player.position.clone().setY(1.6), 0xffd54f, 36);
+    this.spawnParticles(this.player.position.clone().setY(1.2), 0x69f0ae, 28);
+    this.shake = Math.max(this.shake, 0.45);
+  }
+
+  refreshQuestUI() {
+    const q = getQuest(this.state.questIndex || 0);
+    if (!q) {
+      this.ui.updateQuest({ quest: null });
+      return;
+    }
+    const progress = this.getQuestProgressValue(q);
+    this.state.questProgress = progress;
+    this.ui.updateQuest({
+      quest: q,
+      index: this.state.questIndex || 0,
+      total: QUEST_CHAIN.length,
+      progress,
+      complete: progress >= q.target
+    });
+  }
+
+  getQuestProgressValue(q) {
+    const s = this.state.stats || {};
+    switch (q.type) {
+      case 'buy_cars': return s.buys || 0;
+      case 'wash_cars': return s.washes || 0;
+      case 'sell_cars': return this.state.carsSold || 0;
+      case 'earn_money': return s.moneyEarned || 0;
+      case 'buy_upgrades': return s.upgradesBought || 0;
+      case 'haggle_wins': return s.haggleWins || 0;
+      case 'reach_level': return this.state.level || 1;
+      case 'crates': return s.crates || 0;
+      case 'vip_sales': return s.vipSales || 0;
+      default: return this.state.questProgress || 0;
+    }
+  }
+
+  addQuestProgress() {
+    // Quests are derived from cumulative stats — refresh UI only.
+    this.refreshQuestUI();
+  }
+
+  async claimQuest(mult = 1) {
+    if (this.claimingQuest) return;
+    const q = getQuest(this.state.questIndex || 0);
+    if (!q) return;
+    if (this.getQuestProgressValue(q) < q.target) return;
+
+    this.claimingQuest = true;
+    try {
+      if (mult === 2) {
+        const ok = await PlatformSDK.showRewarded('quest_x2');
+        if (!ok) {
+          this.ui.toast('Реклама недоступна');
+          return;
+        }
+      }
+      const reward = q.reward * mult;
+      this.state.money = Math.round(this.state.money + reward);
+      this.ui.setMoney(this.state.money);
+      this.addXP(q.xp * (mult === 2 ? 1.5 : 1));
+      this.sfx.success();
+      this.ui.floatText(`+$${formatMoney(reward)}`, 0.72, 0.28, 'gain');
+      this.ui.toast(`Задание выполнено! +$${formatMoney(reward)}`);
+      this.state.questIndex = (this.state.questIndex || 0) + 1;
+      this.refreshQuestUI();
+      this.queueSave();
+    } finally {
+      this.claimingQuest = false;
+    }
+  }
+
   /* ---- wash / action ---- */
 
   washDuration() {
     const base = 2.4;
-    const mult = this.state.washSpeedLevel === 0 ? 1 : this.state.washSpeedLevel === 1 ? 0.7 : 0.5;
+    const lvl = this.state.washSpeedLevel || 0;
+    const mult = lvl === 0 ? 1 : lvl === 1 ? 0.7 : lvl === 2 ? 0.5 : 0.35;
     return base * mult;
   }
 
@@ -859,10 +1038,16 @@ class CarDealerGame {
     listing.dirt = 0;
     setCarDirt(listing.mesh, 0);
     const mult = 1.5 + Math.random() * 0.5;
-    listing.askPrice = Math.round(listing.buyPrice * Math.max(listing.sellMult * 0.92, mult));
+    const bonus = sellMultBonus(this.state);
+    listing.askPrice = Math.round(
+      listing.buyPrice * Math.max(listing.sellMult * 0.92, mult) * bonus
+    );
     this.washProgress = 0;
     this.washTarget = null;
     this.ui.hideActionProgress();
+    this.state.stats.washes = (this.state.stats.washes || 0) + 1;
+    this.addQuestProgress('wash_cars', 1);
+    this.addXP(22);
     this.sfx.success();
     this.ui.toast(`Готово! Цена продажи ~$${formatMoney(listing.askPrice)}`);
     this.spawnParticles(listing.mesh.position.clone().setY(1.2), 0x4fc3f7, 22);
@@ -903,7 +1088,7 @@ class CarDealerGame {
     if (!result) return;
 
     if (action === 'accept' && result.success) {
-      this.completeSale(result.listing, result.amount);
+      this.completeSale(result.listing, result.amount, { customer: result.customer, vip: result.customer?.isVip });
       this.ui.hideOffer();
       return;
     }
@@ -914,6 +1099,9 @@ class CarDealerGame {
         return;
       }
       if (result.success) {
+        this.state.stats.haggleWins = (this.state.stats.haggleWins || 0) + 1;
+        this.addQuestProgress('haggle_wins', 1);
+        this.addXP(12);
         this.sfx.success();
         this.ui.toast(result.message);
         this.ui.showOffer(this.buyers.activeOffer);
@@ -931,12 +1119,19 @@ class CarDealerGame {
     }
   }
 
-  completeSale(listing, amount) {
+  completeSale(listing, amount, meta = {}) {
     if (!listing || listing.status === 'sold') return;
     listing.status = 'sold';
     const pos = listing.mesh?.position?.clone?.() || this.player.position.clone();
     const gained = this.earn(amount, `Продано: ${listing.typeName}`);
     this.state.carsSold += 1;
+    this.addQuestProgress('sell_cars', 1);
+    this.addXP(40);
+    if (meta.vip || meta.customer?.isVip) {
+      this.state.stats.vipSales = (this.state.stats.vipSales || 0) + 1;
+      this.addQuestProgress('vip_sales', 1);
+      this.addXP(15);
+    }
     this.interstitialSales += 1;
     this.shake = Math.max(this.shake, 0.35);
     this.spawnParticles(pos.setY(1.3), 0x69f0ae, 28);
@@ -956,6 +1151,91 @@ class CarDealerGame {
     }
 
     void gained;
+  }
+
+  /* ---- world events ---- */
+
+  updateEvents(dt) {
+    if (!this.playing || this.paused) return;
+    this.eventTimer -= dt;
+    if (this.eventTimer <= 0) {
+      this.eventTimer = 45 + Math.random() * 15;
+      this.triggerRandomEvent();
+    }
+    if (this.activeCrate) {
+      animateGoldenCrate(this.activeCrate, dt);
+      updateScaleAnim(this.activeCrate, dt);
+      const d = this.player.position.distanceTo(this.activeCrate.position);
+      if (d < 1.6) this.collectCrate();
+    }
+    // sync buyer spawn cadence with showroom upgrades
+    this.buyers?.setSpawnInterval?.(customerSpawnInterval(this.state));
+  }
+
+  triggerRandomEvent() {
+    const ev = pickWeightedEvent();
+    this.sfx.eventFanfare();
+    this.ui.showEventBanner(ev.title, ev.desc);
+
+    if (ev.id === 'gold_rush') {
+      this.doubleProfitUntil = Math.max(this.doubleProfitUntil, performance.now() + 20000);
+      this.shake = Math.max(this.shake, 0.2);
+      return;
+    }
+    if (ev.id === 'flash_sale') {
+      this.flashSaleUntil = performance.now() + 25000;
+      this.ui.toast('Закупка −25% на 25 сек!');
+      return;
+    }
+    if (ev.id === 'golden_crate') {
+      this.spawnCrate();
+      return;
+    }
+    if (ev.id === 'rare_collector') {
+      const ok = this.buyers.spawnVipNow('collector');
+      this.ui.toast(ok ? 'Коллекционер ищет авто!' : 'Нужен авто в продаже');
+      return;
+    }
+    if (ev.id === 'celebrity') {
+      const ok = this.buyers.spawnVipNow('celebrity');
+      this.ui.toast(ok ? 'Звезда на площадке!' : 'Нужен авто в продаже');
+    }
+  }
+
+  spawnCrate() {
+    if (this.activeCrate) {
+      this.scene.remove(this.activeCrate);
+      this.activeCrate = null;
+    }
+    const crate = createGoldenCrate();
+    crate.position.set(
+      (Math.random() - 0.5) * 14,
+      0.15,
+      (Math.random() - 0.5) * 12
+    );
+    this.scene.add(crate);
+    this.activeCrate = crate;
+    this.spawnParticles(crate.position.clone().setY(1), 0xffd54f, 20);
+  }
+
+  collectCrate() {
+    if (!this.activeCrate) return;
+    const payout = 400 + Math.round(Math.random() * 700) + (this.state.level || 1) * 40;
+    const mesh = this.activeCrate;
+    this.activeCrate = null;
+    mesh.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => { m.map?.dispose(); m.dispose(); });
+      }
+    });
+    mesh.parent?.remove(mesh);
+    this.state.stats.crates = (this.state.stats.crates || 0) + 1;
+    this.addQuestProgress('crates', 1);
+    this.addXP(30);
+    this.earn(payout, `Золотой ящик! +$${formatMoney(payout)}`);
+    this.shake = Math.max(this.shake, 0.3);
   }
 
   /* ---- ads / retention / mute ---- */
@@ -992,9 +1272,10 @@ class CarDealerGame {
     const lastDaily = this.state.lastDailyClaim || 0;
     const dailyAvailable = new Date(lastDaily).toDateString() !== dayKey;
 
-    // Offline income: ~$4 per minute, capped 8 hours
+    // Offline income: ~$4/min (+security), capped 8 hours
     const offlineMinutes = Math.min(awayMs / 60000, 8 * 60);
-    const offlineEarn = Math.floor(offlineMinutes * 4);
+    const rate = 4 + ((this.state.securityLevel || 0) >= 1 ? 3 : 0);
+    const offlineEarn = Math.floor(offlineMinutes * rate);
 
     if (awayMs > 90_000 && offlineEarn >= 50) {
       this.pendingBonus = { type: 'offline', amount: offlineEarn };
@@ -1084,6 +1365,20 @@ class CarDealerGame {
   }
 
   updateCamera(dt) {
+    if (this.menuOrbit && !this.playing) {
+      this.orbitAngle += dt * 0.22;
+      const r = 16;
+      const target = new THREE.Vector3(
+        Math.sin(this.orbitAngle) * r,
+        9.5,
+        Math.cos(this.orbitAngle) * r
+      );
+      this.camera.position.lerp(target, 1 - Math.exp(-2.2 * dt));
+      this.camLook.set(0, 1.2, 0);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
     const target = this.player.position.clone().add(this.camOffset);
     this.camera.position.lerp(target, 1 - Math.exp(-4 * dt));
 
@@ -1165,6 +1460,13 @@ class CarDealerGame {
     this.ui.setBoost(left > 0 ? left : 0);
   }
 
+  updateWorldVisuals(dt) {
+    animateLot(this.lot, dt);
+    for (const listing of this.listings) {
+      if (listing.mesh) animateCarVisuals(listing.mesh, dt, !!listing.arriving);
+    }
+  }
+
   /* ---- save / load ---- */
 
   persistListings() {
@@ -1200,7 +1502,12 @@ class CarDealerGame {
       return;
     }
     this.isReturningPlayer = true;
-    this.state = { ...DEFAULT_STATE(), ...data };
+    const defaults = DEFAULT_STATE();
+    this.state = {
+      ...defaults,
+      ...data,
+      stats: { ...defaults.stats, ...(data.stats || {}) }
+    };
     this.ownedUpgrades = new Set(data.ownedUpgrades || []);
     // reconstruct ownership from effects for older saves
     UPGRADE_DEFS.forEach((u) => {
@@ -1215,13 +1522,21 @@ class CarDealerGame {
     this.raf = requestAnimationFrame(this.boundLoop);
     const dt = Math.min(0.05, this.clock.getDelta());
 
-    this.updatePlayer(dt);
-    this.updateArrivals(dt);
-    this.updateInteraction(dt);
-    this.buyers.update(dt);
+    if (this.playing && !this.paused) {
+      this.updatePlayer(dt);
+      this.updateArrivals(dt);
+      this.updateInteraction(dt);
+      this.buyers.update(dt);
+      this.updateEvents(dt);
+      this.updateBoostHud();
+    } else if (!this.playing) {
+      // idle ambience on start screen
+      animateLot(this.lot, dt);
+    }
+
+    this.updateWorldVisuals(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
-    this.updateBoostHud();
 
     if (this.saveTimer > 0) {
       this.saveTimer -= dt;

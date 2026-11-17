@@ -6,13 +6,33 @@ const BODY_COLORS = [
   '#ad1457', '#283593'
 ];
 
+/**
+ * 18 vehicles across 4 tiers. `body` maps to procedural body template.
+ * minLevel gates catalog unlock via player level.
+ */
 export const CAR_TYPES = [
-  { id: 'sedan', name: 'Седан', buyMin: 900, buyMax: 1400, sellMult: 1.7 },
-  { id: 'hatchback', name: 'Хэтчбек', buyMin: 700, buyMax: 1100, sellMult: 1.65 },
-  { id: 'jeep', name: 'Джип', buyMin: 1400, buyMax: 2100, sellMult: 1.8 },
-  { id: 'pickup', name: 'Пикап', buyMin: 1200, buyMax: 1800, sellMult: 1.75 },
-  { id: 'sportscar', name: 'Спорткар', buyMin: 2200, buyMax: 3200, sellMult: 1.95 },
-  { id: 'van', name: 'Фургон', buyMin: 1000, buyMax: 1600, sellMult: 1.6 }
+  // Tier 1 — Эконом
+  { id: 'hatchback', name: 'Хэтчбек', body: 'hatchback', buyMin: 700, buyMax: 1100, sellMult: 1.65, tier: 1, minLevel: 1 },
+  { id: 'sedan', name: 'Седан', body: 'sedan', buyMin: 900, buyMax: 1400, sellMult: 1.7, tier: 1, minLevel: 1 },
+  { id: 'compact', name: 'Компакт', body: 'hatchback', buyMin: 650, buyMax: 980, sellMult: 1.6, tier: 1, minLevel: 1 },
+  { id: 'van', name: 'Фургон', body: 'van', buyMin: 1000, buyMax: 1600, sellMult: 1.6, tier: 1, minLevel: 1 },
+  { id: 'wagon', name: 'Универсал', body: 'wagon', buyMin: 950, buyMax: 1450, sellMult: 1.68, tier: 1, minLevel: 1 },
+  // Tier 2 — Комфорт
+  { id: 'pickup', name: 'Пикап', body: 'pickup', buyMin: 1200, buyMax: 1800, sellMult: 1.75, tier: 2, minLevel: 2 },
+  { id: 'jeep', name: 'Джип', body: 'jeep', buyMin: 1400, buyMax: 2100, sellMult: 1.8, tier: 2, minLevel: 2 },
+  { id: 'crossover', name: 'Кроссовер', body: 'jeep', buyMin: 1600, buyMax: 2300, sellMult: 1.78, tier: 2, minLevel: 2 },
+  { id: 'minivan', name: 'Минивэн', body: 'van', buyMin: 1500, buyMax: 2200, sellMult: 1.7, tier: 2, minLevel: 2 },
+  { id: 'taxi', name: 'Такси', body: 'sedan', buyMin: 1100, buyMax: 1700, sellMult: 1.72, tier: 2, minLevel: 2, accent: '#f9a825' },
+  // Tier 3 — Премиум
+  { id: 'sportscar', name: 'Спорткар', body: 'sportscar', buyMin: 2200, buyMax: 3200, sellMult: 1.95, tier: 3, minLevel: 4 },
+  { id: 'coupe', name: 'Купе', body: 'coupe', buyMin: 2400, buyMax: 3400, sellMult: 1.9, tier: 3, minLevel: 4 },
+  { id: 'luxury_suv', name: 'Люкс-SUV', body: 'jeep', buyMin: 2800, buyMax: 4000, sellMult: 1.88, tier: 3, minLevel: 4 },
+  { id: 'muscle', name: 'Маслкар', body: 'muscle', buyMin: 2600, buyMax: 3800, sellMult: 1.92, tier: 3, minLevel: 4 },
+  { id: 'convertible', name: 'Кабриолет', body: 'convertible', buyMin: 3000, buyMax: 4200, sellMult: 1.95, tier: 3, minLevel: 5 },
+  // Tier 4 — Эксклюзив
+  { id: 'supercar', name: 'Суперкар', body: 'supercar', buyMin: 5200, buyMax: 7800, sellMult: 2.15, tier: 4, minLevel: 6 },
+  { id: 'roadster', name: 'Родстер', body: 'roadster', buyMin: 4800, buyMax: 7000, sellMult: 2.1, tier: 4, minLevel: 6 },
+  { id: 'limo', name: 'Лимузин', body: 'limo', buyMin: 6000, buyMax: 9000, sellMult: 2.05, tier: 4, minLevel: 7 }
 ];
 
 export const SLOT_POSITIONS = [
@@ -110,22 +130,30 @@ function bodyDims(type) {
     case 'jeep': return { w: 1.75, h: 0.7, l: 3.3, cabinH: 0.75, cabinL: 1.7, cabinZ: -0.1 };
     case 'pickup': return { w: 1.7, h: 0.6, l: 3.6, cabinH: 0.65, cabinL: 1.15, cabinZ: 0.55 };
     case 'sportscar': return { w: 1.7, h: 0.4, l: 3.5, cabinH: 0.4, cabinL: 1.4, cabinZ: -0.1 };
+    case 'supercar': return { w: 1.85, h: 0.36, l: 3.7, cabinH: 0.34, cabinL: 1.25, cabinZ: -0.05 };
+    case 'coupe': return { w: 1.68, h: 0.45, l: 3.4, cabinH: 0.42, cabinL: 1.35, cabinZ: -0.05 };
+    case 'muscle': return { w: 1.78, h: 0.48, l: 3.65, cabinH: 0.42, cabinL: 1.4, cabinZ: -0.1 };
+    case 'convertible': return { w: 1.7, h: 0.38, l: 3.45, cabinH: 0.22, cabinL: 1.1, cabinZ: 0.05 };
+    case 'roadster': return { w: 1.65, h: 0.34, l: 3.3, cabinH: 0.2, cabinL: 1.0, cabinZ: 0.1 };
+    case 'wagon': return { w: 1.65, h: 0.58, l: 3.7, cabinH: 0.62, cabinL: 2.1, cabinZ: -0.25 };
+    case 'limo': return { w: 1.7, h: 0.55, l: 5.2, cabinH: 0.55, cabinL: 3.4, cabinZ: -0.2 };
     case 'van': return { w: 1.8, h: 0.85, l: 3.7, cabinH: 0.85, cabinL: 2.5, cabinZ: -0.15 };
     default: return { w: 1.65, h: 0.55, l: 3.5, cabinH: 0.55, cabinL: 1.7, cabinZ: -0.15 };
   }
 }
 
 /**
- * Procedural low-poly car with dirt/scratch canvas texture.
+ * Procedural low-poly car with dirt/scratch canvas texture + body detailing.
  */
 export function createCarMesh(typeId = 'sedan', options = {}) {
   const type = CAR_TYPES.find((t) => t.id === typeId) || CAR_TYPES[0];
-  const color = options.color || pick(BODY_COLORS);
+  const bodyKey = type.body || type.id;
+  const color = options.color || type.accent || pick(BODY_COLORS);
   const dirt = options.dirt ?? rand(0.55, 0.95);
   const group = new THREE.Group();
   group.name = `car-${type.id}`;
 
-  const dims = bodyDims(type.id);
+  const dims = bodyDims(bodyKey);
   const paint = createPaintTexture(color, dirt);
   const bodyMat = new THREE.MeshStandardMaterial({
     map: paint,
@@ -139,12 +167,23 @@ export function createCarMesh(typeId = 'sedan', options = {}) {
     roughness: 0.15,
     metalness: 0.4
   });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.85, roughness: 0.25 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.7 });
 
+  const ride = 0.45 + (bodyKey === 'jeep' || bodyKey === 'van' ? 0.12 : 0);
   const body = new THREE.Mesh(new THREE.BoxGeometry(dims.w, dims.h, dims.l), bodyMat);
-  body.position.y = 0.45 + (type.id === 'jeep' || type.id === 'van' ? 0.12 : 0);
+  body.position.y = ride;
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
+
+  // Front / rear bumpers
+  const bumperF = new THREE.Mesh(new THREE.BoxGeometry(dims.w * 0.95, 0.16, 0.22), dark);
+  bumperF.position.set(0, ride - dims.h * 0.25, dims.l * 0.5);
+  group.add(bumperF);
+  const bumperR = bumperF.clone();
+  bumperR.position.z = -dims.l * 0.5;
+  group.add(bumperR);
 
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(dims.w * 0.9, dims.cabinH, dims.cabinL),
@@ -155,14 +194,27 @@ export function createCarMesh(typeId = 'sedan', options = {}) {
   group.add(cabin);
 
   const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(dims.w * 0.82, dims.cabinH * 0.7, 0.08),
+    new THREE.BoxGeometry(dims.w * 0.82, Math.max(0.12, dims.cabinH * 0.7), 0.08),
     glassMat
   );
   windshield.position.set(0, cabin.position.y + 0.05, cabin.position.z + dims.cabinL * 0.42);
   windshield.rotation.x = -0.25;
   group.add(windshield);
 
-  if (type.id === 'pickup') {
+  // Side mirrors
+  [-1, 1].forEach((side) => {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.18), chrome);
+    mirror.position.set(side * dims.w * 0.55, cabin.position.y, cabin.position.z + dims.cabinL * 0.25);
+    group.add(mirror);
+  });
+
+  // Exhaust
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.25, 8), chrome);
+  exhaust.rotation.x = Math.PI / 2;
+  exhaust.position.set(dims.w * 0.28, 0.18, -dims.l * 0.5 - 0.05);
+  group.add(exhaust);
+
+  if (bodyKey === 'pickup') {
     const bed = new THREE.Mesh(
       new THREE.BoxGeometry(dims.w * 0.92, 0.28, 1.35),
       new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.8 })
@@ -172,17 +224,42 @@ export function createCarMesh(typeId = 'sedan', options = {}) {
     group.add(bed);
   }
 
-  if (type.id === 'sportscar') {
+  if (bodyKey === 'sportscar' || bodyKey === 'supercar' || bodyKey === 'muscle') {
     const spoiler = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.08, 0.35),
-      new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.5 })
+      new THREE.BoxGeometry(dims.w * 0.75, 0.08, 0.35),
+      dark
     );
-    spoiler.position.set(0, body.position.y + 0.35, -1.55);
+    spoiler.position.set(0, cabin.position.y + 0.15, -dims.l * 0.42);
     group.add(spoiler);
+    const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.06), dark);
+    strutL.position.set(-0.4, spoiler.position.y - 0.12, spoiler.position.z);
+    group.add(strutL);
+    const strutR = strutL.clone();
+    strutR.position.x = 0.4;
+    group.add(strutR);
   }
 
+  if (bodyKey === 'limo') {
+    // Extra side windows
+    for (const z of [-0.6, 0.4, 1.2]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.45), glassMat);
+      win.position.set(dims.w * 0.46, cabin.position.y, z);
+      group.add(win);
+    }
+  }
+
+  // Soft ground blob shadow
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(dims.l * 0.28, 16),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  shadow.scale.set(dims.w / 1.4, 1, 1);
+  group.add(shadow);
+
   const wheelY = 0.28;
-  const wheelZ = dims.l * 0.32;
+  const wheelZ = Math.min(dims.l * 0.32, dims.l * 0.5 - 0.4);
   const wheelX = dims.w * 0.52;
   const wheels = [
     addWheel(group, -wheelX, wheelY, wheelZ),
@@ -190,10 +267,16 @@ export function createCarMesh(typeId = 'sedan', options = {}) {
     addWheel(group, -wheelX, wheelY, -wheelZ),
     addWheel(group, wheelX, wheelY, -wheelZ)
   ];
+  if (bodyKey === 'limo') {
+    wheels.push(
+      addWheel(group, -wheelX, wheelY, 0),
+      addWheel(group, wheelX, wheelY, 0)
+    );
+  }
 
   const lightGeo = new THREE.BoxGeometry(0.22, 0.12, 0.08);
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff59d, emissive: 0xffecb3, emissiveIntensity: 0.4 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xb71c1c, emissiveIntensity: 0.35 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff59d, emissive: 0xffecb3, emissiveIntensity: 0.55 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xb71c1c, emissiveIntensity: 0.45 });
   [-0.45, 0.45].forEach((ox) => {
     const h = new THREE.Mesh(lightGeo, headMat);
     h.position.set(ox, body.position.y, dims.l * 0.5);
@@ -203,19 +286,39 @@ export function createCarMesh(typeId = 'sedan', options = {}) {
     group.add(t);
   });
 
+  // Roof antenna / detail
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 5), chrome);
+  antenna.position.set(-dims.w * 0.2, cabin.position.y + dims.cabinH * 0.55 + 0.15, cabin.position.z);
+  group.add(antenna);
+
   group.userData = {
     typeId: type.id,
     typeName: type.name,
+    tier: type.tier || 1,
     color,
     dirt,
     bodyMat,
     paint,
     wheels,
-    sellMult: type.sellMult
+    sellMult: type.sellMult,
+    bobPhase: Math.random() * Math.PI * 2,
+    shadow
   };
 
   group.scale.setScalar(0.001);
   return group;
+}
+
+/** Subtle idle bob + wheel spin while moving (call from game loop). */
+export function animateCarVisuals(carGroup, dt, moving = false) {
+  if (!carGroup?.userData) return;
+  const ud = carGroup.userData;
+  ud.bobPhase = (ud.bobPhase || 0) + dt * (moving ? 10 : 2.2);
+  const bob = Math.sin(ud.bobPhase) * (moving ? 0.025 : 0.01);
+  carGroup.position.y = bob;
+  if (ud.wheels && moving) {
+    for (const w of ud.wheels) w.rotation.x += dt * 8;
+  }
 }
 
 export function setCarDirt(carGroup, dirt) {
@@ -257,10 +360,26 @@ export function createPlayer() {
   torso.castShadow = true;
   g.add(torso);
 
+  // Collar / badge
+  const badge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.14, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.6, emissive: 0xffa000, emissiveIntensity: 0.2 })
+  );
+  badge.position.set(0.16, 1.35, 0.18);
+  g.add(badge);
+
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skin);
   head.position.y = 1.72;
   head.castShadow = true;
   g.add(head);
+
+  // Eyes
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x212121 });
+  [-0.08, 0.08].forEach((x) => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), eyeMat);
+    eye.position.set(x, 1.74, 0.2);
+    g.add(eye);
+  });
 
   const hair = new THREE.Mesh(
     new THREE.BoxGeometry(0.4, 0.12, 0.4),
@@ -289,7 +408,24 @@ export function createPlayer() {
   rightLeg.castShadow = true;
   g.add(rightLeg);
 
-  g.userData = { leftArm, rightArm, leftLeg, rightLeg, walkPhase: 0 };
+  // Shoes
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1a237e });
+  [-0.16, 0.16].forEach((x) => {
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32), shoeMat);
+    shoe.position.set(x, 0.08, 0.04);
+    g.add(shoe);
+  });
+
+  // Blob shadow
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.45, 12),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  g.add(shadow);
+
+  g.userData = { leftArm, rightArm, leftLeg, rightLeg, walkPhase: 0, bobPhase: 0 };
   return g;
 }
 
@@ -309,13 +445,20 @@ export function animateHumanoid(group, speed, dt) {
   ud.rightLeg.rotation.x = -swing;
   ud.leftArm.rotation.x = -swing * 0.7;
   ud.rightArm.rotation.x = swing * 0.7;
+  // Soft vertical bounce while walking
+  ud.bobPhase = (ud.bobPhase || 0) + dt * speed * 10;
+  group.position.y = Math.abs(Math.sin(ud.bobPhase)) * 0.04;
 }
 
-export function createCustomer(isVip = false) {
+export function createCustomer(isVip = false, kind = 'normal') {
   const g = new THREE.Group();
-  g.name = isVip ? 'vip-customer' : 'customer';
+  const rare = kind === 'collector' || kind === 'celebrity';
+  g.name = isVip || rare ? 'vip-customer' : 'customer';
 
-  const shirtColor = isVip ? 0xffc107 : pick([0xe53935, 0x43a047, 0x1e88e5, 0x8e24aa, 0xffffff]);
+  const shirtColor = kind === 'celebrity' ? 0xe91e63
+    : kind === 'collector' ? 0x7c4dff
+      : isVip ? 0xffc107
+        : pick([0xe53935, 0x43a047, 0x1e88e5, 0x8e24aa, 0xffffff]);
   const skin = new THREE.MeshStandardMaterial({ color: pick([0xffcc80, 0xffab91, 0xd7ccc8, 0x8d6e63]) });
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.8 });
@@ -329,6 +472,12 @@ export function createCustomer(isVip = false) {
   head.position.y = 1.62;
   head.castShadow = true;
   g.add(head);
+
+  [-0.07, 0.07].forEach((x) => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+    eye.position.set(x, 1.64, 0.18);
+    g.add(eye);
+  });
 
   const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), shirt);
   leftArm.position.set(-0.36, 1.1, 0);
@@ -344,18 +493,32 @@ export function createCustomer(isVip = false) {
   rightLeg.position.set(0.14, 0.38, 0);
   g.add(rightLeg);
 
-  if (isVip) {
+  if (isVip || rare) {
     const crown = new THREE.Mesh(
       new THREE.ConeGeometry(0.16, 0.22, 5),
-      new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.7, roughness: 0.3, emissive: 0xffa000, emissiveIntensity: 0.25 })
+      new THREE.MeshStandardMaterial({
+        color: kind === 'celebrity' ? 0xff80ab : 0xffd54f,
+        metalness: 0.7,
+        roughness: 0.3,
+        emissive: kind === 'celebrity' ? 0xc2185b : 0xffa000,
+        emissiveIntensity: 0.3
+      })
     );
     crown.position.y = 1.92;
     g.add(crown);
   }
 
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.4, 12),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  g.add(shadow);
+
   const think = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: createEmojiTexture('💭'),
+      map: createEmojiTexture(kind === 'collector' ? '💎' : kind === 'celebrity' ? '⭐' : '💭'),
       transparent: true,
       depthTest: false
     })
@@ -366,10 +529,53 @@ export function createCustomer(isVip = false) {
   g.add(think);
 
   g.userData = {
-    leftArm, rightArm, leftLeg, rightLeg, walkPhase: 0, think, isVip, scaleAnim: 0
+    leftArm, rightArm, leftLeg, rightLeg, walkPhase: 0, bobPhase: 0,
+    think, isVip: isVip || rare, kind, scaleAnim: 0, offerBias: kind === 'collector' ? 1.15 : kind === 'celebrity' ? 1.25 : 1
   };
   g.scale.setScalar(0.001);
   return g;
+}
+
+export function createGoldenCrate() {
+  const g = new THREE.Group();
+  g.name = 'golden-crate';
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.55, 0.7),
+    new THREE.MeshStandardMaterial({
+      color: 0xffc107, metalness: 0.7, roughness: 0.3,
+      emissive: 0xff8f00, emissiveIntensity: 0.35
+    })
+  );
+  box.position.y = 0.35;
+  box.castShadow = true;
+  g.add(box);
+  const lid = new THREE.Mesh(
+    new THREE.BoxGeometry(0.78, 0.12, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0xffecb3, metalness: 0.8, roughness: 0.25 })
+  );
+  lid.position.y = 0.66;
+  g.add(lid);
+  const glow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.9, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.35, depthWrite: false })
+  );
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = 0.03;
+  g.add(glow);
+  g.userData = { spin: 0, bob: Math.random() * Math.PI * 2, glow };
+  popScaleIn(g, 1, 12);
+  return g;
+}
+
+export function animateGoldenCrate(crate, dt) {
+  if (!crate?.userData) return;
+  crate.userData.spin += dt * 1.6;
+  crate.userData.bob += dt * 3;
+  crate.rotation.y = crate.userData.spin;
+  crate.position.y = 0.15 + Math.sin(crate.userData.bob) * 0.12;
+  if (crate.userData.glow) {
+    crate.userData.glow.material.opacity = 0.25 + Math.sin(crate.userData.bob * 2) * 0.15;
+  }
 }
 
 function createEmojiTexture(emoji) {
@@ -453,6 +659,24 @@ export function createDealershipLot(unlockedSlots = 2) {
   washArch.position.set(WASH_ZONE.x, 1.4, WASH_ZONE.z);
   root.add(washArch);
 
+  // Rotating wash brushes
+  const brushes = [];
+  [-0.9, 0.9].forEach((ox) => {
+    const brush = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.35, 1.6, 10),
+      new THREE.MeshStandardMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.55, roughness: 0.4 })
+    );
+    brush.position.set(WASH_ZONE.x + ox, 1.0, WASH_ZONE.z);
+    root.add(brush);
+    brushes.push(brush);
+  });
+  root.userData.washBrushes = brushes;
+
+  // Traffic cones near wash
+  for (const [cx, cz] of [[-11.5, 4], [-11.5, 7], [-7.5, 4]]) {
+    root.add(makeCone(cx, cz));
+  }
+
   const washSign = makeSign('МОЙКА / РЕМОНТ', 0x0288d1);
   washSign.position.set(WASH_ZONE.x, 2.6, WASH_ZONE.z - 2.4);
   root.add(washSign);
@@ -526,7 +750,103 @@ export function createDealershipLot(unlockedSlots = 2) {
     });
   });
 
+  // Street lamps
+  const lamps = [];
+  for (const [lx, lz] of [[-10, 10], [10, 10], [-10, -8], [10, -8], [0, -12]]) {
+    const lamp = makeLamp(lx, lz);
+    root.add(lamp);
+    lamps.push(lamp);
+  }
+  root.userData.lamps = lamps;
+
+  // Billboard
+  const billboard = makeBillboard();
+  billboard.position.set(-12.5, 0, 2);
+  root.add(billboard);
+
+  // Oil stains / puddles
+  for (let i = 0; i < 5; i++) {
+    const puddle = new THREE.Mesh(
+      new THREE.CircleGeometry(0.4 + Math.random() * 0.5, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1a237e, transparent: true, opacity: 0.25, roughness: 0.15, metalness: 0.4 })
+    );
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.position.set(rand(-8, 8), 0.025, rand(-6, 8));
+    root.add(puddle);
+  }
+
   return root;
+}
+
+export function animateLot(lot, dt) {
+  if (!lot?.userData?.washBrushes) return;
+  for (const b of lot.userData.washBrushes) {
+    b.rotation.y += dt * 3.5;
+  }
+}
+
+function makeCone(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.22, 0.55, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.6 })
+  );
+  cone.position.y = 0.28;
+  cone.castShadow = true;
+  g.add(cone);
+  const stripe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.2, 0.08, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffffff })
+  );
+  stripe.position.y = 0.32;
+  g.add(stripe);
+  return g;
+}
+
+function makeLamp(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0x546e7a, metalness: 0.5 })
+  );
+  pole.position.y = 1.6;
+  g.add(pole);
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.12, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0x37474f })
+  );
+  head.position.y = 3.25;
+  g.add(head);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xfff59d, emissive: 0xffecb3, emissiveIntensity: 0.8 })
+  );
+  bulb.position.y = 3.12;
+  g.add(bulb);
+  return g;
+}
+
+function makeBillboard() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 4.5, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x78909c, metalness: 0.4 })
+  );
+  pole.position.y = 2.25;
+  g.add(pole);
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.8, 0.15),
+    new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.5 })
+  );
+  board.position.y = 4.2;
+  board.castShadow = true;
+  g.add(board);
+  const sign = makeSign('ЛУЧШИЕ ЦЕНЫ!', 0x0d47a1);
+  sign.position.set(0, 4.2, 0.12);
+  g.add(sign);
+  return g;
 }
 
 function makeSign(text, color) {

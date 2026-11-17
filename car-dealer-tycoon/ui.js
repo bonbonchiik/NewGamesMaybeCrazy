@@ -1,6 +1,8 @@
 /**
- * UI layer: menus, HUD, floating texts, onboarding, retention modal.
+ * UI layer: menus, HUD, floating texts, onboarding, retention, quests, start/pause.
  */
+
+import { TIER_NAMES } from './meta.js';
 
 export class GameUI {
   constructor(root = document) {
@@ -33,12 +35,35 @@ export class GameUI {
       btnClaimBonus: root.getElementById('btn-claim-bonus'),
       btnClaimBonusX2: root.getElementById('btn-claim-bonus-x2'),
       btnMute: root.getElementById('btn-mute'),
+      btnPause: root.getElementById('btn-pause'),
       loading: root.getElementById('loading'),
-      moneyPill: root.getElementById('money-pill')
+      moneyPill: root.getElementById('money-pill'),
+      hud: root.getElementById('hud'),
+      mobileControls: root.getElementById('mobile-controls'),
+      levelValue: root.getElementById('level-value'),
+      xpFill: root.getElementById('xp-fill'),
+      xpLabel: root.getElementById('xp-label'),
+      questCard: root.getElementById('quest-card'),
+      questText: root.getElementById('quest-text'),
+      questIndex: root.getElementById('quest-index'),
+      questProgressFill: root.getElementById('quest-progress-fill'),
+      questProgressLabel: root.getElementById('quest-progress-label'),
+      questClaimRow: root.getElementById('quest-claim-row'),
+      btnQuestClaim: root.getElementById('btn-quest-claim'),
+      btnQuestClaimX2: root.getElementById('btn-quest-claim-x2'),
+      eventBanner: root.getElementById('event-banner'),
+      eventBannerTitle: root.getElementById('event-banner-title'),
+      eventBannerDesc: root.getElementById('event-banner-desc'),
+      startScreen: root.getElementById('start-screen'),
+      btnPlay: root.getElementById('btn-play'),
+      pauseOverlay: root.getElementById('pause-overlay'),
+      btnResume: root.getElementById('btn-resume'),
+      btnPauseMute: root.getElementById('btn-pause-mute')
     };
 
     this.handlers = {};
     this.toastTimer = null;
+    this.bannerTimer = null;
     this.currentMenu = null;
     this._bound = [];
   }
@@ -60,13 +85,26 @@ export class GameUI {
     this._on(this.els.btnHaggle, 'click', () => this.emit('offer', 'haggle'));
     this._on(this.els.btnReject, 'click', () => this.emit('offer', 'reject'));
     this._on(this.els.btnMute, 'click', () => this.emit('mute'));
+    this._on(this.els.btnPause, 'click', () => this.emit('pause'));
+    this._on(this.els.btnResume, 'click', () => this.emit('resume'));
+    this._on(this.els.btnPauseMute, 'click', () => this.emit('mute'));
     this._on(this.els.btnClaimBonus, 'click', () => this.emit('claimBonus', 1));
     this._on(this.els.btnClaimBonusX2, 'click', () => this.emit('claimBonus', 2));
+    this._on(this.els.btnQuestClaim, 'click', () => this.emit('claimQuest', 1));
+    this._on(this.els.btnQuestClaimX2, 'click', () => this.emit('claimQuest', 2));
+    this._on(this.els.btnPlay, 'click', () => this.emit('play'));
 
     this.els.bottomNav?.querySelectorAll('.nav-btn').forEach((btn) => {
       this._on(btn, 'click', () => {
         const menu = btn.getAttribute('data-menu');
         this.emit('openMenu', menu);
+      });
+    });
+
+    this.root.querySelectorAll('.q-btn').forEach((btn) => {
+      this._on(btn, 'click', () => {
+        const q = btn.getAttribute('data-quality');
+        this.emit('quality', q);
       });
     });
   }
@@ -83,11 +121,43 @@ export class GameUI {
     }
     this._bound.length = 0;
     if (this.toastTimer) clearTimeout(this.toastTimer);
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
     this.handlers = {};
   }
 
   hideLoading() {
     if (this.els.loading) this.els.loading.hidden = true;
+  }
+
+  setGameplayVisible(visible) {
+    const hide = !visible;
+    if (this.els.hud) this.els.hud.hidden = hide;
+    if (this.els.mobileControls) this.els.mobileControls.hidden = hide;
+    if (this.els.bottomNav) this.els.bottomNav.hidden = hide;
+  }
+
+  showStart() {
+    if (this.els.startScreen) this.els.startScreen.hidden = false;
+    this.setGameplayVisible(false);
+  }
+
+  hideStart() {
+    if (this.els.startScreen) this.els.startScreen.hidden = true;
+    this.setGameplayVisible(true);
+  }
+
+  showPause() {
+    if (this.els.pauseOverlay) this.els.pauseOverlay.hidden = false;
+  }
+
+  hidePause() {
+    if (this.els.pauseOverlay) this.els.pauseOverlay.hidden = true;
+  }
+
+  setQualityButtons(quality) {
+    this.root.querySelectorAll('.q-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-quality') === quality);
+    });
   }
 
   setMoney(value) {
@@ -96,6 +166,15 @@ export class GameUI {
       this.els.moneyPill.classList.remove('pulse-money');
       void this.els.moneyPill.offsetWidth;
       this.els.moneyPill.classList.add('pulse-money');
+    }
+  }
+
+  setXP(level, xp, need) {
+    if (this.els.levelValue) this.els.levelValue.textContent = String(level);
+    if (this.els.xpLabel) this.els.xpLabel.textContent = `${Math.floor(xp)}/${need}`;
+    if (this.els.xpFill) {
+      const pct = need > 0 ? Math.min(100, (xp / need) * 100) : 0;
+      this.els.xpFill.style.width = `${pct}%`;
     }
   }
 
@@ -113,7 +192,9 @@ export class GameUI {
     if (!this.els.btnMute) return;
     this.els.btnMute.textContent = muted ? '🔇' : '🔊';
     this.els.btnMute.classList.toggle('muted', muted);
-    this.els.btnMute.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+    if (this.els.btnPauseMute) {
+      this.els.btnPauseMute.textContent = muted ? 'Звук: выкл' : 'Звук: вкл';
+    }
   }
 
   showHint(text) {
@@ -139,9 +220,12 @@ export class GameUI {
 
   showOffer({ customer, offer, listing }) {
     if (!this.els.offerPanel) return;
-    const vip = customer?.isVip ? ' (VIP)' : '';
+    const kind = customer?.mesh?.userData?.kind;
+    const tag = kind === 'celebrity' ? ' (⭐ Звезда)'
+      : kind === 'collector' ? ' (💎 Коллекционер)'
+        : customer?.isVip ? ' (VIP)' : '';
     this.els.offerText.textContent =
-      `Клиент${vip} предлагает $${formatMoney(offer.amount)} за ${listing.typeName} ` +
+      `Клиент${tag} предлагает $${formatMoney(offer.amount)} за ${listing.typeName} ` +
       `(ваша цена $${formatMoney(offer.ask)}).`;
     this.els.btnHaggle.disabled = !!offer.haggleUsed;
     this.els.offerPanel.hidden = false;
@@ -196,25 +280,56 @@ export class GameUI {
     if (this.els.retentionOverlay) this.els.retentionOverlay.hidden = true;
   }
 
-  openBuyMenu(catalog, money, onBuy) {
+  updateQuest({ quest, index, total, progress, complete }) {
+    if (!this.els.questCard) return;
+    if (!quest) {
+      this.els.questCard.hidden = true;
+      return;
+    }
+    this.els.questCard.hidden = false;
+    this.els.questCard.classList.toggle('complete', !!complete);
+    this.els.questText.textContent = quest.text;
+    this.els.questIndex.textContent = `${index + 1}/${total}`;
+    const pct = Math.min(100, (progress / quest.target) * 100);
+    this.els.questProgressFill.style.width = `${pct}%`;
+    this.els.questProgressLabel.textContent = `${Math.min(progress, quest.target)}/${quest.target}`;
+    this.els.questClaimRow.hidden = !complete;
+  }
+
+  showEventBanner(title, desc, ms = 3200) {
+    if (!this.els.eventBanner) return;
+    this.els.eventBanner.hidden = false;
+    this.els.eventBannerTitle.textContent = title;
+    this.els.eventBannerDesc.textContent = desc;
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => {
+      this.els.eventBanner.hidden = true;
+    }, ms);
+  }
+
+  openBuyMenu(catalog, money, onBuy, flashSale = false) {
     const rows = catalog.map((item) => {
-      const can = money >= item.price;
+      const locked = item.locked;
+      const can = !locked && money >= item.price;
+      const tier = TIER_NAMES[item.tier] || '';
       return `
         <div class="list-item">
           <div>
             <strong>${item.name}</strong>
-            <span class="badge">${item.id}</span>
+            <span class="badge">${tier}</span>
+            ${locked ? '<span class="badge locked">LVL ' + item.minLevel + '</span>' : ''}
+            ${flashSale && !locked ? '<span class="badge vip">−25%</span>' : ''}
           </div>
           <button type="button" class="btn ${can ? 'btn-ok' : ''}" data-buy="${item.id}" ${can ? '' : 'disabled'}>
             $${formatMoney(item.price)}
           </button>
-          <div class="meta">Подержанный авто. После мойки цена вырастет в ${item.sellMult.toFixed(1)}×</div>
+          <div class="meta">После сервиса ×${item.sellMult.toFixed(2)} · ${locked ? 'Откроется с уровнем' : 'Подержанный авто'}</div>
         </div>`;
     }).join('');
 
     this.els.menuContent.innerHTML = `
       <h2>Закупка авто</h2>
-      <p class="sub">Закажите машину — она приедет на свободный слот.</p>
+      <p class="sub">${flashSale ? '🔥 Аукцион: скидка 25% на закупку!' : 'Закажите машину — она приедет на свободный слот.'}</p>
       <div class="list">${rows}</div>`;
 
     this.els.menuContent.querySelectorAll('[data-buy]').forEach((btn) => {
@@ -226,12 +341,12 @@ export class GameUI {
   openUpgradesMenu(upgrades, money, onBuy) {
     const rows = upgrades.map((u) => {
       const owned = u.owned;
-      const can = !owned && money >= u.price;
+      const can = !owned && !u.locked && money >= u.price;
       return `
         <div class="list-item">
           <div>
             <strong>${u.title}</strong>
-            ${owned ? '<span class="badge">Куплено</span>' : u.locked ? '<span class="badge locked">Закрыто</span>' : ''}
+            ${owned ? '<span class="badge">Куплено</span>' : u.locked ? '<span class="badge locked">LVL ' + (u.minLevel || '?') + '</span>' : ''}
           </div>
           <button type="button" class="btn ${can ? 'btn-warn' : ''}" data-up="${u.id}"
             ${owned || u.locked || !can ? 'disabled' : ''}>
@@ -243,7 +358,7 @@ export class GameUI {
 
     this.els.menuContent.innerHTML = `
       <h2>Улучшения</h2>
-      <p class="sub">Расширяйте площадку и ускоряйте сервис.</p>
+      <p class="sub">Расширяйте площадку, маркетинг и сервис.</p>
       <div class="list">${rows}</div>`;
 
     this.els.menuContent.querySelectorAll('[data-up]').forEach((btn) => {
@@ -287,7 +402,7 @@ export class GameUI {
 
   refreshOpenMenu(kind, payload) {
     if (this.currentMenu !== kind) return;
-    if (kind === 'buy') this.openBuyMenu(payload.catalog, payload.money, payload.onBuy);
+    if (kind === 'buy') this.openBuyMenu(payload.catalog, payload.money, payload.onBuy, payload.flashSale);
     if (kind === 'upgrades') this.openUpgradesMenu(payload.upgrades, payload.money, payload.onBuy);
   }
 }
