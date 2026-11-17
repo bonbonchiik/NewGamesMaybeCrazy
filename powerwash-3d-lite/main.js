@@ -96,7 +96,7 @@ class PowerWashGame {
       onResume: () => this.resumeGame(),
       onToMenu: () => this.returnToMenu(),
       onQuality: (q) => this.setQuality(q),
-      onQuestClaim: () => this.claimQuest(),
+      onQuestClaim: (mult) => this.claimQuest(mult),
       onLevelUpOk: () => {},
     });
 
@@ -882,10 +882,10 @@ class PowerWashGame {
   }
 
   _spawnRareJob() {
-    // Interrupt current object with a temporary rare rocket if unlocked, else gold suv boost
     const level = this._playerLevel();
-    const rare = OBJECT_DEFS.find((d) => d.rare && d.minLevel <= level) || OBJECT_DEFS.find((d) => d.id === 'rocket');
+    const rare = OBJECT_DEFS.find((d) => d.rare && (d.minLevel || 1) <= level);
     if (!rare) {
+      // Locked rares: fall back to income burst instead of swapping the current job.
       this._startGoldRush();
       return;
     }
@@ -893,7 +893,6 @@ class PowerWashGame {
     this.ui.showEventBanner(`✨ Редкий заказ: ${rare.name}!`);
     const idx = OBJECT_DEFS.findIndex((d) => d.id === rare.id);
     this.spawnObject(idx);
-    // Boost reward temporarily via gold mul short burst
     this.goldMulUntil = Math.max(this.goldMulUntil, performance.now() + 12000);
   }
 

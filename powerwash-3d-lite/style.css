@@ -724,7 +724,12 @@ button, input, textarea {
   pointer-events: none !important;
 }
 
-#hud:not(.hud-hidden),
+/* Keep #hud itself non-blocking so canvas spray/orbit still receive clicks. */
+#hud:not(.hud-hidden) {
+  opacity: 1;
+  pointer-events: none;
+}
+
 #spray-btn:not(.hud-hidden),
 #side-panel:not(.hud-hidden),
 #quest-card:not(.hud-hidden) {
