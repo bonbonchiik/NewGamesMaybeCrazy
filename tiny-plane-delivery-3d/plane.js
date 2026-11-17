@@ -1,80 +1,90 @@
 import * as THREE from 'three';
 
-/** Plane catalog — balanced for early upgrades (~30–40s first buy). */
+/** Expanded fleet — unlockLevel gates hangar tiers. */
 export const PLANES = [
   {
-    id: 'cropduster',
-    name: 'Кукурузник',
-    emoji: '🌾',
+    id: 'cropduster', name: 'Кукурузник', emoji: '🌾',
     desc: 'Лёгкий старт. Отзывчивый и экономичный.',
-    price: 0,
-    color: 0xf2d24b,
-    accent: 0xe85d3a,
-    maxSpeed: 38,
-    accel: 18,
-    turn: 1.55,
-    lift: 1.1,
-    fuelUse: 0.55,
-    mass: 1,
-    propeller: true,
-    engines: 1,
-    style: 'prop',
+    price: 0, unlockLevel: 1, color: 0xf2d24b, accent: 0xe85d3a,
+    maxSpeed: 38, accel: 18, turn: 1.55, lift: 1.1, fuelUse: 0.55, mass: 1,
+    propeller: true, engines: 1, style: 'prop',
   },
   {
-    id: 'seaplane',
-    name: 'Гидроплан',
-    emoji: '🛟',
+    id: 'seaplane', name: 'Гидроплан', emoji: '🛟',
     desc: 'Стабильнее над водой, чуть быстрее.',
-    price: 180,
-    color: 0x5ec8ff,
-    accent: 0xffffff,
-    maxSpeed: 44,
-    accel: 20,
-    turn: 1.4,
-    lift: 1.15,
-    fuelUse: 0.6,
-    mass: 1.05,
-    propeller: true,
-    engines: 1,
-    style: 'sea',
+    price: 180, unlockLevel: 1, color: 0x5ec8ff, accent: 0xffffff,
+    maxSpeed: 44, accel: 20, turn: 1.4, lift: 1.15, fuelUse: 0.6, mass: 1.05,
+    propeller: true, engines: 1, style: 'sea',
   },
   {
-    id: 'cargo',
-    name: 'Грузовой',
-    emoji: '📦',
+    id: 'mailbird', name: 'Почтовый', emoji: '✉️',
+    desc: 'Юркий моноплан для коротких рейсов.',
+    price: 260, unlockLevel: 2, color: 0xff8a5b, accent: 0x2d3436,
+    maxSpeed: 46, accel: 22, turn: 1.65, lift: 1.05, fuelUse: 0.58, mass: 0.95,
+    propeller: true, engines: 1, style: 'sport', rewardMul: 1.08,
+  },
+  {
+    id: 'biplane', name: 'Биплан', emoji: '🎪',
+    desc: 'Два крыла — король трюков.',
+    price: 340, unlockLevel: 2, color: 0xff5e7a, accent: 0xffe66d,
+    maxSpeed: 42, accel: 19, turn: 1.85, lift: 1.2, fuelUse: 0.62, mass: 1,
+    propeller: true, engines: 1, style: 'biplane', rewardMul: 1.1,
+  },
+  {
+    id: 'cargo', name: 'Грузовой', emoji: '📦',
     desc: 'Двухмоторник. Больше награда за рейс.',
-    price: 480,
-    color: 0x6b8f71,
-    accent: 0xd4c27a,
-    maxSpeed: 48,
-    accel: 16,
-    turn: 1.15,
-    lift: 1.2,
-    fuelUse: 0.72,
-    mass: 1.35,
-    propeller: true,
-    engines: 2,
-    style: 'cargo',
-    rewardMul: 1.25,
+    price: 480, unlockLevel: 3, color: 0x6b8f71, accent: 0xd4c27a,
+    maxSpeed: 48, accel: 16, turn: 1.15, lift: 1.2, fuelUse: 0.72, mass: 1.35,
+    propeller: true, engines: 2, style: 'cargo', rewardMul: 1.25,
   },
   {
-    id: 'jet',
-    name: 'Реактивный',
-    emoji: '🚀',
+    id: 'medevac', name: 'Медэвак', emoji: '⛑️',
+    desc: 'Спасательный: бонус к топливу в воздухе.',
+    price: 620, unlockLevel: 3, color: 0xffffff, accent: 0xe74c3c,
+    maxSpeed: 50, accel: 18, turn: 1.3, lift: 1.18, fuelUse: 0.5, mass: 1.2,
+    propeller: true, engines: 1, style: 'utility', rewardMul: 1.2,
+  },
+  {
+    id: 'racer', name: 'Гонщик', emoji: '🏁',
+    desc: 'Узкие крылья, бешеное ускорение.',
+    price: 780, unlockLevel: 4, color: 0x9b59b6, accent: 0xf1c40f,
+    maxSpeed: 62, accel: 30, turn: 1.5, lift: 1.05, fuelUse: 0.85, mass: 0.9,
+    propeller: true, engines: 1, style: 'sport', rewardMul: 1.12,
+  },
+  {
+    id: 'jet', name: 'Реактивный', emoji: '🚀',
     desc: 'Максимум скорости и вау-эффект.',
-    price: 1200,
-    color: 0xe8eef5,
-    accent: 0x3a6cff,
-    maxSpeed: 72,
-    accel: 28,
-    turn: 1.35,
-    lift: 1.25,
-    fuelUse: 0.95,
-    mass: 1.15,
-    propeller: false,
-    engines: 2,
-    style: 'jet',
-    rewardMul: 1.15,
+    price: 1200, unlockLevel: 4, color: 0xe8eef5, accent: 0x3a6cff,
+    maxSpeed: 72, accel: 28, turn: 1.35, lift: 1.25, fuelUse: 0.95, mass: 1.15,
+    propeller: false, engines: 2, style: 'jet', rewardMul: 1.15,
+  },
+  {
+    id: 'heavy', name: 'Тяжёлый', emoji: '🏋️',
+    desc: 'Четырёхмоторный гигант. Огромные выплаты.',
+    price: 1600, unlockLevel: 5, color: 0x5d6d7e, accent: 0xf39c12,
+    maxSpeed: 52, accel: 14, turn: 0.95, lift: 1.35, fuelUse: 1.05, mass: 1.8,
+    propeller: true, engines: 4, style: 'heavy', rewardMul: 1.45,
+  },
+  {
+    id: 'scout', name: 'Разведчик', emoji: '🔭',
+    desc: 'Дальний радиус, экономит топливо.',
+    price: 1450, unlockLevel: 5, color: 0x1abc9c, accent: 0xecf0f1,
+    maxSpeed: 58, accel: 21, turn: 1.4, lift: 1.15, fuelUse: 0.48, mass: 1.05,
+    propeller: true, engines: 1, style: 'utility', rewardMul: 1.18,
+  },
+  {
+    id: 'stealth', name: 'Стелс', emoji: '🌑',
+    desc: 'Экзотика: нитро дольше, стиль ночи.',
+    price: 2200, unlockLevel: 7, color: 0x2c3e50, accent: 0x00cec9,
+    maxSpeed: 68, accel: 26, turn: 1.45, lift: 1.2, fuelUse: 0.88, mass: 1.1,
+    propeller: false, engines: 2, style: 'stealth', rewardMul: 1.3,
+  },
+  {
+    id: 'golden', name: 'Золотой Феникс', emoji: '✨',
+    desc: 'Легендарный. Максимум всего.',
+    price: 3500, unlockLevel: 10, color: 0xffd700, accent: 0xff6b35,
+    maxSpeed: 80, accel: 32, turn: 1.55, lift: 1.3, fuelUse: 0.7, mass: 1,
+    propeller: false, engines: 2, style: 'legend', rewardMul: 1.6,
   },
 ];
 
@@ -82,11 +92,15 @@ export function getPlaneDef(id) {
   return PLANES.find((p) => p.id === id) || PLANES[0];
 }
 
+export function planesForLevel(level) {
+  return PLANES.filter((p) => (p.unlockLevel || 1) <= level);
+}
+
 /**
  * Arcade flight model with propeller, wing smoke and laggy chase camera.
  */
 export class PlaneController {
-  constructor(scene, camera, def, upgrades = { speed: 0, fuel: 0 }) {
+  constructor(scene, camera, def, upgrades = { speed: 0, fuel: 0, handling: 0, nitro: 0, cargo: 0 }) {
     this.scene = scene;
     this.camera = camera;
     this.def = def;
@@ -114,11 +128,18 @@ export class PlaneController {
     this.input = { pitch: 0, roll: 0, yaw: 0, throttle: 0, nitro: false, brake: false };
     this.shake = 0;
     this.boostPulse = 0;
+    this._bob = 0;
+    this._trickCooldown = 0;
+    this.lastTrickAt = 0;
 
     this.smoke = this._createSmoke();
     this.propellers = [];
+    this.navLights = [];
+    this.shadowDisc = null;
     this.mesh.traverse((o) => {
-      if (o.userData && o.userData.isProp) this.propellers.push(o);
+      if (o.userData?.isProp) this.propellers.push(o);
+      if (o.userData?.isNavLight) this.navLights.push(o);
+      if (o.userData?.isShadow) this.shadowDisc = o;
     });
 
     this._camPos = new THREE.Vector3();
@@ -134,19 +155,27 @@ export class PlaneController {
   }
 
   get maxFuel() {
-    return 100 + this.upgrades.fuel * 28;
+    return 100 + (this.upgrades.fuel || 0) * 28;
   }
 
   get maxSpeed() {
-    return this.def.maxSpeed * (1 + this.upgrades.speed * 0.1);
+    return this.def.maxSpeed * (1 + (this.upgrades.speed || 0) * 0.1);
   }
 
   get accel() {
-    return this.def.accel * (1 + this.upgrades.speed * 0.06);
+    return this.def.accel * (1 + (this.upgrades.speed || 0) * 0.06);
+  }
+
+  get turnRate() {
+    return this.def.turn * (1 + (this.upgrades.handling || 0) * 0.08);
+  }
+
+  get nitroMul() {
+    return 1 + (this.upgrades.nitro || 0) * 0.12;
   }
 
   get rewardMul() {
-    return this.def.rewardMul || 1;
+    return (this.def.rewardMul || 1) * (1 + (this.upgrades.cargo || 0) * 0.08);
   }
 
   spawn(pos, yaw = 0) {
@@ -175,8 +204,12 @@ export class PlaneController {
     this.mesh = this._buildMesh(def);
     this.group.add(this.mesh);
     this.propellers = [];
+    this.navLights = [];
+    this.shadowDisc = null;
     this.mesh.traverse((o) => {
-      if (o.userData && o.userData.isProp) this.propellers.push(o);
+      if (o.userData?.isProp) this.propellers.push(o);
+      if (o.userData?.isNavLight) this.navLights.push(o);
+      if (o.userData?.isShadow) this.shadowDisc = o;
     });
     if (this.cargo) this.attachCargo(this.cargo);
   }
@@ -232,7 +265,9 @@ export class PlaneController {
     }
 
     const inp = this.input;
-    const turn = this.def.turn;
+    const turn = this.turnRate;
+    this._trickCooldown = Math.max(0, this._trickCooldown - dt);
+    this._bob += dt;
 
     // Throttle
     if (inp.throttle > 0) this.throttle = Math.min(1, this.throttle + dt * 0.7);
@@ -240,11 +275,27 @@ export class PlaneController {
     else this.throttle += (0.55 - this.throttle) * Math.min(1, dt * 1.2);
 
     if (inp.nitro && this.fuel > 1) {
-      this.nitro = Math.min(1.4, this.nitro + dt * 2.2);
+      this.nitro = Math.min(1.4 * this.nitroMul, this.nitro + dt * 2.2 * this.nitroMul);
       this.fuel = Math.max(0, this.fuel - dt * 8);
       this.addShake(dt * 0.35);
+      // Trick: nitro + hard bank
+      if (Math.abs(inp.roll) > 0.7 && this._trickCooldown <= 0 && !this.onGround) {
+        this._trickCooldown = 1.2;
+        this.lastTrickAt = performance.now();
+      }
     } else {
       this.nitro = Math.max(0, this.nitro - dt * 1.4);
+    }
+
+    // Subtle flight bob on visual mesh
+    if (this.mesh) {
+      this.mesh.position.y = Math.sin(this._bob * 3.2) * 0.04;
+      this.mesh.rotation.z = Math.sin(this._bob * 2.1) * 0.015;
+    }
+    // Blink nav lights
+    const blink = Math.sin(this._bob * 8) > 0;
+    for (const n of this.navLights) {
+      if (n.material) n.material.emissiveIntensity = blink ? 1.4 : 0.2;
     }
 
     // Orientation (arcade: yaw from roll + input)
@@ -458,17 +509,33 @@ export class PlaneController {
       metalness: 0.3,
     });
     const dark = new THREE.MeshStandardMaterial({ color: 0x222830, roughness: 0.55, metalness: 0.4 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xc0c8d0, roughness: 0.25, metalness: 0.85 });
 
     const fuselage = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 2.2, 4, 10), bodyMat);
-    fuselage.rotation.x = Math.PI / 2; // capsule Y → local Z (nose toward -Z after cone)
+    fuselage.rotation.x = Math.PI / 2;
     fuselage.castShadow = true;
     root.add(fuselage);
 
+    // Belly stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 2.4), accentMat);
+    stripe.position.set(0, -0.35, 0);
+    root.add(stripe);
+
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.7, 10), accentMat);
-    nose.rotation.x = -Math.PI / 2; // cone tip toward local -Z
+    nose.rotation.x = -Math.PI / 2;
     nose.position.z = -1.55;
     nose.castShadow = true;
     root.add(nose);
+
+    // Headlights
+    for (const x of [-0.18, 0.18]) {
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfff6c8, emissive: 0xffe08a, emissiveIntensity: 1.1 }),
+      );
+      lamp.position.set(x, -0.05, -1.85);
+      root.add(lamp);
+    }
 
     const cockpit = new THREE.Mesh(
       new THREE.SphereGeometry(0.38, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -476,11 +543,40 @@ export class PlaneController {
     );
     cockpit.position.set(0, 0.35, -0.2);
     root.add(cockpit);
+    // Pilot silhouette
+    const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), dark);
+    pilot.position.set(0, 0.28, -0.15);
+    root.add(pilot);
 
     const wing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.1), bodyMat);
     wing.position.set(0, 0, 0.15);
     wing.castShadow = true;
     root.add(wing);
+
+    // Wing tips / winglets + nav lights
+    for (const side of [-1, 1]) {
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.35), accentMat);
+      tip.position.set(side * 2.15, 0.2, 0.15);
+      root.add(tip);
+      const nav = new THREE.Mesh(
+        new THREE.SphereGeometry(0.07, 6, 6),
+        new THREE.MeshStandardMaterial({
+          color: side < 0 ? 0xff3030 : 0x30ff60,
+          emissive: side < 0 ? 0xff0000 : 0x00ff40,
+          emissiveIntensity: 1,
+        }),
+      );
+      nav.position.set(side * 2.2, 0.05, -0.35);
+      nav.userData.isNavLight = true;
+      root.add(nav);
+    }
+
+    // Flaps detail
+    for (const x of [-1.2, 1.2]) {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.28), dark);
+      flap.position.set(x, -0.05, 0.55);
+      root.add(flap);
+    }
 
     const tail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.55), bodyMat);
     tail.position.set(0, 0.15, 1.35);
@@ -489,6 +585,30 @@ export class PlaneController {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.55), accentMat);
     fin.position.set(0, 0.45, 1.35);
     root.add(fin);
+
+    // Landing gear
+    for (const x of [-0.55, 0.55]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 5), chrome);
+      strut.position.set(x, -0.55, 0.2);
+      root.add(strut);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.05, 6, 10), dark);
+      wheel.rotation.y = Math.PI / 2;
+      wheel.position.set(x, -0.78, 0.2);
+      root.add(wheel);
+    }
+    const noseGear = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 5), chrome);
+    noseGear.position.set(0, -0.5, -0.9);
+    root.add(noseGear);
+
+    // Soft ground blob shadow
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1.6, 16),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -0.85;
+    shadow.userData.isShadow = true;
+    root.add(shadow);
 
     if (def.style === 'sea') {
       const floatGeo = new THREE.CapsuleGeometry(0.18, 1.6, 3, 6);
@@ -500,14 +620,29 @@ export class PlaneController {
       }
     }
 
-    if (def.style === 'cargo') {
+    if (def.style === 'biplane') {
+      const wing2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.1, 1.0), bodyMat);
+      wing2.position.set(0, 0.55, 0.1);
+      wing2.castShadow = true;
+      root.add(wing2);
+      for (const x of [-1.2, 1.2]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 4), chrome);
+        strut.position.set(x, 0.28, 0.1);
+        root.add(strut);
+      }
+    }
+
+    if (def.style === 'cargo' || def.style === 'heavy') {
       const hold = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 1.6), accentMat);
       hold.position.set(0, -0.15, 0.3);
       hold.castShadow = true;
       root.add(hold);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.08), dark);
+      door.position.set(0, -0.15, 1.05);
+      root.add(door);
     }
 
-    if (def.style === 'jet') {
+    if (def.style === 'jet' || def.style === 'stealth' || def.style === 'legend') {
       wing.scale.set(1.1, 1, 1.15);
       const engineGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.1, 8);
       for (const x of [-1.2, 1.2]) {
@@ -515,9 +650,20 @@ export class PlaneController {
         e.rotation.x = Math.PI / 2;
         e.position.set(x, -0.25, 0.2);
         root.add(e);
+        const glow = new THREE.Mesh(
+          new THREE.CircleGeometry(0.16, 10),
+          new THREE.MeshBasicMaterial({
+            color: def.style === 'legend' ? 0xffaa33 : 0x66ddff,
+            transparent: true,
+            opacity: 0.85,
+          }),
+        );
+        glow.position.set(x, -0.25, 0.75);
+        root.add(glow);
       }
-    } else if (def.engines === 2) {
-      for (const x of [-1.35, 1.35]) {
+    } else if (def.engines === 2 || def.engines === 4) {
+      const xs = def.engines === 4 ? [-1.8, -0.9, 0.9, 1.8] : [-1.35, 1.35];
+      for (const x of xs) {
         const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.7, 8), dark);
         nacelle.rotation.x = Math.PI / 2;
         nacelle.position.set(x, -0.05, -0.1);
@@ -534,7 +680,21 @@ export class PlaneController {
       root.add(prop);
     }
 
-    // Nose points toward local −Z; flight uses _noseDirection(), not getWorldDirection().
+    if (def.style === 'stealth') {
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.15, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0x111820, metalness: 0.7, roughness: 0.3 }),
+      );
+      canopy.position.set(0, 0.42, -0.1);
+      root.add(canopy);
+    }
+
+    if (def.style === 'legend') {
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 5), accentMat);
+      crest.position.set(0, 0.7, 0.2);
+      root.add(crest);
+    }
+
     return root;
   }
 

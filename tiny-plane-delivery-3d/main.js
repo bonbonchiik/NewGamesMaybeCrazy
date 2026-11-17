@@ -8,6 +8,16 @@ import {
   upgradeCost,
   SAVE_KEY,
 } from './ui.js';
+import {
+  XP_PER_LEVEL,
+  xpProgress,
+  tierForLevel,
+  getQuest,
+  questProgress,
+  buildStats,
+  nextEventDelay,
+  pickRandomEvent,
+} from './meta.js';
 
 /**
  * Unified ads + persistence facade.
@@ -122,6 +132,15 @@ let boundResize = null;
 let started = false;
 let crashHandled = false;
 let pendingStart = false;
+let menuOrbit = true;
+let menuAngle = 0;
+let incomeMul = 1;
+let incomeMulLeft = 0;
+let eventTimer = 0;
+let activeEvent = null;
+let goldenCrate = null;
+let lastTrickSeen = 0;
+let userPaused = false;
 
 const tmpV = new THREE.Vector3();
 
@@ -137,14 +156,20 @@ async function boot() {
     onBonusClaim: handleBonusClaim,
     onStart: startGame,
     getHangarState: hangarState,
+    onQuestClaim: handleQuestClaim,
+    onPauseToggle: handlePauseToggle,
+    onQualityChange: applyGraphicsQuality,
     onResultContinue: () => {
       if (!lastPayClaimed) {
-        grantMoney(lastPay);
+        grantMoney(lastPay, { applyEventMul: false });
         lastPayClaimed = true;
       }
       respawnAfterResult();
     },
   });
+
+  const q = ui.loadQuality();
+  applyGraphicsQuality(q);
 
   world = new IslandsWorld(scene);
   const def = getPlaneDef(save.equipped);
@@ -160,6 +185,10 @@ async function boot() {
     maxFuel: plane.maxFuel,
     speed: plane.speed,
   });
+  refreshXpUi();
+  refreshQuestUi();
+
+  eventTimer = nextEventDelay();
 
   bindInput();
   maybeShowRetention();
@@ -231,12 +260,14 @@ function beginGameplay() {
   started = true;
   running = true;
   paused = false;
+  userPaused = false;
+  menuOrbit = false;
   PlatformSDK.gameplayStart();
   audio.unlock();
 
   if (!save.tutorialDone) {
     ui.setOnboardingDone(false);
-    ui.showOnboarding('Тяни стик / W — взлетай к острову!');
+    ui.showOnboarding('Тяни стик / W — лети к грузу на другом острове!');
     setTimeout(() => {
       if (!ui.isOnboardingDone()) ui.markOnboardingDone();
     }, 8000);
@@ -245,6 +276,7 @@ function beginGameplay() {
   }
 
   offerOrder();
+  refreshQuestUi();
 }
 
 function startGame() {
@@ -313,19 +345,26 @@ function offerOrder() {
   // Always require a flight to the pickup island (never auto-grab on current runway).
   const from = world.randomIsland(here.id);
   const to = world.randomIsland(from.id);
+  const vip = !!save._pendingVip;
+  save._pendingVip = false;
   order = {
     fromId: from.id,
     toId: to.id,
     fromName: from.name,
     toName: to.name,
     picked: false,
+    vip,
     startTime: performance.now(),
     readyAt: performance.now() + 600,
-    basePay: 45 + ((Math.random() * 25) | 0),
+    basePay: Math.round((45 + ((Math.random() * 25) | 0)) * (vip ? 2.2 : 1)),
   };
   const pad = world.getPadWorld(from);
   createCargoMarker(pad);
-  ui.setMission(`Груз на острове «${from.name}» — сядь на полосу`);
+  ui.setMission(
+    vip
+      ? `⭐ VIP на «${from.name}» — сядь на полосу`
+      : `Груз на острове «${from.name}» — сядь на полосу`,
+  );
   ui.setX2Visible(false);
 }
 
@@ -359,6 +398,9 @@ function bindInput() {
     if (e.code === 'KeyM') {
       audio.toggleMute();
       ui._syncMuteBtn();
+    }
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (started) handlePauseToggle();
     }
   };
   boundKeyUp = (e) => {
@@ -408,6 +450,7 @@ function hangarState() {
     ownedPlanes: save.ownedPlanes,
     equipped: save.equipped,
     upgrades: save.upgrades,
+    level: save.level || 1,
   };
 }
 
@@ -416,6 +459,10 @@ function handleHangar(action) {
   if (action.type === 'buyPlane') {
     const def = getPlaneDef(action.id);
     if (!def || save.ownedPlanes.includes(def.id)) return;
+    if ((def.unlockLevel || 1) > (save.level || 1)) {
+      ui.showToast(`Нужен ур. ${def.unlockLevel}`);
+      return;
+    }
     if (save.money < def.price) {
       ui.showToast('Не хватает монет');
       return;
@@ -428,6 +475,7 @@ function handleHangar(action) {
     spawnBurst(plane.group.position, 0xffd24a);
     ui.floatText(`−${def.price} 🪙`, 50, 40, 'bad');
     ui.floatText(`${def.name}!`, 50, 48, 'good');
+    addXp(20);
     persist();
   } else if (action.type === 'equip') {
     if (!save.ownedPlanes.includes(action.id)) return;
@@ -437,6 +485,11 @@ function handleHangar(action) {
     persist();
   } else if (action.type === 'upgrade') {
     const key = action.id;
+    const needLevel = { handling: 2, nitro: 4, cargo: 7 }[key] || 1;
+    if ((save.level || 1) < needLevel) {
+      ui.showToast(`Нужен ур. ${needLevel}`);
+      return;
+    }
     const cost = upgradeCost(save.upgrades[key] || 0);
     if (save.money < cost) {
       ui.showToast('Не хватает монет');
@@ -444,15 +497,18 @@ function handleHangar(action) {
     }
     save.money -= cost;
     save.upgrades[key] = (save.upgrades[key] || 0) + 1;
+    save.upgradesBought = (save.upgradesBought || 0) + 1;
     plane.upgrades = save.upgrades;
     if (key === 'fuel') plane.fuel = plane.maxFuel;
     audio.buy();
     spawnBurst(plane.group.position, 0x66f0ff);
     ui.floatText(`Улучшение!`, 50, 42, 'good');
+    addXp(15);
     persist();
   }
   ui.updateHud({ money: save.money, fuel: plane.fuel, maxFuel: plane.maxFuel, speed: plane.speed });
   ui.renderHangar(hangarState());
+  refreshQuestUi();
 }
 
 async function handleAd(kind) {
@@ -470,7 +526,7 @@ async function handleAd(kind) {
     const res = await PlatformSDK.showRewarded('delivery_x2');
     if (res.ok && !lastPayClaimed) {
       const pay = lastPay * 2;
-      grantMoney(pay);
+      grantMoney(pay, { applyEventMul: false });
       lastPayClaimed = true;
       audio.coin();
       ui.hideResult();
@@ -513,11 +569,225 @@ async function handleBonusClaim(withAd) {
   }
 }
 
-function grantMoney(amount) {
-  save.money += amount;
-  save.totalEarned = (save.totalEarned || 0) + amount;
+function grantMoney(amount, { applyEventMul = true } = {}) {
+  const mul = applyEventMul && incomeMul > 1 ? incomeMul : 1;
+  const gained = Math.round(amount * mul);
+  save.money += gained;
+  save.totalEarned = (save.totalEarned || 0) + gained;
   ui.updateHud({ money: save.money, fuel: plane.fuel, maxFuel: plane.maxFuel, speed: plane.speed });
   persist();
+  refreshQuestUi();
+  return gained;
+}
+
+function addXp(amount) {
+  save.xp = (save.xp || 0) + amount;
+  let leveled = false;
+  let guard = 0;
+  while (save.xp >= XP_PER_LEVEL(save.level || 1) && guard++ < 20) {
+    save.xp -= XP_PER_LEVEL(save.level || 1);
+    save.level = (save.level || 1) + 1;
+    leveled = true;
+    const reward = 40 + save.level * 15;
+    save.money += reward;
+    save.totalEarned = (save.totalEarned || 0) + reward;
+    const tier = tierForLevel(save.level);
+    audio.levelUp();
+    ui.showLevelUp({ level: save.level, tier: tier.label, reward });
+    spawnBurst(plane.group.position, 0xffe566);
+    spawnBurst(plane.group.position.clone().add(new THREE.Vector3(2, 2, 0)), 0x66f0ff);
+    ui.floatText(`Ур. ${save.level}!`, 50, 36, 'good');
+  }
+  refreshXpUi();
+  if (leveled) {
+    ui.updateHud({ money: save.money, fuel: plane.fuel, maxFuel: plane.maxFuel, speed: plane.speed });
+    persist();
+  }
+  refreshQuestUi();
+}
+
+function refreshXpUi() {
+  const level = save.level || 1;
+  const { need } = xpProgress(save.xp || 0, level);
+  ui.updateXp({
+    level,
+    xp: save.xp || 0,
+    need,
+    tierLabel: tierForLevel(level).label,
+  });
+}
+
+function refreshQuestUi() {
+  const idx = save.questIndex || 0;
+  const quest = getQuest(idx);
+  if (!quest) {
+    ui.updateQuest({ doneAll: true });
+    return;
+  }
+  const prog = questProgress(quest, buildStats(save));
+  ui.updateQuest({
+    title: quest.title,
+    desc: quest.desc,
+    current: prog.current,
+    target: prog.target,
+    reward: quest.reward,
+    ready: prog.done,
+  });
+}
+
+async function handleQuestClaim(withAd) {
+  const idx = save.questIndex || 0;
+  const quest = getQuest(idx);
+  if (!quest) return;
+  const prog = questProgress(quest, buildStats(save));
+  if (!prog.done) return;
+
+  let reward = quest.reward;
+  if (withAd) {
+    const res = await PlatformSDK.showRewarded('quest_x2');
+    if (res.ok) reward *= 2;
+  }
+  grantMoney(reward);
+  addXp(quest.xp || 25);
+  audio.questComplete();
+  ui.floatText(`Задание +${reward}🪙`, 50, 40, 'good');
+  save.questIndex = idx + 1;
+  persist();
+  refreshQuestUi();
+}
+
+function handlePauseToggle(forceResume) {
+  if (!started) return;
+  if (forceResume === false) {
+    userPaused = false;
+    ui.hidePause();
+    return;
+  }
+  userPaused = !userPaused;
+  if (userPaused) ui.showPause();
+  else ui.hidePause();
+}
+
+function applyGraphicsQuality(q) {
+  const low = q === 'low';
+  renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = !low;
+  if (world?.sun) world.sun.castShadow = !low;
+  save.graphicsQuality = low ? 'low' : 'high';
+  persist();
+}
+
+function clearGoldenCrate() {
+  if (!goldenCrate) return;
+  scene.remove(goldenCrate.mesh);
+  goldenCrate.mesh.geometry.dispose();
+  goldenCrate.mesh.material.dispose();
+  goldenCrate = null;
+}
+
+function spawnGoldenCrate() {
+  clearGoldenCrate();
+  const origin = plane?.group.position || new THREE.Vector3();
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4, 1.4, 1.4),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd700,
+      emissive: 0xffaa00,
+      emissiveIntensity: 0.7,
+      metalness: 0.5,
+      roughness: 0.3,
+    }),
+  );
+  mesh.position.set(
+    origin.x + (Math.random() - 0.5) * 40,
+    origin.y + 35 + Math.random() * 15,
+    origin.z + (Math.random() - 0.5) * 40,
+  );
+  mesh.castShadow = true;
+  scene.add(mesh);
+  goldenCrate = { mesh, vel: new THREE.Vector3(0, -6, 0), life: 35 };
+}
+
+function triggerWorldEvent() {
+  const ev = pickRandomEvent(activeEvent?.id);
+  activeEvent = { ...ev, left: ev.duration };
+  audio.eventFanfare();
+  ui.showEventBanner(ev.banner);
+
+  if (ev.id === 'goldRush') {
+    incomeMul = 2;
+    incomeMulLeft = ev.duration;
+    save.goldRushes = (save.goldRushes || 0) + 1;
+    persist();
+    refreshQuestUi();
+  } else if (ev.id === 'goldenCrate') {
+    spawnGoldenCrate();
+  } else if (ev.id === 'vipOrder') {
+    // Replace current undelivered order with VIP if not mid-cargo, else flag next.
+    if (order && !order.picked) {
+      order.vip = true;
+      order.basePay = Math.round(order.basePay * 2.2);
+      ui.setMission(`⭐ VIP на «${order.fromName}» — повышенная оплата!`);
+      ui.showToast('VIP-заказ!');
+    } else {
+      save._pendingVip = true;
+    }
+  }
+}
+
+function updateEvents(dt) {
+  if (incomeMulLeft > 0) {
+    incomeMulLeft -= dt;
+    if (incomeMulLeft <= 0) {
+      incomeMul = 1;
+      incomeMulLeft = 0;
+    }
+  }
+  if (activeEvent) {
+    activeEvent.left -= dt;
+    if (activeEvent.left <= 0) activeEvent = null;
+  }
+
+  eventTimer -= dt;
+  if (eventTimer <= 0 && started && !paused && !userPaused) {
+    triggerWorldEvent();
+    eventTimer = nextEventDelay();
+  }
+
+  if (goldenCrate) {
+    goldenCrate.life -= dt;
+    goldenCrate.mesh.rotation.x += dt * 1.5;
+    goldenCrate.mesh.rotation.y += dt * 2.2;
+    goldenCrate.mesh.position.addScaledVector(goldenCrate.vel, dt);
+    goldenCrate.vel.y -= 2 * dt;
+    const d = goldenCrate.mesh.position.distanceTo(plane.group.position);
+    if (d < 4.5) {
+      const pay = 80 + ((Math.random() * 60) | 0);
+      grantMoney(pay);
+      addXp(20);
+      save.cratesCollected = (save.cratesCollected || 0) + 1;
+      audio.coin();
+      spawnBurst(goldenCrate.mesh.position, 0xffd700);
+      ui.floatText(`Ящик +${pay}🪙`, 50, 40, 'good');
+      clearGoldenCrate();
+      persist();
+      refreshQuestUi();
+    } else if (goldenCrate.life <= 0 || goldenCrate.mesh.position.y < 1) {
+      clearGoldenCrate();
+    }
+  }
+}
+
+function updateMenuCamera(dt) {
+  menuAngle += dt * 0.18;
+  const r = 95;
+  const focus = world?.islands?.[0]?.position || new THREE.Vector3();
+  camera.position.set(
+    focus.x + Math.cos(menuAngle) * r,
+    38 + Math.sin(menuAngle * 0.7) * 8,
+    focus.z + Math.sin(menuAngle) * r,
+  );
+  camera.lookAt(focus.x, 6, focus.z);
 }
 
 function spawnBurst(pos, color = 0xffe566) {
@@ -619,14 +889,19 @@ function finishDelivery(toIsland) {
   const speedBonus = Math.max(0, Math.round(35 - elapsed));
   const softLand = plane.speed < 10 && Math.abs(plane.pitch) < 0.25 && Math.abs(plane.roll) < 0.35;
   const landBonus = softLand ? 25 : 8;
-  const pay = Math.round((order.basePay + speedBonus + landBonus) * plane.rewardMul);
+  const vipBonus = order.vip ? Math.round(order.basePay * 0.35) : 0;
+  const pay = Math.round((order.basePay + speedBonus + landBonus + vipBonus) * plane.rewardMul * incomeMul);
+  const wasVip = !!order.vip;
 
   plane.detachCargo();
   audio.deliver();
   spawnBurst(plane.group.position, 0x6dffb0);
   save.deliveries = (save.deliveries || 0) + 1;
+  if (softLand) save.softLandings = (save.softLandings || 0) + 1;
+  if (wasVip) save.vipDeliveries = (save.vipDeliveries || 0) + 1;
   save.tutorialDone = true;
   ui.markOnboardingDone();
+  addXp(35 + (softLand ? 15 : 0) + (wasVip ? 20 : 0));
 
   lastPay = pay;
   lastPayClaimed = false;
@@ -635,14 +910,15 @@ function finishDelivery(toIsland) {
   PlatformSDK.gameplayStop();
 
   ui.showResult({
-    title: softLand ? 'Идеальная посадка!' : 'Доставка!',
-    desc: `${toIsland.name} · ${elapsed.toFixed(0)}с · скорость +${speedBonus} · посадка +${landBonus}`,
+    title: wasVip ? 'VIP доставлен!' : softLand ? 'Идеальная посадка!' : 'Доставка!',
+    desc: `${toIsland.name} · ${elapsed.toFixed(0)}с · скорость +${speedBonus} · посадка +${landBonus}${vipBonus ? ` · VIP +${vipBonus}` : ''}${incomeMul > 1 ? ' · x2' : ''}`,
     pay,
     allowX2: true,
   });
   ui.setMission('');
   order = null;
   persist();
+  refreshQuestUi();
 
   // Soft interstitial every 4 deliveries
   if (save.deliveries % 4 === 0) {
@@ -707,47 +983,66 @@ function frame(now) {
 
   if (!plane) return;
 
-  const modalBlock = ui.isHangarOpen() || ui.isBonusOpen() || ui.isResultOpen();
-  if (started && running && !paused && !modalBlock) {
+  const modalBlock =
+    ui.isHangarOpen() || ui.isBonusOpen() || ui.isResultOpen() || ui.isPauseOpen() || userPaused;
+
+  if (!started || menuOrbit) {
+    world.update(dt, null);
+    updateMenuCamera(dt);
+    audio.setPropeller(0);
+  } else if (started && running && !paused && !modalBlock) {
     plane.setInput(readControls());
     plane.update(dt, world);
+
+    // Trick tracking
+    if (plane.lastTrickAt && plane.lastTrickAt !== lastTrickSeen) {
+      lastTrickSeen = plane.lastTrickAt;
+      save.tricks = (save.tricks || 0) + 1;
+      ui.floatText('Трюк!', 55, 36, 'good');
+      addXp(8);
+      refreshQuestUi();
+    }
 
     const hitRing = world.update(dt, plane.group.position);
     if (hitRing) {
       plane.applyBoost(1.1);
       audio.boost();
+      save.ringsHit = (save.ringsHit || 0) + 1;
       ui.floatText('БУСТ!', 50, 38, 'good');
       spawnBurst(hitRing.group.position, 0x66f0ff);
+      addXp(5);
+      refreshQuestUi();
     }
 
     updateDelivery(dt);
     updateArrow();
+    updateEvents(dt);
 
     if (!plane.alive) handleCrash();
 
-    // Engine sound
     audio.setPropeller(
       plane.alive ? THREE.MathUtils.clamp(plane.throttle * 0.7 + plane.speed / 80 + plane.nitro * 0.3, 0, 1) : 0,
     );
   } else {
     world.update(dt, null);
-    plane._updateCamera(dt);
+    if (!menuOrbit) plane._updateCamera(dt);
     audio.setPropeller(0);
   }
 
-  // Cargo marker / arrow idle anim even when paused lightly
   if (cargoMarker && cargoMarker.pop >= 1) {
     cargoMarker.bob += dt * 3;
   }
 
   updateBursts(dt);
 
-  ui.updateHud({
-    money: save.money,
-    fuel: plane.fuel,
-    maxFuel: plane.maxFuel,
-    speed: plane.speed,
-  });
+  if (started) {
+    ui.updateHud({
+      money: save.money,
+      fuel: plane.fuel,
+      maxFuel: plane.maxFuel,
+      speed: plane.speed,
+    });
+  }
 
   renderer.render(scene, camera);
 }
@@ -762,6 +1057,7 @@ export function disposeGame() {
   window.removeEventListener('beforeunload', persistSoft);
 
   clearCargoMarker();
+  clearGoldenCrate();
   for (const b of particleBursts) {
     scene.remove(b.pts);
     b.pts.geometry.dispose();

@@ -129,6 +129,23 @@ export class GameAudio {
     this.deliver();
   }
 
+  levelUp() {
+    [523, 659, 784, 1046, 1318].forEach((f, i) =>
+      this._beep({ freq: f, dur: 0.1, type: 'triangle', vol: 0.2, delay: i * 0.07 }),
+    );
+  }
+
+  eventFanfare() {
+    this._beep({ freq: 660, dur: 0.08, type: 'square', vol: 0.16 });
+    this._beep({ freq: 880, dur: 0.1, type: 'square', vol: 0.18, delay: 0.08 });
+    this._noise({ dur: 0.1, vol: 0.1, filterFreq: 1800 });
+  }
+
+  questComplete() {
+    this._beep({ freq: 740, dur: 0.07, type: 'sine', vol: 0.2, slide: 200 });
+    this._beep({ freq: 980, dur: 0.1, type: 'sine', vol: 0.18, delay: 0.06 });
+  }
+
   /** Soft looping propeller / engine tone driven by throttle & speed. */
   setPropeller(intensity = 0) {
     const c = this.ensure();
@@ -169,7 +186,18 @@ export class GameAudio {
  * DOM UI: HUD, hangar, touch stick, onboarding, bonuses, floating text.
  */
 export class GameUI {
-  constructor({ audio, onHangarAction, onAdAction, onBonusClaim, onStart, onResultContinue, getHangarState }) {
+  constructor({
+    audio,
+    onHangarAction,
+    onAdAction,
+    onBonusClaim,
+    onStart,
+    onResultContinue,
+    getHangarState,
+    onQuestClaim,
+    onPauseToggle,
+    onQualityChange,
+  }) {
     this.audio = audio;
     this.onHangarAction = onHangarAction;
     this.onAdAction = onAdAction;
@@ -177,12 +205,16 @@ export class GameUI {
     this.onStart = onStart;
     this.onResultContinue = onResultContinue;
     this.getHangarState = getHangarState;
+    this.onQuestClaim = onQuestClaim;
+    this.onPauseToggle = onPauseToggle;
+    this.onQualityChange = onQualityChange;
 
     this.els = {
       money: document.getElementById('money-value'),
       fuelFill: document.getElementById('fuel-fill'),
       speed: document.getElementById('speed-value'),
       mute: document.getElementById('btn-mute'),
+      pauseBtn: document.getElementById('btn-pause'),
       hangarBtn: document.getElementById('btn-hangar'),
       hangarModal: document.getElementById('hangar-modal'),
       closeHangar: document.getElementById('btn-close-hangar'),
@@ -217,19 +249,42 @@ export class GameUI {
       splash: document.getElementById('splash'),
       start: document.getElementById('btn-start'),
       canvas: document.getElementById('game-canvas'),
+      xpLevel: document.getElementById('xp-level'),
+      xpFill: document.getElementById('xp-fill'),
+      xpLabel: document.getElementById('xp-label'),
+      quest: document.getElementById('quest-widget'),
+      questTitle: document.getElementById('quest-title'),
+      questDesc: document.getElementById('quest-desc'),
+      questFill: document.getElementById('quest-fill'),
+      questCount: document.getElementById('quest-count'),
+      questReward: document.getElementById('quest-reward'),
+      questClaimRow: document.getElementById('quest-claim-row'),
+      eventBanner: document.getElementById('event-banner'),
+      levelup: document.getElementById('levelup'),
+      levelupNum: document.getElementById('levelup-num'),
+      levelupTier: document.getElementById('levelup-tier'),
+      levelupReward: document.getElementById('levelup-reward'),
+      pauseModal: document.getElementById('pause-modal'),
+      resume: document.getElementById('btn-resume'),
+      pauseHangar: document.getElementById('btn-pause-hangar'),
     };
 
     this.touchInput = { pitch: 0, roll: 0, yaw: 0, throttle: 0, nitro: false, brake: false };
     this._stickId = null;
     this._listeners = [];
     this._toastTimer = null;
+    this._eventTimer = null;
+    this._levelTimer = null;
     this._onboardingDone = false;
     this.pendingResultPay = 0;
+    this._questReady = false;
+    this.quality = 'high';
 
     this._bind();
     this._detectTouch();
     this._syncMuteBtn();
     this._preventCanvasContext();
+    this._syncQualityButtons();
   }
 
   _on(el, type, fn, opts) {
@@ -305,6 +360,43 @@ export class GameUI {
     this._on(this.els.resultX2, 'click', () => {
       this.audio.ui();
       this.onAdAction?.('resultX2');
+    });
+
+    this._on(this.els.pauseBtn, 'click', () => {
+      this.audio.ui();
+      this.onPauseToggle?.();
+    });
+    this._on(this.els.resume, 'click', () => {
+      this.audio.ui();
+      this.hidePause();
+      this.onPauseToggle?.(false);
+    });
+    this._on(this.els.pauseHangar, 'click', () => {
+      this.audio.ui();
+      this.hidePause();
+      this.openHangar();
+    });
+    this._on(this.els.pauseModal, 'click', (e) => {
+      if (e.target === this.els.pauseModal) {
+        this.audio.ui();
+        this.hidePause();
+        this.onPauseToggle?.(false);
+      }
+    });
+
+    this._on(this.els.quest, 'click', (e) => {
+      if (!this._questReady) return;
+      this.audio.ui();
+      const wantX2 = e.target?.classList?.contains('quest-x2') || e.clientX > this.els.quest.getBoundingClientRect().right - 70;
+      this.onQuestClaim?.(wantX2);
+    });
+
+    document.querySelectorAll('.quality-btn').forEach((btn) => {
+      this._on(btn, 'click', () => {
+        this.audio.ui();
+        this.setQuality(btn.dataset.quality);
+        this.onQualityChange?.(this.quality);
+      });
     });
 
     this._bindTouchButtons();
@@ -473,24 +565,28 @@ export class GameUI {
   }
 
   renderHangar(state) {
-    const { money, ownedPlanes, equipped, upgrades } = state;
+    const { money, ownedPlanes, equipped, upgrades, level = 1 } = state;
 
     this.els.tabPlanes.innerHTML = '';
     for (const p of PLANES) {
       const owned = ownedPlanes.includes(p.id);
       const equippedNow = equipped === p.id;
+      const locked = (p.unlockLevel || 1) > level;
       const item = document.createElement('div');
       item.className = `shop-item${owned ? ' owned' : ''}${equippedNow ? ' equipped' : ''}`;
       item.innerHTML = `
         <div class="shop-emoji">${p.emoji}</div>
         <div class="shop-meta">
           <h3>${p.name}</h3>
-          <p>${p.desc}</p>
+          <p>${locked ? `🔒 Открывается с ур. ${p.unlockLevel}` : p.desc}</p>
         </div>
         <button type="button" class="shop-buy"></button>
       `;
       const btn = item.querySelector('.shop-buy');
-      if (equippedNow) {
+      if (locked && !owned) {
+        btn.textContent = `Ур.${p.unlockLevel}`;
+        btn.disabled = true;
+      } else if (equippedNow) {
         btn.textContent = 'Выбран';
         btn.disabled = true;
         btn.classList.add('owned-btn');
@@ -506,33 +602,119 @@ export class GameUI {
       this.els.tabPlanes.appendChild(item);
     }
 
-    const speedCost = upgradeCost(upgrades.speed);
-    const fuelCost = upgradeCost(upgrades.fuel);
+    const rows = [
+      ['💨', 'Скорость', 'speed', `Ур. ${upgrades.speed || 0} → +10% макс. скорость`],
+      ['⛽', 'Топливо', 'fuel', `Ур. ${upgrades.fuel || 0} → +28 бак`],
+      ['🎛️', 'Управление', 'handling', `Ур. ${upgrades.handling || 0} → +8% манёвренность`, 2],
+      ['⚡', 'Нитро', 'nitro', `Ур. ${upgrades.nitro || 0} → сильнее ускорение`, 4],
+      ['📦', 'Грузовой бонус', 'cargo', `Ур. ${upgrades.cargo || 0} → +8% оплата рейса`, 7],
+    ];
     this.els.tabUpgrades.innerHTML = '';
-    this.els.tabUpgrades.appendChild(
-      this._upgradeRow('💨', 'Скорость', `Ур. ${upgrades.speed} → +10% макс. скорость`, speedCost, money, () =>
-        this.onHangarAction?.({ type: 'upgrade', id: 'speed' }),
-      ),
-    );
-    this.els.tabUpgrades.appendChild(
-      this._upgradeRow('⛽', 'Топливо', `Ур. ${upgrades.fuel} → +28 бак`, fuelCost, money, () =>
-        this.onHangarAction?.({ type: 'upgrade', id: 'fuel' }),
-      ),
-    );
+    for (const [emoji, title, id, desc, needLevel = 1] of rows) {
+      const locked = level < needLevel;
+      const cost = upgradeCost(upgrades[id] || 0);
+      const item = this._upgradeRow(
+        emoji,
+        title,
+        locked ? `🔒 Нужен ур. ${needLevel}` : desc,
+        locked ? `Ур.${needLevel}` : `${cost}🪙`,
+        locked ? true : money < cost,
+        () => this.onHangarAction?.({ type: 'upgrade', id }),
+      );
+      this.els.tabUpgrades.appendChild(item);
+    }
   }
 
-  _upgradeRow(emoji, title, desc, cost, money, onBuy) {
+  _upgradeRow(emoji, title, desc, label, disabled, onBuy) {
     const item = document.createElement('div');
     item.className = 'shop-item';
     item.innerHTML = `
       <div class="shop-emoji">${emoji}</div>
       <div class="shop-meta"><h3>${title}</h3><p>${desc}</p></div>
-      <button type="button" class="shop-buy">${cost}🪙</button>
+      <button type="button" class="shop-buy">${label}</button>
     `;
     const btn = item.querySelector('.shop-buy');
-    btn.disabled = money < cost;
-    btn.addEventListener('click', onBuy);
+    btn.disabled = !!disabled;
+    if (!disabled) btn.addEventListener('click', onBuy);
     return item;
+  }
+
+  updateXp({ level, xp, need, tierLabel }) {
+    if (this.els.xpLevel) this.els.xpLevel.textContent = `Ур. ${level}`;
+    if (this.els.xpFill) this.els.xpFill.style.width = `${Math.min(100, (xp / need) * 100)}%`;
+    if (this.els.xpLabel) this.els.xpLabel.textContent = `${Math.floor(xp)} / ${need} XP · ${tierLabel || ''}`;
+  }
+
+  updateQuest({ title, desc, current, target, reward, ready, doneAll }) {
+    if (!this.els.quest) return;
+    if (doneAll) {
+      this.els.quest.classList.add('hidden');
+      return;
+    }
+    this.els.quest.classList.remove('hidden');
+    this.els.questTitle.textContent = title;
+    this.els.questDesc.textContent = desc;
+    this.els.questReward.textContent = `+${reward}🪙`;
+    const pct = target ? Math.min(100, (current / target) * 100) : 0;
+    this.els.questFill.style.width = `${pct}%`;
+    this.els.questCount.textContent = `${current}/${target}`;
+    this._questReady = !!ready;
+    this.els.quest.classList.toggle('ready', !!ready);
+    this.els.questClaimRow.classList.toggle('hidden', !ready);
+  }
+
+  showEventBanner(text, ms = 2800) {
+    if (!this.els.eventBanner) return;
+    this.els.eventBanner.textContent = text;
+    this.els.eventBanner.classList.remove('hidden');
+    clearTimeout(this._eventTimer);
+    this._eventTimer = setTimeout(() => this.els.eventBanner.classList.add('hidden'), ms);
+  }
+
+  showLevelUp({ level, tier, reward }) {
+    if (!this.els.levelup) return;
+    this.els.levelupNum.textContent = String(level);
+    this.els.levelupTier.textContent = tier || '';
+    this.els.levelupReward.textContent = `+${reward} 🪙`;
+    this.els.levelup.classList.remove('hidden');
+    clearTimeout(this._levelTimer);
+    this._levelTimer = setTimeout(() => this.els.levelup.classList.add('hidden'), 2200);
+  }
+
+  showPause() {
+    this.els.pauseModal?.classList.remove('hidden');
+    this._syncQualityButtons();
+  }
+
+  hidePause() {
+    this.els.pauseModal?.classList.add('hidden');
+  }
+
+  isPauseOpen() {
+    return this.els.pauseModal && !this.els.pauseModal.classList.contains('hidden');
+  }
+
+  setQuality(q) {
+    this.quality = q === 'low' ? 'low' : 'high';
+    this._syncQualityButtons();
+    try {
+      localStorage.setItem(`${SAVE_KEY}:quality`, this.quality);
+    } catch { /* ignore */ }
+  }
+
+  loadQuality() {
+    try {
+      const q = localStorage.getItem(`${SAVE_KEY}:quality`);
+      if (q === 'low' || q === 'high') this.quality = q;
+    } catch { /* ignore */ }
+    this._syncQualityButtons();
+    return this.quality;
+  }
+
+  _syncQualityButtons() {
+    document.querySelectorAll('.quality-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === this.quality);
+    });
   }
 
   showBonus({ title, desc, amount }) {
@@ -597,6 +779,8 @@ export class GameUI {
 
   dispose() {
     clearTimeout(this._toastTimer);
+    clearTimeout(this._eventTimer);
+    clearTimeout(this._levelTimer);
     for (const { el, type, fn, opts } of this._listeners) {
       el.removeEventListener(type, fn, opts);
     }
@@ -611,16 +795,26 @@ export function upgradeCost(level) {
 
 export function defaultSave() {
   return {
-    // Enough for a cushion, but first upgrade (~55) needs ~1 delivery (~30–40s).
     money: 40,
     ownedPlanes: ['cropduster'],
     equipped: 'cropduster',
-    upgrades: { speed: 0, fuel: 0 },
+    upgrades: { speed: 0, fuel: 0, handling: 0, nitro: 0, cargo: 0 },
     deliveries: 0,
     tutorialDone: false,
     lastDaily: 0,
     lastVisit: Date.now(),
     totalEarned: 0,
+    level: 1,
+    xp: 0,
+    questIndex: 0,
+    upgradesBought: 0,
+    ringsHit: 0,
+    softLandings: 0,
+    tricks: 0,
+    cratesCollected: 0,
+    goldRushes: 0,
+    vipDeliveries: 0,
+    graphicsQuality: 'high',
   };
 }
 
