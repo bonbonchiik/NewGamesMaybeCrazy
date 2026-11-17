@@ -141,7 +141,16 @@ class Game {
     this.paused = false;
     this.menuOrbit = false;
     this.camera.position.copy(this.camBase);
-    this.handleRetentionPopups();
+    // Menu idle must not count as offline absence
+    if (this._resumeFromMenu) {
+      this._resumeFromMenu = false;
+      const now = Date.now();
+      this.state.lastSeen = now;
+      this.state.offlineAccruedThrough = now;
+      this.save({ touchLastSeen: false });
+    } else {
+      this.handleRetentionPopups();
+    }
     this.restorePendingTransactions();
     PlatformSDK.gameplayStart();
     this.ui.hideStartMenu();
@@ -151,7 +160,23 @@ class Game {
   }
 
   setPaused(v) {
-    this.paused = !!v;
+    const next = !!v;
+    if (next && !this.paused) {
+      // Freeze wall-clock timed bonuses for the pause duration
+      this._pauseBoostRemain = Math.max(0, (this.state.incomeBoostUntil || 0) - Date.now());
+      this._pauseLuckRemain = Math.max(0, (this.state.tempLuckUntil || 0) - Date.now());
+    } else if (!next && this.paused) {
+      if (this._pauseBoostRemain > 0) {
+        this.state.incomeBoostUntil = Date.now() + this._pauseBoostRemain;
+      }
+      if (this._pauseLuckRemain > 0) {
+        this.state.tempLuckUntil = Date.now() + this._pauseLuckRemain;
+      }
+      this._pauseBoostRemain = 0;
+      this._pauseLuckRemain = 0;
+      this.save({ touchLastSeen: false });
+    }
+    this.paused = next;
     if (this.paused) {
       PlatformSDK.gameplayStop();
       this.ui.showPause();
@@ -165,6 +190,11 @@ class Game {
     this.playing = false;
     this.paused = false;
     this.menuOrbit = true;
+    this._resumeFromMenu = true;
+    const now = Date.now();
+    this.state.lastSeen = now;
+    this.state.offlineAccruedThrough = now;
+    this.save({ touchLastSeen: false });
     PlatformSDK.gameplayStop();
     this.ui.hidePause();
     this.ui.hideGameHud();
@@ -700,13 +730,19 @@ class Game {
   get incomePerSec() {
     const shelved = this._state?.shelved || [];
     let sum = shelved.reduce((a, it) => a + (it.income || 0), 0);
-    if (Date.now() < (this._state?.incomeBoostUntil || 0)) sum *= 2;
+    const boosted = this.paused
+      ? (this._pauseBoostRemain || 0) > 0
+      : Date.now() < (this._state?.incomeBoostUntil || 0);
+    if (boosted) sum *= 2;
     return sum;
   }
 
   get effectiveLuck() {
     let luck = this.state.luck || 0;
-    if (Date.now() < (this.state.tempLuckUntil || 0)) {
+    const lucky = this.paused
+      ? (this._pauseLuckRemain || 0) > 0
+      : Date.now() < (this.state.tempLuckUntil || 0);
+    if (lucky) {
       luck += this.state.tempLuckBonus || 0;
     }
     return luck;
@@ -747,15 +783,17 @@ class Game {
   questCheck(type, payload = {}) {
     const q = getQuest(this.state.questIndex || 0);
     if (!q || this.state.questReady) return;
-    let progress = this.state.questProgress || 0;
+    const prev = this.state.questProgress || 0;
+    let progress = prev;
     const rarityOrder = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+    const sellCount = Math.max(1, Number(payload.count) || 1);
 
     switch (q.type) {
       case 'open':
         if (type === 'open') progress += 1;
         break;
       case 'sell':
-        if (type === 'sell') progress += 1;
+        if (type === 'sell') progress += sellCount;
         break;
       case 'shelf':
         if (type === 'shelf' || type === 'open') {
@@ -772,6 +810,7 @@ class Game {
         progress = Math.min(q.target, this.state.totalEarned || 0);
         break;
       case 'income':
+        if (type !== 'income') break;
         progress = this.incomePerSec >= q.target ? q.target : Math.floor(this.incomePerSec * 10) / 10;
         break;
       case 'rare':
@@ -790,6 +829,8 @@ class Game {
       default:
         break;
     }
+
+    if (progress === prev) return;
 
     this.state.questProgress = progress;
     if (progress >= q.target) {
@@ -901,7 +942,6 @@ class Game {
   collectSkyCrate() {
     const payout = 80 + Math.floor(Math.random() * 180) + this.state.level * 15;
     this.addMoney(payout, 'sky_crate');
-    this.trackEarn(payout);
     this.ui?.audio?.coin?.();
     this.ui?.toast?.(`Золотой ящик: +$${payout}`);
     spawnParticleBurst(this.scene, this.skyCrate.position.clone(), '#fbbf24', 40);
@@ -1144,9 +1184,12 @@ class Game {
   }
 
   grantRandomLoot(rarity) {
-    const loot = rollLoot(this.state.luck + 20, CONTAINER_TIERS[2]);
+    const level = this.state.level || 1;
+    const loot = rollLoot(this.effectiveLuck + 20, CONTAINER_TIERS[2], level);
     loot.rarity = rarity;
-    const def = ITEM_DEFS[Math.floor(Math.random() * ITEM_DEFS.length)];
+    const pool = ITEM_DEFS.filter((d) => (d.unlockLevel || 1) <= level);
+    const defs = pool.length ? pool : ITEM_DEFS;
+    const def = defs[Math.floor(Math.random() * defs.length)];
     loot.itemId = def.id;
     loot.name = def.name;
     // recalc value for forced rarity
@@ -1378,7 +1421,7 @@ class Game {
       this.addMoney(gained, 'dupes');
       this.state.totalSold = (this.state.totalSold || 0) + sold;
       this.addXp(XP.sellItem * Math.min(3, sold));
-      this.questCheck('sell');
+      this.questCheck('sell', { count: sold });
     }
     this.save();
     return gained;
@@ -1400,7 +1443,7 @@ class Game {
       this.addMoney(gained, 'sell_all');
       this.state.totalSold = (this.state.totalSold || 0) + count;
       this.addXp(XP.sellItem * Math.min(5, count));
-      this.questCheck('sell');
+      this.questCheck('sell', { count });
     } else this.save();
     this.ui.refresh();
     return { gained, usedDouble };
