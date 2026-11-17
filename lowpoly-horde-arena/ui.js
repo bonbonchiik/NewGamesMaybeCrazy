@@ -100,26 +100,44 @@ export class UI {
     });
 
     this._on(document.getElementById('btn-daily-claim'), 'click', () => {
+      if (this._dailyClaiming) return;
       audio.uiClick();
       this.game.claimDaily(1);
     });
 
     this._on(document.getElementById('btn-daily-x2'), 'click', async () => {
+      if (this._dailyClaiming || !this._dailyInfo) return;
       audio.uiClick();
+      // Snapshot before ad so dismiss/"Позже" cannot void an in-flight reward
+      const snapshot = { ...this._dailyInfo };
+      this._setDailyBusy(true);
       this.toast('Загрузка рекламы…');
       const ok = await PlatformSDK.showRewarded('daily_x2');
       if (ok) {
         audio.daily();
-        this.game.claimDaily(2);
+        this.game.claimDaily(2, snapshot);
       } else {
+        this._setDailyBusy(false);
         this.toast('Реклама недоступна');
       }
     });
 
     this._on(document.getElementById('btn-daily-close'), 'click', () => {
+      if (this._dailyClaiming) {
+        this.toast('Дождись окончания рекламы');
+        return;
+      }
       audio.uiClick();
       this.hideDaily();
     });
+  }
+
+  _setDailyBusy(busy) {
+    this._dailyClaiming = !!busy;
+    for (const id of ['btn-daily-claim', 'btn-daily-x2', 'btn-daily-close']) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = !!busy;
+    }
   }
 
   dispose() {
@@ -260,6 +278,7 @@ export class UI {
   showDaily(info) {
     if (!this.els.daily) return;
     this._dailyInfo = info;
+    this._setDailyBusy(false);
     this.els.dailyAmount.textContent = `+${info.amount} монет`;
     const sub = this.els.daily.querySelector('.daily-sub');
     if (sub) {
@@ -270,9 +289,11 @@ export class UI {
     this.els.daily.classList.remove('hidden');
   }
 
-  hideDaily() {
+  hideDaily({ clear = true } = {}) {
     this.els.daily?.classList.add('hidden');
-    this._dailyInfo = null;
+    // Keep pending info while a rewarded ad is in flight
+    if (clear && !this._dailyClaiming) this._dailyInfo = null;
+    if (!this._dailyClaiming) this._setDailyBusy(false);
   }
 
   showPerks(player, onPick, weapons) {

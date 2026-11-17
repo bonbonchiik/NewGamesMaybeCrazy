@@ -703,14 +703,16 @@ class Game {
     }
   }
 
-  claimDaily(mult) {
-    const info = this.ui._dailyInfo;
+  claimDaily(mult, snapshot = null) {
+    const info = snapshot || this.ui._dailyInfo;
     if (!info) {
+      this.ui._setDailyBusy(false);
       this.ui.hideDaily();
       return;
     }
     // Consume immediately to prevent double-claim / claim+x2 race
     this.ui._dailyInfo = null;
+    this.ui._dailyClaiming = false;
     const gain = Math.floor(info.amount * mult);
     const bank = (PlatformSDK.getItem('bank', 0) || 0) + gain;
     PlatformSDK.setItem('bank', bank);
@@ -718,7 +720,7 @@ class Game {
     this.state.bankedCoins = bank;
     audio.daily();
     this.ui.toast(`+${gain} монет в банке`);
-    this.ui.hideDaily();
+    this.ui.hideDaily({ clear: true });
     this.ui.floatText(window.innerWidth / 2, window.innerHeight * 0.35, `+${gain}`, 'coin');
   }
 
