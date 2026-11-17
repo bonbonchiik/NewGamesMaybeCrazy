@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Level, TOWER_HEIGHT, FINISH_Y } from './level.js';
 import { BotCrowd } from './bots.js';
 import { UIController, PlatformSDK, ECONOMY } from './ui.js';
+import { createCharacterMesh, animateCharacter, createCrateMesh, createGemMesh } from './models.js';
 
 const COYOTE_TIME = 0.15;
 const MOVE_SPEED = 9.5;
@@ -29,11 +30,7 @@ class ParticleBurst {
 
   spawn(position, color = 0xffe27a, count = 12) {
     for (let i = 0; i < count; i += 1) {
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 1,
-      });
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
       const mesh = new THREE.Mesh(this.geo, mat);
       mesh.position.copy(position);
       mesh.position.y += 0.4;
@@ -47,14 +44,34 @@ class ParticleBurst {
     }
   }
 
+  fireworks(position, count = 48) {
+    const colors = [0xffe27a, 0x2ee6a6, 0x3db8ff, 0xff6b4a, 0xc77dff, 0xffffff];
+    for (let i = 0; i < count; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.geo, mat);
+      mesh.position.copy(position);
+      const vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 14,
+        4 + Math.random() * 10,
+        (Math.random() - 0.5) * 14,
+      );
+      this.scene.add(mesh);
+      this.items.push({ mesh, mat, vel, life: 0.9 + Math.random() * 0.4 });
+    }
+  }
+
   update(dt) {
     for (let i = this.items.length - 1; i >= 0; i -= 1) {
       const p = this.items[i];
       p.life -= dt;
       p.vel.y -= 12 * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
-      p.mat.opacity = Math.max(0, p.life * 2);
-      p.mesh.scale.setScalar(Math.max(0.05, p.life * 2));
+      p.mat.opacity = Math.max(0, p.life * 1.5);
+      p.mesh.scale.setScalar(Math.max(0.05, p.life * 1.8));
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
         p.mat.dispose();
@@ -149,16 +166,20 @@ class Game {
     this.shake = 0;
     this.pendingHeightCoins = 0;
     this.lastCoinHeight = 0;
+    this.runCoins = 0;
+    this.runXp = 0;
+    this.runJumps = 0;
+    this.runBounces = 0;
+    this.runSurvive = 0;
+    this.eventTimer = 50;
+    this.goldRushLeft = 0;
+    this.paused = false;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -173,7 +194,6 @@ class Game {
     this.particles = new ParticleBurst(this.scene);
     this.trail = new TrailSystem(this.scene);
 
-    this.paused = false;
     this.ui = new UIController({
       onPlay: () => this.startRound(),
       onRetry: () => this.startRound(),
@@ -183,18 +203,34 @@ class Game {
       onJetpack: () => this.activateJetpack(),
       onAdStart: (placement) => this.onAdStart(placement),
       onAdEnd: (placement, info) => this.onAdEnd(placement, info),
+      onPause: () => this.pauseGame(),
+      onResume: () => this.resumeGame(),
+      onQuality: (q) => this.applyQuality(q),
+      onLevelUp: (level, reward) => this.onLevelUp(level, reward),
     });
 
+    this.applyQuality(this.ui.save.graphicsQuality || 'high');
     this._bindGlobal();
     this._preventBrowserChrome();
 
     PlatformSDK.init().then(() => {
+      this._ensureMenuWorld();
       this.ui.showMenu();
       this.ui.maybeShowRetention();
     });
 
     this._loop = this._loop.bind(this);
     this.raf = requestAnimationFrame(this._loop);
+  }
+
+  applyQuality(q) {
+    const high = q !== 'low';
+    this.highQuality = high;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.shadowMap.enabled = high;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.antialias = high;
   }
 
   _addListener(target, type, fn, opts) {
@@ -230,10 +266,10 @@ class Game {
     this._addListener(window, 'resize', () => this._onResize());
     this._addListener(window, 'keydown', (e) => {
       keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-        e.preventDefault();
-      }
-      if (this.state === 'playing' && (e.code === 'Space' || e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyS')) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.code === 'Escape' && this.state === 'playing') this.pauseGame();
+      else if (e.code === 'Escape' && this.state === 'paused') this.resumeGame();
+      if (this.state === 'playing' && (e.code === 'Space' || e.code.startsWith('Key'))) {
         this.ui.completeOnboarding();
       }
       if (this.state === 'playing' && e.code === 'Space') this._requestJump();
@@ -242,9 +278,7 @@ class Game {
 
     this._addListener(this.canvas, 'mousedown', (e) => {
       if (this.state !== 'playing' || this.isMobile) return;
-      if (e.button === 0) {
-        this.canvas.requestPointerLock?.();
-      }
+      if (e.button === 0) this.canvas.requestPointerLock?.();
     });
     this._addListener(document, 'pointerlockchange', () => {
       pointerLocked = document.pointerLockElement === this.canvas;
@@ -257,7 +291,6 @@ class Game {
       }
     });
 
-    // Touch look on right half / non-joystick area
     this._addListener(this.canvas, 'pointerdown', (e) => {
       if (this.state !== 'playing') return;
       if (this.isMobile && e.clientX < window.innerWidth * 0.45) return;
@@ -294,10 +327,7 @@ class Game {
     const knob = document.getElementById('joystick-knob');
     if (!zone || !knob) return;
     const max = 42;
-
-    const setKnob = (x, y) => {
-      knob.style.transform = `translate(${x}px, ${y}px)`;
-    };
+    const setKnob = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; };
 
     this._addListener(zone, 'pointerdown', (e) => {
       this.joystick.active = true;
@@ -340,12 +370,11 @@ class Game {
   _bindJumpButton() {
     const btn = document.getElementById('jump-btn');
     if (!btn) return;
-    const press = (e) => {
+    this._addListener(btn, 'pointerdown', (e) => {
       e.preventDefault();
       this.ui.completeOnboarding();
       this._requestJump();
-    };
-    this._addListener(btn, 'pointerdown', press);
+    });
   }
 
   _onResize() {
@@ -357,10 +386,21 @@ class Game {
   }
 
   applyEquip(eq) {
-    if (this.player?.mat && eq.skin?.color) {
-      this.player.mat.color.set(eq.skin.color);
+    if (!this.player) return;
+    // Rebuild cosmetics cheaply by tinting / swapping via recreate is heavy;
+    // tint body and trail/aura colors.
+    if (this.player.root?.userData?.bodyMat && eq.skin?.color) {
+      this.player.root.userData.bodyMat.color.set(eq.skin.color);
     }
     this.trail.setColor(eq.trail?.color || null);
+  }
+
+  onLevelUp(level, reward) {
+    const pos = this.player?.mesh?.position?.clone?.()
+      || this.camera.position.clone().add(new THREE.Vector3(0, -2, -6));
+    this.particles.fireworks(pos, 56);
+    void level;
+    void reward;
   }
 
   _disposeRound() {
@@ -371,11 +411,11 @@ class Game {
     this.joystick.active = false;
     this.joystick.x = 0;
     this.joystick.y = 0;
+    this.ui.coinMultiplier = 1;
+    this.goldRushLeft = 0;
 
     if (this.player) {
       this.scene.remove(this.player.mesh);
-      this.player.mat.dispose();
-      this.player.geo.dispose();
       this.player = null;
     }
     if (this.bots) {
@@ -390,18 +430,46 @@ class Game {
     this.particles = new ParticleBurst(this.scene);
     this.trail.dispose();
     this.trail = new TrailSystem(this.scene);
+  }
 
-    // Clear leftover lights/fog objects not owned by level (safety)
-    const keep = new Set();
-    // nothing sticky
-    void keep;
+  _ensureMenuWorld() {
+    if (this.level) return;
+    const theme = this.ui.getEquipped().theme?.id || 'classic';
+    this.level = new Level(this.scene, theme, { highQuality: this.highQuality });
+    this.bots = new BotCrowd(this.scene, this.level, this.highQuality ? 12 : 8);
+    // Freeze lava for menu ambience
+    this.level.lavaSpeed = 0;
+    this.level.lavaAccel = 0;
   }
 
   toMenu() {
     PlatformSDK.gameplayStop();
     this.state = 'menu';
+    this.paused = false;
     this._disposeRound();
+    this._ensureMenuWorld();
+    this.ui.hidePause();
     this.ui.showMenu();
+  }
+
+  pauseGame() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.paused = true;
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    PlatformSDK.gameplayStop();
+    this.ui.showPause();
+  }
+
+  resumeGame() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.paused = false;
+    this.clock.getDelta();
+    PlatformSDK.gameplayStart();
+    this.ui.hidePause();
+    this.ui.showHud(this.isMobile);
+    this.ui.showAds({ revive: false, jetpack: !this.player?.jetpackAdUsed });
   }
 
   onAdStart() {
@@ -414,15 +482,8 @@ class Game {
   onAdEnd(placement, info = {}) {
     this.paused = false;
     this.clock.getDelta();
-    // If still downed after a failed/cancelled rewarded ad, restart the abandon timer.
-    if (this.state === 'downed' && !info.rewarded) {
-      this._armDownedTimer();
-    }
-    // onAdStart always stops platform gameplay; resume when the round is still live.
-    // (Revive / death-jetpack also call gameplayStart after they flip state.)
-    if (this.state === 'playing') {
-      PlatformSDK.gameplayStart();
-    }
+    if (this.state === 'downed' && !info.rewarded) this._armDownedTimer();
+    if (this.state === 'playing') PlatformSDK.gameplayStart();
   }
 
   _armDownedTimer() {
@@ -437,54 +498,59 @@ class Game {
     this._disposeRound();
     this.paused = false;
     this.time = 0;
-    this.clock.elapsedTime = 0;
     this.clock.start();
     this.shake = 0;
     this.pendingHeightCoins = 0;
     this.lastCoinHeight = 0;
+    this.runCoins = 0;
+    this.runXp = 0;
+    this.runJumps = 0;
+    this.runBounces = 0;
+    this.runSurvive = 0;
+    this.eventTimer = 12 + Math.random() * 8;
+    this.goldRushLeft = 0;
     this.look.yaw = 0;
     this.look.pitch = 0.28;
     this.ui.touchVisit();
+    this.ui.coinMultiplier = 1;
 
-    this.level = new Level(this.scene);
+    const eq = this.ui.getEquipped();
+    this.level = new Level(this.scene, eq.theme.id, { highQuality: this.highQuality });
     this.bots = new BotCrowd(this.scene, this.level, 20);
     this._createPlayer();
-    this.applyEquip(this.ui.getEquipped());
+    this.applyEquip(eq);
 
     this.state = 'playing';
     this.ui.showHud(this.isMobile);
     this.ui.showOnboarding(this.isMobile);
     this.ui.showAds({ revive: false, jetpack: true });
     this.player.jetpackAdUsed = false;
+    this.ui.save.runs = (this.ui.save.runs || 0) + 1;
+    this.ui.bumpQuest('runs', this.ui.save.runs, true);
+    this.ui.persist();
     PlatformSDK.gameplayStart();
     this.ui.audio.resume();
   }
 
   _createPlayer() {
     const eq = this.ui.getEquipped();
-    const geo = new THREE.BoxGeometry(0.9, 0.9, 0.9);
-    const mat = new THREE.MeshStandardMaterial({
-      color: eq.skin.color,
-      roughness: 0.35,
-      metalness: 0.15,
+    const root = createCharacterMesh(eq.skin.color, {
+      hat: eq.hat,
+      aura: eq.aura,
+      detailed: true,
     });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     const spawn = this.level.getSpawnPoint();
-    mesh.position.copy(spawn);
-    mesh.scale.setScalar(0.01);
-    this.scene.add(mesh);
+    root.position.copy(spawn);
+    root.scale.setScalar(0.01);
+    this.scene.add(root);
 
     this.player = {
-      mesh,
-      geo,
-      mat,
+      mesh: root,
+      root,
       vel: new THREE.Vector3(),
       onGround: false,
       jumpsLeft: 2,
       coyote: 0,
-      jumpQueued: false,
       alive: true,
       finished: false,
       heightBest: 0,
@@ -492,7 +558,9 @@ class Game {
       reviveUsed: false,
       spawnT: 0,
       wishJump: false,
+      jetpackAdUsed: false,
     };
+    this.trail.setColor(eq.trail?.color || null);
   }
 
   _requestJump() {
@@ -512,6 +580,11 @@ class Game {
       p.jumpsLeft = 1;
       this.ui.audio.jump();
       this.shake = Math.max(this.shake, 0.12);
+      this.runJumps += 1;
+      this.ui.save.totalJumps = (this.ui.save.totalJumps || 0) + 1;
+      this.ui.bumpQuest('jumps', 1);
+      this.ui.addXp(ECONOMY.xpPerJump);
+      this.runXp += ECONOMY.xpPerJump;
       return;
     }
     if (p.jumpsLeft > 0) {
@@ -520,6 +593,10 @@ class Game {
       this.ui.audio.jump();
       this.particles.spawn(p.mesh.position, 0x7af0ff, 10);
       this.shake = Math.max(this.shake, 0.16);
+      this.runJumps += 1;
+      this.ui.bumpQuest('jumps', 1);
+      this.ui.addXp(ECONOMY.xpPerJump);
+      this.runXp += ECONOMY.xpPerJump;
     }
   }
 
@@ -527,7 +604,6 @@ class Game {
     const p = this.player;
     if (!p) return;
     if (!p.alive) {
-      // Rewarded jetpack from death screen lifts the player out of lava.
       p.alive = true;
       p.mesh.visible = true;
       p.mesh.position.y = Math.max(this.level.lavaHeight + 5, p.heightBest * 0.7, 3);
@@ -544,9 +620,7 @@ class Game {
     this.ui.toast('Реактивный ранец 5с!');
     this.particles.spawn(p.mesh.position, 0x3db8ff, 16);
     this.shake = 0.22;
-    if (this.state === 'playing') {
-      this.ui.showAds({ revive: false, jetpack: false });
-    }
+    if (this.state === 'playing') this.ui.showAds({ revive: false, jetpack: false });
   }
 
   revivePlayer() {
@@ -557,10 +631,9 @@ class Game {
     p.alive = true;
     p.finished = false;
     const safeY = Math.max(this.level.lavaHeight + 4, p.heightBest * 0.85, 2);
-    // Find nearest platform above lava
     let best = null;
     for (const plat of this.level.platforms) {
-      if (!plat.active || !plat.solid) continue;
+      if (!plat.active || !plat.solidFlag) continue;
       const top = plat.baseY + plat.h * 0.5;
       if (top < this.level.lavaHeight + 2) continue;
       const score = -Math.abs(top - safeY);
@@ -596,10 +669,7 @@ class Game {
     if (keys.has('KeyW') || keys.has('ArrowUp')) z -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) z += 1;
     const len = Math.hypot(x, z);
-    if (len > 1) {
-      x /= len;
-      z /= len;
-    }
+    if (len > 1) { x /= len; z /= len; }
     return { x, z, moving: len > 0.05 };
   }
 
@@ -615,7 +685,6 @@ class Game {
     }
 
     this._tryJump();
-
     const input = this._inputVector();
     if (input.moving) this.ui.completeOnboarding();
 
@@ -653,8 +722,7 @@ class Game {
     p.mesh.position.y += p.vel.y * dt;
     p.mesh.position.z += p.vel.z * dt;
 
-    const feet = p.mesh.position.clone();
-    feet.y -= PLAYER_HALF;
+    const feet = { x: p.mesh.position.x, y: p.mesh.position.y - PLAYER_HALF, z: p.mesh.position.z };
     const support = this.level.querySupport(feet, PLAYER_RADIUS, prevY - PLAYER_HALF, p.vel.y);
 
     if (support) {
@@ -667,6 +735,8 @@ class Game {
         this.particles.spawn(p.mesh.position, 0xffe27a, 14);
         this.shake = Math.max(this.shake, 0.28);
         this.level.markStepped(support.platform, this.time);
+        this.runBounces += 1;
+        this.ui.bumpQuest('bounces', 1);
       } else {
         if (!p.onGround && p.vel.y < -2) this.ui.audio.land();
         p.vel.y = Math.max(0, p.vel.y);
@@ -689,18 +759,19 @@ class Game {
     if (input.moving && (Math.abs(p.vel.x) + Math.abs(p.vel.z)) > 0.2) {
       p.mesh.rotation.y = Math.atan2(p.vel.x, p.vel.z);
     }
+    animateCharacter(p.mesh, this.time, input.moving || p.jetpackLeft > 0, 1);
 
     p.heightBest = Math.max(p.heightBest, p.mesh.position.y);
     this._awardHeightCoins(p.heightBest);
+    this.ui.bumpQuest('height', Math.floor(p.heightBest), true);
     this.trail.update(dt, p.mesh.position, input.moving || p.jetpackLeft > 0);
+    this._collectPickups();
 
     if (p.mesh.position.y >= FINISH_Y + 0.2) {
       this._endRound(true);
       return;
     }
-    if (this.level.isInLava(p.mesh.position.y - PLAYER_HALF)) {
-      this._onPlayerLava();
-    }
+    if (this.level.isInLava(p.mesh.position.y - PLAYER_HALF)) this._onPlayerLava();
   }
 
   _awardHeightCoins(height) {
@@ -709,14 +780,111 @@ class Game {
       const gained = (meters - this.lastCoinHeight) * ECONOMY.coinsPerMeter;
       this.lastCoinHeight = meters;
       this.pendingHeightCoins += gained;
-      // Grant in small chunks for juice
       if (this.pendingHeightCoins >= 5 || meters % 10 === 0) {
         const grant = this.pendingHeightCoins;
         this.pendingHeightCoins = 0;
-        this.ui.addCoins(grant, { float: true });
+        const got = this.ui.addCoins(grant, { float: true });
+        this.runCoins += got;
         this.particles.spawn(this.player.mesh.position, 0xffe27a, 6);
+        const xp = meters * 0; // XP comes via addCoins + separate height ticks
+        void xp;
+      }
+      this.ui.addXp(ECONOMY.xpPerMeter);
+      this.runXp += ECONOMY.xpPerMeter;
+    }
+  }
+
+  _collectPickups() {
+    const p = this.player;
+    if (!p || !this.level) return;
+    for (const pickup of this.level.pickups) {
+      if (!pickup.active) continue;
+      const dx = pickup.mesh.position.x - p.mesh.position.x;
+      const dy = pickup.mesh.position.y - p.mesh.position.y;
+      const dz = pickup.mesh.position.z - p.mesh.position.z;
+      if (dx * dx + dy * dy + dz * dz > pickup.radius * pickup.radius) continue;
+
+      this.level.removePickup(pickup);
+      if (pickup.type === 'crate') {
+        const gain = this.ui.addCoins(40 + Math.floor(Math.random() * 35), { float: true, reason: 'ящик' });
+        this.runCoins += gain;
+        this.ui.save.totalCrates = (this.ui.save.totalCrates || 0) + 1;
+        this.ui.bumpQuest('crates', 1);
+        this.particles.fireworks(pickup.mesh.position, 28);
+        this.ui.toast('Золотой ящик!');
+      } else if (pickup.type === 'gem') {
+        const gain = this.ui.addCoins(25 + Math.floor(Math.random() * 20), { float: true, reason: 'гем' });
+        this.runCoins += gain;
+        this.ui.addXp(20);
+        this.runXp += 20;
+        this.ui.save.totalGems = (this.ui.save.totalGems || 0) + 1;
+        this.ui.bumpQuest('gems', 1);
+        this.particles.spawn(pickup.mesh.position, 0x7af0ff, 18);
+        this.ui.toast('Редкий гем!');
+      }
+      this.shake = Math.max(this.shake, 0.2);
+    }
+  }
+
+  _updateEvents(dt) {
+    if (this.goldRushLeft > 0) {
+      this.goldRushLeft = Math.max(0, this.goldRushLeft - dt);
+      this.ui.coinMultiplier = this.goldRushLeft > 0 ? 2 : 1;
+    }
+
+    this.eventTimer -= dt;
+    if (this.eventTimer > 0) return;
+    this.eventTimer = 45 + Math.random() * 15;
+
+    const roll = Math.random();
+    if (roll < 0.34) this._triggerGoldRush();
+    else if (roll < 0.67) this._spawnCrate();
+    else this._spawnGem();
+  }
+
+  _triggerGoldRush() {
+    this.goldRushLeft = 20;
+    this.ui.coinMultiplier = 2;
+    this.ui.save.totalGoldRush = (this.ui.save.totalGoldRush || 0) + 1;
+    this.ui.bumpQuest('goldRush', 1);
+    this.ui.showEventBanner('✦ ЗОЛОТАЯ ЛИХОРАДКА · x2 монеты 20с');
+    if (this.player) this.particles.fireworks(this.player.mesh.position, 24);
+  }
+
+  _spawnCrate() {
+    if (!this.level || !this.player) return;
+    const y = this.player.mesh.position.y + 8 + Math.random() * 10;
+    const angle = Math.random() * Math.PI * 2;
+    const r = 3 + Math.random() * 5;
+    const mesh = createCrateMesh();
+    this.level.addPickup(mesh, 'crate', this.player.mesh.position.x + Math.cos(angle) * r, y, this.player.mesh.position.z + Math.sin(angle) * r);
+    this.ui.showEventBanner('◆ ЗОЛОТОЙ ЯЩИК падает с неба!');
+  }
+
+  _spawnGem() {
+    if (!this.level || !this.player) return;
+    // Prefer a nearby platform above the player
+    let plat = null;
+    for (const p of this.level.platforms) {
+      if (!p.active || !p.solidFlag) continue;
+      if (p.baseY > this.player.mesh.position.y + 2 && p.baseY < this.player.mesh.position.y + 18) {
+        plat = p;
+        break;
       }
     }
+    const mesh = createGemMesh();
+    if (plat) {
+      this.level.addPickup(mesh, 'gem', plat.mesh.position.x, plat.baseY + 1.4, plat.mesh.position.z);
+    } else {
+      this.level.addPickup(
+        mesh,
+        'gem',
+        this.player.mesh.position.x + (Math.random() - 0.5) * 6,
+        this.player.mesh.position.y + 6,
+        this.player.mesh.position.z + (Math.random() - 0.5) * 6,
+      );
+    }
+    this.ui.showEventBanner('◆ Редкий ГЕМ появился на башне!');
   }
 
   _onPlayerLava() {
@@ -757,44 +925,63 @@ class Game {
     PlatformSDK.gameplayStop();
     this.ui.hideAds();
     this._clearAllTimers();
+    this.ui.coinMultiplier = 1;
 
     const p = this.player;
     if (this.pendingHeightCoins > 0) {
-      this.ui.addCoins(this.pendingHeightCoins, { float: false });
+      const got = this.ui.addCoins(this.pendingHeightCoins, { float: false });
+      this.runCoins += got;
       this.pendingHeightCoins = 0;
     }
 
     const height = p ? p.heightBest : 0;
     const place = this._computePlace(height, win);
     let bonus = 0;
-    if (win) bonus += ECONOMY.winBonus;
+    if (win) {
+      bonus += ECONOMY.winBonus;
+      this.ui.bumpQuest('finish', 1);
+      this.ui.addXp(ECONOMY.xpFinish);
+      this.runXp += ECONOMY.xpFinish;
+    }
     if (place >= 1 && place <= 3) bonus += ECONOMY.placeBonus[place - 1] || 0;
+    if (place <= 10) this.ui.bumpQuest('placeTop', place, true);
 
     const heightPay = Math.max(0, Math.floor(height) - this.lastCoinHeight);
     const grantedNow = this.ui.addCoins(bonus + heightPay, {
       float: true,
       reason: win ? 'победа' : '',
     });
+    this.runCoins += grantedNow;
     this.lastCoinHeight = Math.floor(height);
 
-    // Approximate total run earnings for the result screen.
     const totalRunCoins = Math.floor(height) * ECONOMY.coinsPerMeter + bonus;
-
     this.ui.save.bestHeight = Math.max(this.ui.save.bestHeight || 0, Math.floor(height));
-    this.ui.save.runs = (this.ui.save.runs || 0) + 1;
     this.ui.persist();
 
     if (document.pointerLockElement) document.exitPointerLock?.();
-    this.ui.showResult({ win, height, place, coins: totalRunCoins || grantedNow });
+    this.ui.showResult({
+      win,
+      height,
+      place,
+      coins: totalRunCoins || this.runCoins,
+      xp: this.runXp,
+    });
   }
 
   _updateCamera(dt) {
-    const p = this.player;
-    if (!p) {
-      this.camera.position.set(0, 8, 16);
-      this.camera.lookAt(0, 4, 0);
+    if (this.state === 'menu' || this.state === 'result') {
+      const t = this.time;
+      this.camera.position.set(
+        Math.sin(t * 0.18) * 18,
+        10 + Math.sin(t * 0.12) * 2,
+        Math.cos(t * 0.18) * 18,
+      );
+      this.camera.lookAt(0, 8 + Math.sin(t * 0.2) * 2, 0);
       return;
     }
+
+    const p = this.player;
+    if (!p) return;
 
     const dist = 8.5;
     const height = 3.2;
@@ -828,12 +1015,13 @@ class Game {
       lavaHeight: this.level.lavaHeight,
       lavaProgress: this.level.getProgress(),
       jetpackLeft: p.jetpackLeft,
+      goldRushLeft: this.goldRushLeft,
     });
   }
 
   _loop() {
     this.raf = requestAnimationFrame(this._loop);
-    if (this.paused) {
+    if (this.paused && this.state !== 'menu') {
       this.clock.getDelta();
       this.renderer.render(this.scene, this.camera);
       return;
@@ -842,23 +1030,30 @@ class Game {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.time += dt;
 
-    if (this.state === 'playing' || this.state === 'downed' || this.state === 'result') {
+    if (this.state === 'menu') {
+      if (this.level) this.level.update(dt * 0.35, this.time);
+      if (this.bots) this.bots.update(dt * 0.55, this.time);
+      this.particles.update(dt);
+      this._updateCamera(dt);
+    } else if (this.state === 'playing' || this.state === 'downed' || this.state === 'result') {
       if (this.level) this.level.update(dt, this.time);
       if (this.bots && this.state !== 'result') this.bots.update(dt, this.time);
-      if (this.state === 'playing') this._updatePlayer(dt);
+      if (this.state === 'playing') {
+        this.runSurvive += dt;
+        this.ui.bumpQuest('survive', Math.floor(this.runSurvive), true);
+        this._updatePlayer(dt);
+        this._updateEvents(dt);
+      }
       this.particles.update(dt);
       this._updateCamera(dt);
       this._updateHud();
-    } else {
-      // Idle menu camera drift
-      this.camera.position.set(Math.sin(this.time * 0.2) * 14, 10, 18);
-      this.camera.lookAt(0, 4, 0);
+    } else if (this.state === 'paused') {
+      this._updateCamera(dt);
     }
 
     this.renderer.render(this.scene, this.camera);
   }
 }
 
-// Boot
 const game = new Game();
 window.__lavaObby = game;

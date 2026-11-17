@@ -1,61 +1,61 @@
 import * as THREE from 'three';
+import { decoratePlatformMesh } from './models.js';
+import { THEMES } from './meta.js';
 
 export const TOWER_HEIGHT = 150;
 export const FINISH_Y = TOWER_HEIGHT;
-
-const PLATFORM_COLORS = {
-  normal: 0x4aa3ff,
-  moving: 0x2ee6a6,
-  disappearing: 0xff7ad9,
-  trampoline: 0xffe27a,
-  spinner: 0xff6b4a,
-  finish: 0xffffff,
-};
 
 /**
  * Vertical parkour tower with spiral + chaotic platforms and rising lava.
  */
 export class Level {
-  constructor(scene) {
+  constructor(scene, themeId = 'classic', { highQuality = true } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.scene.add(this.group);
+    this.highQuality = highQuality;
+
+    this.theme = THEMES.find((t) => t.id === themeId) || THEMES[0];
+    this.colors = { ...this.theme.platform };
 
     this.platforms = [];
     this.spawnAnims = [];
+    this.pickups = [];
+    this.embers = [];
     this.lavaHeight = -4;
-    this.lavaSpeed = 1.15; // ~30–40s to mid tower pressure; early upgrades stay reachable
-    this.lavaAccel = 0.004; // gentle ramp so late game stays tense
+    this.lavaSpeed = 1.15;
+    this.lavaAccel = 0.004;
     this.elapsed = 0;
 
     this._shared = {
       box: new THREE.BoxGeometry(1, 1, 1),
-      beam: new THREE.BoxGeometry(1, 1, 1),
     };
 
     this._buildSky();
     this._buildLava();
+    this._buildDecor();
     this._buildTower();
   }
 
   _buildSky() {
     const hemi = new THREE.HemisphereLight(0x9ec9ff, 0xff6a2a, 0.85);
-    hemi.name = 'hemi';
     this.scene.add(hemi);
     this.hemi = hemi;
 
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.05);
+    const sun = new THREE.DirectionalLight(0xfff2d8, this.highQuality ? 1.05 : 0.85);
     sun.position.set(28, 80, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 220;
-    sun.shadow.camera.left = -60;
-    sun.shadow.camera.right = 60;
-    sun.shadow.camera.top = 60;
-    sun.shadow.camera.bottom = -60;
-    sun.shadow.bias = -0.00025;
-    sun.shadow.normalBias = 0.03;
+    sun.castShadow = this.highQuality;
+    if (this.highQuality) {
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 220;
+      sun.shadow.camera.left = -60;
+      sun.shadow.camera.right = 60;
+      sun.shadow.camera.top = 60;
+      sun.shadow.camera.bottom = -60;
+      sun.shadow.bias = -0.00025;
+      sun.shadow.normalBias = 0.03;
+    }
     this.scene.add(sun);
     this.sun = sun;
 
@@ -64,12 +64,13 @@ export class Level {
     this.scene.add(fill);
     this.fill = fill;
 
-    this.scene.background = new THREE.Color(0x152538);
-    this.scene.fog = new THREE.Fog(0x152538, 45, 145);
+    this.scene.background = new THREE.Color(this.theme.sky);
+    this.scene.fog = new THREE.Fog(this.theme.fog, 45, this.highQuality ? 145 : 110);
   }
 
   _buildLava() {
-    const geo = new THREE.CylinderGeometry(55, 58, 4, 48, 1, false);
+    const segs = this.highQuality ? 48 : 24;
+    const geo = new THREE.CylinderGeometry(55, 58, 4, segs, 1, false);
     const mat = new THREE.MeshStandardMaterial({
       color: 0xff3b10,
       emissive: 0xff5a18,
@@ -86,7 +87,7 @@ export class Level {
     this.lava.add(glow);
     this.lavaGlow = glow;
 
-    const rimGeo = new THREE.RingGeometry(52, 56, 48);
+    const rimGeo = new THREE.RingGeometry(52, 56, segs);
     const rimMat = new THREE.MeshBasicMaterial({
       color: 0xff9a3c,
       transparent: true,
@@ -96,6 +97,71 @@ export class Level {
     this.lavaRim = new THREE.Mesh(rimGeo, rimMat);
     this.lavaRim.rotation.x = -Math.PI / 2;
     this.lava.add(this.lavaRim);
+
+    // Secondary heat haze ring
+    const haze = new THREE.Mesh(
+      new THREE.RingGeometry(48, 61, segs),
+      new THREE.MeshBasicMaterial({
+        color: 0xff6b4a,
+        transparent: true,
+        opacity: 0.12,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    haze.rotation.x = -Math.PI / 2;
+    haze.position.y = 0.6;
+    this.lava.add(haze);
+  }
+
+  _buildDecor() {
+    // Central tower spines
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2;
+      const pillar = new THREE.Mesh(
+        this._shared.box,
+        new THREE.MeshStandardMaterial({
+          color: 0x1c2a3a,
+          roughness: 0.85,
+          metalness: 0.05,
+        }),
+      );
+      pillar.scale.set(1.2, TOWER_HEIGHT + 10, 1.2);
+      pillar.position.set(Math.cos(a) * 16, TOWER_HEIGHT * 0.5, Math.sin(a) * 16);
+      pillar.castShadow = this.highQuality;
+      pillar.receiveShadow = true;
+      this.group.add(pillar);
+    }
+
+    // Floating ash / ember particles around the tower
+    const emberCount = this.highQuality ? 40 : 16;
+    const emberGeo = new THREE.SphereGeometry(0.08, 6, 6);
+    for (let i = 0; i < emberCount; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 3 === 0 ? 0xffe27a : 0xff6b4a,
+        transparent: true,
+        opacity: 0.7,
+      });
+      const mesh = new THREE.Mesh(emberGeo, mat);
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 6 + Math.random() * 18;
+      mesh.position.set(
+        Math.cos(angle) * radius,
+        Math.random() * TOWER_HEIGHT,
+        Math.sin(angle) * radius,
+      );
+      this.group.add(mesh);
+      this.embers.push({
+        mesh,
+        mat,
+        speed: 0.4 + Math.random() * 1.2,
+        sway: 0.5 + Math.random(),
+        phase: Math.random() * Math.PI * 2,
+        baseX: mesh.position.x,
+        baseZ: mesh.position.z,
+      });
+    }
+    this._emberGeo = emberGeo;
   }
 
   _makePlatform({
@@ -110,26 +176,32 @@ export class Level {
     moveAxis = 'x',
     spinSpeed = 0,
   }) {
-    const color = PLATFORM_COLORS[type] ?? PLATFORM_COLORS.normal;
+    const color = this.colors[type] ?? this.colors.normal;
     const mat = new THREE.MeshStandardMaterial({
       color,
-      roughness: type === 'trampoline' ? 0.25 : 0.55,
+      roughness: type === 'trampoline' || type === 'boost' ? 0.25 : 0.55,
       metalness: type === 'spinner' ? 0.35 : 0.08,
-      emissive: type === 'trampoline' ? 0x664400 : 0x000000,
-      emissiveIntensity: type === 'trampoline' ? 0.35 : 0,
+      emissive: type === 'trampoline' || type === 'boost' ? color : 0x000000,
+      emissiveIntensity: type === 'trampoline' || type === 'boost' ? 0.28 : 0,
     });
 
-    const mesh = new THREE.Mesh(this._shared.box, mat);
-    mesh.scale.set(w, h, d);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.scale.multiplyScalar(0.01);
-    this.group.add(mesh);
+    const solid = new THREE.Mesh(this._shared.box, mat);
+    solid.scale.set(w, h, d);
+    solid.castShadow = this.highQuality;
+    solid.receiveShadow = true;
+
+    const decorated = this.highQuality
+      ? decoratePlatformMesh(solid, type, w, d, h, color)
+      : (() => { const g = new THREE.Group(); g.add(solid); return g; })();
+
+    decorated.position.set(x, y, z);
+    decorated.scale.setScalar(0.01);
+    this.group.add(decorated);
 
     const platform = {
       type,
-      mesh,
+      mesh: decorated,
+      solid,
       mat,
       baseX: x,
       baseY: y,
@@ -143,10 +215,12 @@ export class Level {
       phase: Math.random() * Math.PI * 2,
       steppedAt: -1,
       active: true,
-      solid: true,
-      bounce: type === 'trampoline' ? 18 : 0,
+      solidFlag: true,
+      bounce: type === 'trampoline' ? 18 : type === 'boost' ? 14 : 0,
+      boost: type === 'boost',
       spawnT: 0,
       spawnDelay: Math.min(1.2, y * 0.004 + Math.random() * 0.15),
+      spinPart: decorated.userData?.spinPart || null,
     };
 
     this.platforms.push(platform);
@@ -155,7 +229,6 @@ export class Level {
   }
 
   _buildTower() {
-    // Starter pad
     this._makePlatform({ type: 'normal', x: 0, y: 0.3, z: 0, w: 8, d: 8, h: 0.7 });
 
     let y = 2.4;
@@ -174,7 +247,7 @@ export class Level {
       let type = 'normal';
       let opts = {};
 
-      if (roll < 0.16) {
+      if (roll < 0.14) {
         type = 'moving';
         opts = {
           moveAmp: 3.5 + Math.random() * 2.5,
@@ -182,13 +255,13 @@ export class Level {
           w: 2.8,
           d: 2.4,
         };
-      } else if (roll < 0.3) {
+      } else if (roll < 0.26) {
         type = 'disappearing';
         opts = { w: 2.6 + Math.random(), d: 2.6 + Math.random() };
-      } else if (roll < 0.42) {
+      } else if (roll < 0.36) {
         type = 'trampoline';
         opts = { w: 2.8, d: 2.8, h: 0.45 };
-      } else if (roll < 0.54) {
+      } else if (roll < 0.46) {
         type = 'spinner';
         opts = {
           w: 7.5 + Math.random() * 2,
@@ -196,6 +269,9 @@ export class Level {
           h: 0.45,
           spinSpeed: (Math.random() > 0.5 ? 1 : -1) * (1.1 + Math.random() * 1.2),
         };
+      } else if (roll < 0.54) {
+        type = 'boost';
+        opts = { w: 2.6, d: 2.6, h: 0.5 };
       } else {
         opts = {
           w: 2.4 + Math.random() * 2.2,
@@ -205,7 +281,6 @@ export class Level {
 
       this._makePlatform({ type, x, y, z, ...opts });
 
-      // Occasional side platform for chaos routes
       if (index % 7 === 3) {
         const sideAngle = angle + Math.PI * 0.7;
         this._makePlatform({
@@ -222,7 +297,6 @@ export class Level {
       index += 1;
     }
 
-    // Finish platform
     this._makePlatform({
       type: 'finish',
       x: 0,
@@ -264,18 +338,21 @@ export class Level {
     this.lavaGlow.intensity = 2 + Math.sin(time * 4) * 0.35;
     this.lava.rotation.y += dt * 0.08;
 
+    for (const e of this.embers) {
+      e.mesh.position.y += e.speed * dt;
+      e.mesh.position.x = e.baseX + Math.sin(time * e.sway + e.phase) * 0.8;
+      e.mesh.position.z = e.baseZ + Math.cos(time * e.sway + e.phase) * 0.8;
+      if (e.mesh.position.y > TOWER_HEIGHT + 5) e.mesh.position.y = this.lavaHeight + 2;
+      e.mat.opacity = 0.35 + Math.sin(time * 3 + e.phase) * 0.25;
+    }
+
     for (let i = this.spawnAnims.length - 1; i >= 0; i -= 1) {
       const p = this.spawnAnims[i];
       p.spawnT += dt;
       if (p.spawnT < p.spawnDelay) continue;
       const t = Math.min(1, (p.spawnT - p.spawnDelay) / 0.35);
       const e = 1 - (1 - t) ** 3;
-      const target = new THREE.Vector3(p.w, p.h, p.d);
-      p.mesh.scale.set(
-        THREE.MathUtils.lerp(0.01, target.x, e),
-        THREE.MathUtils.lerp(0.01, target.y, e),
-        THREE.MathUtils.lerp(0.01, target.z, e),
-      );
+      p.mesh.scale.setScalar(THREE.MathUtils.lerp(0.01, 1, e));
       if (t >= 1) this.spawnAnims.splice(i, 1);
     }
 
@@ -296,16 +373,24 @@ export class Level {
           const fade = Math.min(1, (life - 0.9) / 0.6);
           p.mat.transparent = true;
           p.mat.opacity = 1 - fade;
-          p.mesh.scale.y = Math.max(0.05, p.h * (1 - fade));
         }
         if (life >= 1.5) {
           p.active = false;
-          p.solid = false;
+          p.solidFlag = false;
           p.mesh.visible = false;
         }
       } else {
         p.mesh.position.set(p.baseX, p.baseY, p.baseZ);
       }
+
+      if (p.spinPart) p.spinPart.rotation.y += dt * 4;
+    }
+
+    for (const pickup of this.pickups) {
+      if (!pickup.active) continue;
+      pickup.mesh.rotation.y += dt * 2.5;
+      pickup.mesh.position.y = pickup.baseY + Math.sin(time * 3 + pickup.phase) * 0.25;
+      if (pickup.mesh.userData.spin) pickup.mesh.userData.spin.rotation.y += dt * 4;
     }
   }
 
@@ -315,25 +400,20 @@ export class Level {
     }
   }
 
-  /**
-   * AABB feet collision against solid platforms.
-   * Returns support info or null.
-   */
   querySupport(pos, radius = 0.45, prevY, velY) {
     let best = null;
     const feetY = pos.y;
 
     for (const p of this.platforms) {
-      if (!p.active || !p.solid) continue;
+      if (!p.active || !p.solidFlag) continue;
 
-      const halfW = (p.mesh.scale.x || p.w) * 0.5;
-      const halfD = (p.mesh.scale.z || p.d) * 0.5;
-      const halfH = (p.mesh.scale.y || p.h) * 0.5;
+      const halfW = p.w * 0.5;
+      const halfD = p.d * 0.5;
+      const halfH = p.h * 0.5;
       const top = p.mesh.position.y + halfH;
       const px = p.mesh.position.x;
       const pz = p.mesh.position.z;
 
-      // Local space for rotated spinner beams
       let lx = pos.x - px;
       let lz = pos.z - pz;
       if (p.type === 'spinner') {
@@ -346,8 +426,6 @@ export class Level {
       }
 
       if (Math.abs(lx) > halfW + radius || Math.abs(lz) > halfD + radius) continue;
-
-      // Rising jumps must never re-snap to the pad (frame delta is smaller than slop).
       if (velY > 0.2) continue;
 
       const crossedDown = prevY >= top - 0.08 && feetY <= top + 0.28;
@@ -361,9 +439,7 @@ export class Level {
           bounce: p.bounce,
           tangential: null,
         };
-
         if (p.type === 'spinner') {
-          // Approximate knock from spinning beam
           const worldDir = new THREE.Vector3(-lz, 0, lx).normalize().multiplyScalar(p.spinSpeed * 4.5);
           best.tangential = worldDir;
         }
@@ -381,12 +457,33 @@ export class Level {
     return THREE.MathUtils.clamp(this.lavaHeight / TOWER_HEIGHT, 0, 1);
   }
 
+  addPickup(mesh, type, x, y, z) {
+    mesh.position.set(x, y, z);
+    this.group.add(mesh);
+    const pickup = {
+      type,
+      mesh,
+      baseY: y,
+      phase: Math.random() * Math.PI * 2,
+      active: true,
+      radius: type === 'crate' ? 1.1 : 0.8,
+    };
+    this.pickups.push(pickup);
+    return pickup;
+  }
+
+  removePickup(pickup) {
+    pickup.active = false;
+    pickup.mesh.visible = false;
+    this.group.remove(pickup.mesh);
+  }
+
   dispose() {
+    for (const e of this.embers) e.mat.dispose();
+    this._emberGeo?.dispose();
     this.group.traverse((obj) => {
       if (obj.isMesh) {
-        if (obj.geometry && obj.geometry !== this._shared.box && obj.geometry !== this._shared.beam) {
-          obj.geometry.dispose();
-        }
+        if (obj.geometry && obj.geometry !== this._shared.box) obj.geometry.dispose();
         if (obj.material) {
           if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
           else obj.material.dispose();
@@ -394,12 +491,13 @@ export class Level {
       }
     });
     this._shared.box.dispose();
-    this._shared.beam.dispose();
     this.scene.remove(this.group);
     if (this.hemi) this.scene.remove(this.hemi);
     if (this.sun) this.scene.remove(this.sun);
     if (this.fill) this.scene.remove(this.fill);
     this.platforms.length = 0;
     this.spawnAnims.length = 0;
+    this.pickups.length = 0;
+    this.embers.length = 0;
   }
 }

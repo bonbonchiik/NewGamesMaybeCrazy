@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FINISH_Y } from './level.js';
+import { createCharacterMesh, animateCharacter } from './models.js';
 
 const NICKS = [
   'PixelFox', 'LavaCat', 'NoobKing', 'ProPark', 'SkyDash',
@@ -10,11 +11,11 @@ const NICKS = [
 ];
 
 const BOT_COLORS = [
-  0xff5d6c, 0x3db8ff, 0x2ee6a6, 0xffe27a, 0xc77dff,
-  0xff9a3c, 0x7af0ff, 0xff7ad9, 0xa8ff60, 0xffffff,
+  '#ff5d6c', '#3db8ff', '#2ee6a6', '#ffe27a', '#c77dff',
+  '#ff9a3c', '#7af0ff', '#ff7ad9', '#a8ff60', '#ffffff',
 ];
 
-function makeLabel(text, color) {
+function makeLabel(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -26,20 +27,17 @@ function makeLabel(text, color) {
   ctx.lineWidth = 6;
   ctx.strokeStyle = 'rgba(0,0,0,0.65)';
   ctx.strokeText(text, 128, 32);
-  ctx.fillStyle = color;
+  ctx.fillStyle = '#f4f7fb';
   ctx.fillText(text, 128, 32);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(2.4, 0.6, 1);
-  sprite.position.y = 1.35;
+  sprite.position.y = 1.55;
   return { sprite, tex, mat };
 }
 
-/**
- * 20 cubic bots racing up the tower with imperfect parkour AI.
- */
 export class BotCrowd {
   constructor(scene, level, count = 20) {
     this.scene = scene;
@@ -47,7 +45,6 @@ export class BotCrowd {
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.bots = [];
-    this.sharedGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85);
     this._tmp = new THREE.Vector3();
 
     const used = new Set();
@@ -61,16 +58,8 @@ export class BotCrowd {
 
   _createBot(index, nick) {
     const color = BOT_COLORS[index % BOT_COLORS.length];
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.45,
-      metalness: 0.12,
-    });
-    const mesh = new THREE.Mesh(this.sharedGeo, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-
-    const label = makeLabel(nick, '#f4f7fb');
+    const mesh = createCharacterMesh(color, { detailed: true });
+    const label = makeLabel(nick);
     mesh.add(label.sprite);
 
     const angle = (index / 20) * Math.PI * 2;
@@ -86,7 +75,6 @@ export class BotCrowd {
       id: index,
       nick,
       mesh,
-      mat,
       label,
       vel: new THREE.Vector3(),
       alive: true,
@@ -111,8 +99,8 @@ export class BotCrowd {
     let bestScore = -Infinity;
 
     for (const p of this.level.platforms) {
-      if (!p.active || !p.solid) continue;
-      const top = p.mesh.position.y + (p.mesh.scale.y || p.h) * 0.5;
+      if (!p.active || !p.solidFlag) continue;
+      const top = p.mesh.position.y + p.h * 0.5;
       if (top < y - 0.5 || top > y + 8.5) continue;
 
       const dx = p.mesh.position.x - bot.mesh.position.x;
@@ -157,7 +145,6 @@ export class BotCrowd {
         bot.thinkTimer = 0.35 + Math.random() * 0.45;
       }
 
-      // Random mistakes — miss jumps / walk off
       if (Math.random() < bot.mistakeChance * dt * 60 && bot.onGround) {
         bot.vel.x += (Math.random() - 0.5) * 8;
         bot.vel.z += (Math.random() - 0.5) * 8;
@@ -166,14 +153,16 @@ export class BotCrowd {
 
       const pos = bot.mesh.position;
       const prevY = pos.y;
+      let moving = false;
 
       if (bot.targetPlatform) {
         const tx = bot.targetPlatform.mesh.position.x;
         const tz = bot.targetPlatform.mesh.position.z;
-        const ty = bot.targetPlatform.mesh.position.y + (bot.targetPlatform.mesh.scale.y || bot.targetPlatform.h) * 0.5;
+        const ty = bot.targetPlatform.mesh.position.y + bot.targetPlatform.h * 0.5;
         this._tmp.set(tx - pos.x, 0, tz - pos.z);
         const dist = this._tmp.length();
         if (dist > 0.001) this._tmp.multiplyScalar(1 / dist);
+        moving = dist > 0.2;
 
         bot.vel.x = THREE.MathUtils.lerp(bot.vel.x, this._tmp.x * bot.moveSpeed, 1 - Math.exp(-8 * dt));
         bot.vel.z = THREE.MathUtils.lerp(bot.vel.z, this._tmp.z * bot.moveSpeed, 1 - Math.exp(-8 * dt));
@@ -241,6 +230,7 @@ export class BotCrowd {
       if (bot.vel.lengthSq() > 0.05) {
         bot.mesh.rotation.y = Math.atan2(bot.vel.x, bot.vel.z);
       }
+      animateCharacter(bot.mesh, time + bot.id, moving || !bot.onGround, 1);
     }
   }
 
@@ -254,9 +244,7 @@ export class BotCrowd {
     for (const bot of this.bots) {
       bot.label.tex.dispose();
       bot.label.mat.dispose();
-      bot.mat.dispose();
     }
-    this.sharedGeo.dispose();
     this.scene.remove(this.group);
     this.bots.length = 0;
   }
