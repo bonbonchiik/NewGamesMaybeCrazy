@@ -458,7 +458,8 @@ export class Ocean {
 
     const playerPos = ctx.playerPos;
     const collected = [];
-    const magnet = this.magnetActive;
+    const interact = !ctx.disableInteract;
+    const magnet = interact && this.magnetActive;
 
     for (let i = this.resources.length - 1; i >= 0; i--) {
       const r = this.resources[i];
@@ -499,15 +500,17 @@ export class Ocean {
         continue;
       }
 
-      const distToPlayer = r.mesh.position.distanceTo(playerPos);
-      if (distToPlayer < 1.35 || (r.hooked && distToPlayer < 1.6)) {
-        r.collected = true;
-        collected.push(r);
+      if (interact) {
+        const distToPlayer = r.mesh.position.distanceTo(playerPos);
+        if (distToPlayer < 1.35 || (r.hooked && distToPlayer < 1.6)) {
+          r.collected = true;
+          collected.push(r);
+        }
       }
     }
 
-    if (ctx.collectors) this.pullTowardsCollectors(ctx.collectors, dt);
-    this._updateHook(dt, playerPos);
+    if (interact && ctx.collectors) this.pullTowardsCollectors(ctx.collectors, dt);
+    if (interact) this._updateHook(dt, playerPos);
 
     return collected;
   }

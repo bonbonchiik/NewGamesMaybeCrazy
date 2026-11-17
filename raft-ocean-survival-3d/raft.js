@@ -189,9 +189,11 @@ export class Raft {
     if (type === 'fortified') {
       const block = this.blocks.get(k);
       if (block) {
-        block.hp = 160;
         block.maxHp = 160;
         block.fortified = true;
+        // Fresh place heals; load (skipAnim) keeps saved damage.
+        if (!opts.skipAnim) block.hp = 160;
+        else block.hp = Math.min(block.hp, block.maxHp);
       }
     }
 
@@ -857,6 +859,16 @@ export class Raft {
     for (const s of data?.structures || []) {
       if (!BUILD_DEFS[s.type]) continue;
       this.addStructure(s.gx, s.gz, s.type, { skipAnim: true });
+    }
+
+    // Re-tint after fortified maxHp adjustments so damage survives reload.
+    for (const block of this.blocks.values()) {
+      const t = block.hp / block.maxHp;
+      if (block.plank?.material) {
+        block.plank.material.color.copy(
+          new THREE.Color().copy(this._matWood.color).lerp(this._matDamaged.color, 1 - t)
+        );
+      }
     }
   }
 

@@ -430,6 +430,14 @@ export class UI {
     if (this.els.btnFreeChest) this.els.btnFreeChest.disabled = !enabled;
   }
 
+  setQuestClaimEnabled(enabled) {
+    if (this.els.btnQuestClaim) this.els.btnQuestClaim.disabled = !enabled;
+    if (this.els.btnQuestX2) this.els.btnQuestX2.disabled = !enabled;
+    if (this.els.questCard) {
+      this.els.questCard.style.pointerEvents = enabled ? '' : 'none';
+    }
+  }
+
   dispose() {
     clearTimeout(this._toastTimer);
     clearTimeout(this._eventTimer);

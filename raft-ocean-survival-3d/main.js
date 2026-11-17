@@ -706,7 +706,14 @@ class Shark {
       });
     } else {
       this.group.traverse((o) => {
-        if (o.material?.emissive) o.material.emissive.setHex(0x000000);
+        if (!o.material?.emissive) return;
+        if (this.isGolden && o.material === this._mat) {
+          o.material.emissive.setHex(0x553300);
+          o.material.emissiveIntensity = 0.35;
+        } else {
+          o.material.emissive.setHex(0x000000);
+          if (o.material !== this._mat) o.material.emissiveIntensity = 0;
+        }
       });
     }
   }
@@ -1120,22 +1127,31 @@ class Game {
   }
 
   async _claimQuest(wantX2) {
-    if (!this.meta.questReady) return;
-    let x2 = false;
-    if (wantX2) {
-      x2 = await this._runRewardedAd('quest_x2');
-      if (!x2) this.ui.toast('Реклама недоступна — обычная награда');
+    if (!this.meta.questReady || this._claimingQuest) return;
+    this._claimingQuest = true;
+    this.ui.setQuestClaimEnabled(false);
+    try {
+      let x2 = false;
+      if (wantX2) {
+        x2 = await this._runRewardedAd('quest_x2');
+        if (!x2) this.ui.toast('Реклама недоступна — обычная награда');
+      }
+      if (!this.meta.questReady) return;
+      const claimed = this.meta.claimQuest();
+      if (!claimed) return;
+      const reward = { ...claimed.reward };
+      if (x2) {
+        for (const k of Object.keys(reward)) reward[k] *= 2;
+      }
+      this._grant(reward, x2 ? 'Награда x2!' : 'Награда за задание');
+      this._addXp(claimed.xp * (x2 ? 2 : 1));
+      this._refreshQuest();
+      this._save();
+    } finally {
+      this._claimingQuest = false;
+      this.ui.setQuestClaimEnabled(true);
+      this.ui.updateQuest(this.meta.currentQuest(), this.meta.questReady);
     }
-    const claimed = this.meta.claimQuest();
-    if (!claimed) return;
-    const reward = { ...claimed.reward };
-    if (x2) {
-      for (const k of Object.keys(reward)) reward[k] *= 2;
-    }
-    this._grant(reward, x2 ? 'Награда x2!' : 'Награда за задание');
-    this._addXp(claimed.xp * (x2 ? 2 : 1));
-    this.ui.updateQuest(this.meta.currentQuest(), false);
-    this._save();
   }
 
   _handleWorldEvent(def) {
@@ -1455,9 +1471,11 @@ class Game {
     if (this.inMenu) {
       this.menuOrbit += dt * 0.25;
       this.raft.update(dt * 0.5);
+      // Visual-only ocean tick: no magnet/collector/auto-pickup (Pause → menu safe).
       this.ocean.update(dt * 0.35, {
         playerPos: this.player.position,
         collectors: [],
+        disableInteract: true,
       });
       this.fx.update(dt * 0.3);
       this._updateCamera(dt);
