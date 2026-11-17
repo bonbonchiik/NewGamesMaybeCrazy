@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1a2c" />
+  <title>Car Dealer Tycoon 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231565c0'/%3E%3Cpath d='M12 38h40l-4-12H16l-4 12zm8 2a5 5 0 110 10 5 5 0 010-10zm24 0a5 5 0 110 10 5 5 0 010-10z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" tabindex="0" aria-label="Игровое поле"></canvas>
+
+    <div id="hud">
+      <div id="hud-top">
+        <div class="hud-pill money-pill" id="money-pill">
+          <span class="pill-icon">$</span>
+          <span id="money-value">5000</span>
+        </div>
+        <div class="hud-pill boost-pill" id="boost-pill" hidden>
+          <span>x2</span>
+          <span id="boost-timer">60</span>s
+        </div>
+        <button type="button" id="btn-mute" class="hud-icon-btn" aria-label="Звук" title="Звук">🔊</button>
+        <div class="hud-title">CAR DEALER TYCOON</div>
+      </div>
+
+      <div id="floating-texts" aria-hidden="true"></div>
+
+      <div id="onboarding" class="onboarding" hidden>
+        <div class="onboarding-arrow" aria-hidden="true">↓</div>
+        <p id="onboarding-text">Открой 🛒 и купи первую машину</p>
+      </div>
+
+      <div id="hint" class="hint" hidden></div>
+
+      <div id="action-progress" hidden>
+        <div id="action-progress-fill"></div>
+        <span id="action-progress-label">Мойка…</span>
+      </div>
+
+      <div id="offer-panel" class="panel offer-panel" hidden>
+        <div class="panel-accent"></div>
+        <h3>Предложение покупателя</h3>
+        <p id="offer-text"></p>
+        <div class="panel-actions">
+          <button type="button" id="btn-accept" class="btn btn-ok">Принять</button>
+          <button type="button" id="btn-haggle" class="btn btn-warn">Торговаться</button>
+          <button type="button" id="btn-reject" class="btn btn-ghost">Отказать</button>
+        </div>
+      </div>
+
+      <div id="toast" hidden></div>
+    </div>
+
+    <div id="mobile-controls">
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+      <button type="button" id="btn-action" class="btn-round" aria-label="Действие">E</button>
+    </div>
+
+    <nav id="bottom-nav" aria-label="Меню">
+      <button type="button" class="nav-btn" data-menu="buy" title="Закупка" aria-label="Закупка">
+        <span class="nav-emoji">🛒</span>
+        <span class="nav-label">Купить</span>
+      </button>
+      <button type="button" class="nav-btn" data-menu="upgrades" title="Улучшения" aria-label="Улучшения">
+        <span class="nav-emoji">⬆️</span>
+        <span class="nav-label">Апгрейды</span>
+      </button>
+      <button type="button" class="nav-btn" data-menu="ads" title="Бонусы" aria-label="Бонусы">
+        <span class="nav-emoji">📺</span>
+        <span class="nav-label">Бонусы</span>
+      </button>
+    </nav>
+
+    <div id="menu-overlay" class="overlay" hidden>
+      <div id="menu-panel" class="panel menu-panel" role="dialog" aria-modal="true">
+        <button type="button" id="menu-close" class="btn-close" aria-label="Закрыть">×</button>
+        <div id="menu-content"></div>
+      </div>
+    </div>
+
+    <div id="retention-overlay" class="overlay" hidden>
+      <div class="panel retention-panel" role="dialog" aria-modal="true">
+        <div class="panel-accent gold"></div>
+        <h2 id="retention-title">Ежедневный бонус</h2>
+        <p id="retention-text" class="sub"></p>
+        <div class="retention-amount" id="retention-amount">+$500</div>
+        <div class="panel-actions retention-actions">
+          <button type="button" id="btn-claim-bonus" class="btn btn-ok">Забрать</button>
+          <button type="button" id="btn-claim-bonus-x2" class="btn btn-warn">Забрать x2 📺</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading" class="overlay loading-overlay">
+      <div class="loading-card">
+        <div class="loading-spinner"></div>
+        <h1>Car Dealer Tycoon</h1>
+        <p>Загрузка площадки…</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
