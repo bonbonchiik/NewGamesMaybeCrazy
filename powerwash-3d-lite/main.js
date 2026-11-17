@@ -64,6 +64,7 @@ class PowerWashGame {
     this._wasTurbo = false;
     this._turboUiTimer = null;
     this._pendingRetentionMark = null;
+    this._claimingQuest = false;
 
     this.playing = false;
     this.paused = false;
@@ -753,36 +754,45 @@ class PowerWashGame {
   }
 
   async claimQuest(mult = 1) {
-    if (!this.save.questReady) return;
+    if (!this.save.questReady || this._claimingQuest) return;
     const quest = getQuest(this.save.questIndex || 0);
     if (!quest) return;
+
+    this._claimingQuest = true;
+    this.save.questReady = false;
+    this._syncUI();
     this.audio.playClick();
 
-    let rewardMult = Math.max(1, mult | 0);
-    if (rewardMult > 1) {
-      const ok = await PlatformSDK.showRewarded('quest_x2');
-      if (!ok) {
-        this.ui.toast('Реклама недоступна');
-        return;
+    try {
+      let rewardMult = Math.max(1, mult | 0);
+      if (rewardMult > 1) {
+        const ok = await PlatformSDK.showRewarded('quest_x2');
+        if (!ok) {
+          this.save.questReady = true;
+          this._syncUI();
+          this.ui.toast('Реклама недоступна');
+          return;
+        }
       }
-    }
 
-    const reward = Math.floor((quest.reward || 0) * rewardMult);
-    this._grantMoney(reward, true);
-    this.addXp(quest.xp || 10);
-    this.audio.playQuest();
-    this.ui.floatMoney(reward, window.innerWidth * 0.75, window.innerHeight * 0.2);
-    this.ui.fireworks();
+      const reward = Math.floor((quest.reward || 0) * rewardMult);
+      this._grantMoney(reward, true);
+      this.addXp(quest.xp || 10);
+      this.audio.playQuest();
+      this.ui.floatMoney(reward, window.innerWidth * 0.75, window.innerHeight * 0.2);
+      this.ui.fireworks();
 
-    this.save.questReady = false;
-    this.save.questIndex = (this.save.questIndex || 0) + 1;
-    const next = getQuest(this.save.questIndex);
-    if (next?.loop) {
-      this.save.moneyEarnedAtQuestStart = this.save.moneyEarned || 0;
+      this.save.questIndex = (this.save.questIndex || 0) + 1;
+      const next = getQuest(this.save.questIndex);
+      if (next?.loop) {
+        this.save.moneyEarnedAtQuestStart = this.save.moneyEarned || 0;
+      }
+      this.ui.toast(`Задание выполнено! +$${reward}`);
+      this._syncUI();
+      this.persist(true);
+    } finally {
+      this._claimingQuest = false;
     }
-    this.ui.toast(`Задание выполнено! +$${reward}`);
-    this._syncUI();
-    this.persist(true);
   }
 
   _checkComplete() {
