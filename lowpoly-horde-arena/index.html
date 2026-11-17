@@ -26,6 +26,7 @@
     <button id="btn-mute" class="mute-btn" type="button" aria-label="Выключить звук" title="Звук">SND</button>
 
     <div id="float-layer" aria-hidden="true"></div>
+    <div id="event-banner" class="event-banner hidden"></div>
 
     <div id="hud" class="hidden">
       <div class="hud-top">
@@ -50,14 +51,30 @@
           <span class="label">СЧЁТ</span>
           <span id="hud-score">0</span>
         </div>
+        <div class="hud-block meta-block">
+          <span class="label">МЕТА</span>
+          <span id="hud-meta">M1</span>
+        </div>
       </div>
+
+      <button id="quest-card" class="quest-card" type="button">
+        <span class="q-label">ЗАДАНИЕ</span>
+        <span id="quest-text" class="q-text">—</span>
+        <span id="quest-progress" class="q-progress">0/1</span>
+        <span id="quest-claim" class="q-claim hidden">ЗАБРАТЬ</span>
+        <span id="quest-x2" class="q-x2 hidden">x2 AD</span>
+      </button>
+
       <div class="hud-bottom">
         <div id="weapon-slot" class="weapon-slot">
           <span id="weapon-name">Пистолет</span>
           <span id="weapon-ammo">∞</span>
         </div>
         <div id="wave-banner" class="wave-banner hidden"></div>
-        <div id="fps-meter" class="fps-meter">60 FPS</div>
+        <div class="hud-bottom-right">
+          <button id="btn-pause" class="btn-pause" type="button">II</button>
+          <div id="fps-meter" class="fps-meter">60 FPS</div>
+        </div>
       </div>
     </div>
 
@@ -80,14 +97,33 @@
       </div>
     </div>
 
-    <div id="menu-screen" class="overlay">
-      <div class="panel hero-panel">
+    <div id="menu-screen" class="overlay menu-live">
+      <div class="panel hero-panel glass">
         <p class="brand">LOWPOLY</p>
         <h1>HORDE ARENA</h1>
         <p class="tagline">Городской перекрёсток. Волны зомби. Twin-stick выживание.</p>
-        <p class="record">Рекорд: <span id="menu-record">0</span></p>
-        <button id="btn-start" class="btn primary" type="button">ИГРАТЬ</button>
-        <p class="hint">WASD — движение · мышь — прицел · зажать ЛКМ — огонь · 1–5 — оружие</p>
+        <p class="record">Рекорд: <span id="menu-record">0</span> · Мета Lv.<span id="menu-meta">1</span></p>
+        <button id="btn-start" class="btn primary pulse-play" type="button">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span class="q-title">Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество графики">
+            <button id="btn-quality-low" class="btn quality" type="button" data-q="low">Низкое</button>
+            <button id="btn-quality-high" class="btn quality active" type="button" data-q="high">Высокое</button>
+          </div>
+        </div>
+        <p class="hint">WASD — движение · мышь — прицел · ЛКМ — огонь · 1–5 — оружие · Esc — пауза</p>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="overlay hidden">
+      <div class="panel glass">
+        <h2>ПАУЗА</h2>
+        <p class="sub">Арена замерла. Враги ждут.</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="btn primary" type="button">ПРОДОЛЖИТЬ</button>
+          <button id="btn-pause-menu" class="btn ghost" type="button">В МЕНЮ</button>
+        </div>
+        <p class="hint">Esc — продолжить</p>
       </div>
     </div>
 

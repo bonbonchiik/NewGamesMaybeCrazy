@@ -1,5 +1,5 @@
 import { PlatformSDK } from './platform.js';
-import { WEAPON_DEFS } from './weapons.js';
+import { WEAPON_DEFS, SHOP_ORDER } from './weapons.js';
 import { audio } from './audio.js';
 
 export const PERKS = [
@@ -11,6 +11,13 @@ export const PERKS = [
   { id: 'magnet', title: 'Магнит', desc: '+40% радиус сбора', icon: '()', apply: (p) => { p.magnetMult *= 1.4; } },
   { id: 'turret', title: 'Турель', desc: 'Союзник-турель на арену', icon: '**', apply: (p) => { p.wantTurret = true; } },
   { id: 'maxhp', title: '+Макс HP', desc: '+25 к запасу здоровья', icon: 'HP', apply: (p) => { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + 25); } },
+  { id: 'crit', title: 'Крит', desc: '12% шанс x2 урона', icon: 'XX', apply: (p) => { p.critChance = Math.min(0.45, (p.critChance || 0) + 0.12); } },
+  { id: 'reload', title: 'Запасы', desc: '+30 патронов к текущему', icon: 'AM', apply: (p, game) => {
+    const id = game.weapons.current;
+    if (Number.isFinite(game.weapons.ammo[id])) game.weapons.ammo[id] += 30;
+  } },
+  { id: 'drone', title: 'Дрон', desc: 'Вторая турель-помощник', icon: 'DR', apply: (p) => { p.wantTurret = true; p.wantExtraTurret = true; } },
+  { id: 'lucky', title: 'Удача', desc: '+20% монет с убийств', icon: '$$', apply: (p) => { p.coinMult = (p.coinMult || 1) * 1.2; } },
 ];
 
 export class UI {
@@ -24,11 +31,13 @@ export class UI {
       level: document.getElementById('hud-level'),
       coins: document.getElementById('hud-coins'),
       score: document.getElementById('hud-score'),
+      meta: document.getElementById('hud-meta'),
       weaponName: document.getElementById('weapon-name'),
       weaponAmmo: document.getElementById('weapon-ammo'),
       waveBanner: document.getElementById('wave-banner'),
       fps: document.getElementById('fps-meter'),
       menu: document.getElementById('menu-screen'),
+      pause: document.getElementById('pause-screen'),
       perk: document.getElementById('perk-screen'),
       perkCards: document.getElementById('perk-cards'),
       shopRow: document.getElementById('shop-row'),
@@ -37,6 +46,7 @@ export class UI {
       goWave: document.getElementById('go-wave'),
       goRecord: document.getElementById('go-record'),
       menuRecord: document.getElementById('menu-record'),
+      menuMeta: document.getElementById('menu-meta'),
       toast: document.getElementById('ad-toast'),
       mobile: document.getElementById('mobile-controls'),
       floatLayer: document.getElementById('float-layer'),
@@ -44,15 +54,24 @@ export class UI {
       daily: document.getElementById('daily-screen'),
       dailyAmount: document.getElementById('daily-amount'),
       muteBtn: document.getElementById('btn-mute'),
+      questCard: document.getElementById('quest-card'),
+      questText: document.getElementById('quest-text'),
+      questProgress: document.getElementById('quest-progress'),
+      questClaim: document.getElementById('quest-claim'),
+      questX2: document.getElementById('quest-x2'),
+      eventBanner: document.getElementById('event-banner'),
     };
 
     this._bannerTimer = null;
     this._toastTimer = null;
+    this._eventTimer = null;
     this._bound = [];
     this._floatPool = [];
+    this._questClaiming = false;
     this.record = PlatformSDK.getItem('highscore', 0) || 0;
     this.els.menuRecord.textContent = String(this.record);
     this._updateMuteBtn();
+    this._syncQualityButtons();
     this._bindStatic();
   }
 
@@ -87,6 +106,32 @@ export class UI {
       this.game.returnToMenu();
     });
 
+    this._on(document.getElementById('btn-pause'), 'click', () => {
+      audio.uiClick();
+      this.game.togglePause();
+    });
+
+    this._on(document.getElementById('btn-resume'), 'click', () => {
+      audio.uiClick();
+      this.game.togglePause(false);
+    });
+
+    this._on(document.getElementById('btn-pause-menu'), 'click', () => {
+      audio.uiClick();
+      this.game.returnToMenu();
+    });
+
+    this._on(document.getElementById('btn-quality-low'), 'click', () => {
+      audio.uiClick();
+      this.game.setQuality('low');
+      this._syncQualityButtons();
+    });
+    this._on(document.getElementById('btn-quality-high'), 'click', () => {
+      audio.uiClick();
+      this.game.setQuality('high');
+      this._syncQualityButtons();
+    });
+
     this._on(document.getElementById('btn-revive'), 'click', async () => {
       audio.uiClick();
       this.toast('Загрузка рекламы…');
@@ -108,7 +153,6 @@ export class UI {
     this._on(document.getElementById('btn-daily-x2'), 'click', async () => {
       if (this._dailyClaiming || !this._dailyInfo) return;
       audio.uiClick();
-      // Snapshot before ad so dismiss/"Позже" cannot void an in-flight reward
       const snapshot = { ...this._dailyInfo };
       this._setDailyBusy(true);
       this.toast('Загрузка рекламы…');
@@ -130,6 +174,22 @@ export class UI {
       audio.uiClick();
       this.hideDaily();
     });
+
+    this._on(this.els.questCard, 'click', async (e) => {
+      if (!this.game.meta?.questReady || this._questClaiming) return;
+      const wantX2 = e.target === this.els.questX2 || e.target?.id === 'quest-x2';
+      audio.uiClick();
+      if (wantX2) {
+        this._questClaiming = true;
+        this.toast('Загрузка рекламы…');
+        const ok = await PlatformSDK.showRewarded('quest_x2');
+        this._questClaiming = false;
+        if (ok) this.game.claimQuest(2);
+        else this.toast('Реклама недоступна');
+      } else {
+        this.game.claimQuest(1);
+      }
+    });
   }
 
   _setDailyBusy(busy) {
@@ -140,11 +200,18 @@ export class UI {
     }
   }
 
+  _syncQualityButtons() {
+    const q = this.game.quality || PlatformSDK.getItem('graphicsQuality', 'high') || 'high';
+    document.getElementById('btn-quality-low')?.classList.toggle('active', q === 'low');
+    document.getElementById('btn-quality-high')?.classList.toggle('active', q === 'high');
+  }
+
   dispose() {
     for (const { el, ev, fn } of this._bound) el.removeEventListener(ev, fn);
     this._bound.length = 0;
     if (this._bannerTimer) clearTimeout(this._bannerTimer);
     if (this._toastTimer) clearTimeout(this._toastTimer);
+    if (this._eventTimer) clearTimeout(this._eventTimer);
   }
 
   _updateMuteBtn() {
@@ -159,16 +226,24 @@ export class UI {
     this.els.hud.classList.add('hidden');
     this.els.perk.classList.add('hidden');
     this.els.gameover.classList.add('hidden');
+    this.els.pause?.classList.add('hidden');
     this.els.mobile.classList.add('hidden');
     this.els.menuRecord.textContent = String(this.record);
+    if (this.els.menuMeta) this.els.menuMeta.textContent = String(this.game.meta?.metaLevel || 1);
+  }
+
+  showPause(show) {
+    this.els.pause?.classList.toggle('hidden', !show);
   }
 
   showHud(mobile) {
     this.els.menu.classList.add('hidden');
     this.els.gameover.classList.add('hidden');
     this.els.perk.classList.add('hidden');
+    this.els.pause?.classList.add('hidden');
     this.els.hud.classList.remove('hidden');
     this.els.mobile.classList.toggle('hidden', !mobile);
+    this.updateQuest();
   }
 
   updateHud(state) {
@@ -179,8 +254,30 @@ export class UI {
     this.els.level.textContent = `Lv.${state.level}`;
     this.els.coins.textContent = String(state.coins);
     this.els.score.textContent = String(state.score);
+    if (this.els.meta) this.els.meta.textContent = `M${state.metaLevel || 1}`;
     this.els.weaponName.textContent = state.weaponName;
     this.els.weaponAmmo.textContent = Number.isFinite(state.ammo) ? String(state.ammo) : '∞';
+    this.updateQuest();
+  }
+
+  updateQuest() {
+    const meta = this.game.meta;
+    if (!meta || !this.els.questCard) return;
+    const q = meta.currentQuest();
+    if (!q) {
+      this.els.questText.textContent = 'Все задания выполнены!';
+      this.els.questProgress.textContent = 'MAX';
+      this.els.questCard.classList.remove('ready');
+      this.els.questClaim.classList.add('hidden');
+      this.els.questX2.classList.add('hidden');
+      return;
+    }
+    this.els.questText.textContent = q.text;
+    this.els.questProgress.textContent = `${Math.min(meta.questProgress, q.target)}/${q.target}`;
+    const ready = meta.questReady;
+    this.els.questCard.classList.toggle('ready', ready);
+    this.els.questClaim.classList.toggle('hidden', !ready);
+    this.els.questX2.classList.toggle('hidden', !ready);
   }
 
   setFps(n) {
@@ -196,6 +293,17 @@ export class UI {
       this.els.waveBanner.classList.add('hidden');
       this._bannerTimer = null;
     }, 1800);
+  }
+
+  showEventBanner(title, sub) {
+    if (!this.els.eventBanner) return;
+    this.els.eventBanner.innerHTML = `${title}<span class="sub">${sub || ''}</span>`;
+    this.els.eventBanner.classList.remove('hidden');
+    if (this._eventTimer) clearTimeout(this._eventTimer);
+    this._eventTimer = setTimeout(() => {
+      this.els.eventBanner.classList.add('hidden');
+      this._eventTimer = null;
+    }, 2800);
   }
 
   toast(msg) {
@@ -242,14 +350,12 @@ export class UI {
     return !PlatformSDK.getItem('onboarded', false);
   }
 
-  /** Daily / offline bonus — only for returning players */
   checkDailyBonus() {
     const now = Date.now();
     const last = PlatformSDK.getItem('lastDaily', null);
     const lastVisit = PlatformSDK.getItem('lastVisit', null);
     const seenBefore = PlatformSDK.getItem('hasPlayed', false);
 
-    // First-ever launch: no popup, just stamp visit time
     if (!seenBefore && lastVisit == null) {
       PlatformSDK.setItem('lastVisit', now);
       return null;
@@ -259,12 +365,11 @@ export class UI {
     const offlineMs = now - prevVisit;
     PlatformSDK.setItem('lastVisit', now);
 
-    const dayMs = 20 * 60 * 60 * 1000; // 20h soft daily
+    const dayMs = 20 * 60 * 60 * 1000;
     const lastClaim = last || 0;
     const canDaily = now - lastClaim >= dayMs;
     const offlineMin = Math.floor(offlineMs / 60000);
 
-    // Need either a ready daily (after first play) or meaningful offline time
     if (!canDaily && offlineMin < 5) return null;
     if (!seenBefore) return null;
 
@@ -291,7 +396,6 @@ export class UI {
 
   hideDaily({ clear = true } = {}) {
     this.els.daily?.classList.add('hidden');
-    // Keep pending info while a rewarded ad is in flight
     if (clear && !this._dailyClaiming) this._dailyInfo = null;
     if (!this._dailyClaiming) this._setDailyBusy(false);
   }
@@ -311,7 +415,8 @@ export class UI {
         this._perkLocked = true;
         audio.uiClick();
         audio.buy();
-        perk.apply(player);
+        perk.apply(player, this.game);
+        this.game.meta?.track('perks', 1);
         this.els.perk.classList.add('hidden');
         onPick(perk);
       });
@@ -322,29 +427,37 @@ export class UI {
 
   _renderShop(weapons) {
     this.els.shopRow.innerHTML = '';
-    const shopIds = ['shotgun', 'rifle', 'flamethrower', 'rocket'];
-    for (const id of shopIds) {
+    const meta = this.game.meta;
+    for (const id of SHOP_ORDER) {
       const def = WEAPON_DEFS[id];
+      if (!def) continue;
       const owned = weapons.owned.has(id);
+      const unlocked = !meta || meta.isUnlocked(id);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn shop';
-      btn.disabled = owned || this.game.state.coins < def.price;
-      btn.textContent = owned ? `${def.name} ✓` : `${def.name} — ${def.price}`;
-      btn.addEventListener('click', () => {
-        if (weapons.owned.has(id)) return;
-        if (this.game.state.coins < def.price) {
-          this.toast('Недостаточно монет');
-          return;
-        }
-        this.game.state.coins -= def.price;
-        weapons.own(id);
-        audio.buy();
-        this.game.fx.coinBurst(this.game.player.position);
-        this.toast(`Куплено: ${def.name}`);
-        this.updateHud(this.game.getHudState());
-        this._renderShop(weapons);
-      });
+      if (!unlocked) {
+        btn.disabled = true;
+        btn.textContent = `${def.name} — Lv.${def.tier}`;
+      } else {
+        btn.disabled = owned || this.game.state.coins < def.price;
+        btn.textContent = owned ? `${def.name} ✓` : `${def.name} — ${def.price}`;
+        btn.addEventListener('click', () => {
+          if (weapons.owned.has(id)) return;
+          if (this.game.state.coins < def.price) {
+            this.toast('Недостаточно монет');
+            return;
+          }
+          this.game.state.coins -= def.price;
+          weapons.own(id);
+          this.game.meta?.track('buys', 1);
+          audio.buy();
+          this.game.fx.coinBurst(this.game.player.position);
+          this.toast(`Куплено: ${def.name}`);
+          this.updateHud(this.game.getHudState());
+          this._renderShop(weapons);
+        });
+      }
       this.els.shopRow.appendChild(btn);
     }
 
