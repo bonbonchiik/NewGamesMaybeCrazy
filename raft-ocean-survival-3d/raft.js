@@ -150,7 +150,7 @@ export class Raft {
 
   addStructure(gx, gz, type, opts = {}) {
     const k = this.key(gx, gz);
-    if (!this.hasBlock(k) || this.structures.has(k)) return null;
+    if (!this.hasBlock(gx, gz) || this.structures.has(k)) return null;
 
     const { x, z } = this.gridToWorld(gx, gz);
     const mesh = this._createStructureMesh(type);
@@ -382,14 +382,16 @@ export class Raft {
 
     if (type === 'platform') {
       if (!this.canPlacePlatform(gx, gz)) return { ok: false, reason: 'invalid' };
+      const block = this.addPlatform(gx, gz);
+      if (!block) return { ok: false, reason: 'invalid' };
       this.pay(inventory, cost);
-      this.addPlatform(gx, gz);
       return { ok: true, type, cost };
     }
 
     if (!this.canPlaceStructure(gx, gz, type)) return { ok: false, reason: 'invalid' };
+    const structure = this.addStructure(gx, gz, type);
+    if (!structure) return { ok: false, reason: 'invalid' };
     this.pay(inventory, cost);
-    this.addStructure(gx, gz, type);
     return { ok: true, type, cost };
   }
 
@@ -423,22 +425,29 @@ export class Raft {
   }
 
   clampToRaft(x, z, radius = 0.35) {
-    const stand = this.getStandPosition(x, z);
-    const half = this.cellSize * 0.48;
-    if (this.hasBlock(stand.gx, stand.gz)) {
-      const w = this.gridToWorld(stand.gx, stand.gz);
-      return {
-        x: THREE.MathUtils.clamp(x, w.x - half + radius, w.x + half - radius),
-        z: THREE.MathUtils.clamp(z, w.z - half + radius, w.z + half - radius),
-        onRaft: true,
-      };
+    const { gx, gz } = this.worldToGrid(x, z);
+    // Free movement across any occupied cell (including between adjacent platforms).
+    if (this.hasBlock(gx, gz)) {
+      return { x, z, onRaft: true };
     }
-    // Soft pull back onto nearest plank
-    return {
-      x: THREE.MathUtils.lerp(x, stand.x, 0.35),
-      z: THREE.MathUtils.lerp(z, stand.z, 0.35),
-      onRaft: false,
-    };
+
+    // Off the raft: project onto the nearest plank footprint.
+    const half = this.cellSize * 0.5;
+    let bestX = x;
+    let bestZ = z;
+    let bestD = Infinity;
+    for (const b of this.blocks.values()) {
+      const w = this.gridToWorld(b.gx, b.gz);
+      const cx = THREE.MathUtils.clamp(x, w.x - half + radius, w.x + half - radius);
+      const cz = THREE.MathUtils.clamp(z, w.z - half + radius, w.z + half - radius);
+      const d = (cx - x) ** 2 + (cz - z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        bestX = cx;
+        bestZ = cz;
+      }
+    }
+    return { x: bestX, z: bestZ, onRaft: false };
   }
 
   update(dt) {

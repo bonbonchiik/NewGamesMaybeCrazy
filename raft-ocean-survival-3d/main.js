@@ -46,11 +46,20 @@ export const PlatformSDK = {
     }
     if (this.platform === 'yandex' && this._ysdk?.adv) {
       return new Promise((resolve) => {
+        let rewarded = false;
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          resolve(ok);
+        };
         this._ysdk.adv.showRewardedVideo({
           callbacks: {
-            onRewarded: () => resolve(true),
-            onClose: (ok) => resolve(!!ok),
-            onError: () => resolve(false),
+            onRewarded: () => {
+              rewarded = true;
+            },
+            onClose: () => finish(rewarded),
+            onError: () => finish(false),
           },
         });
       });
@@ -96,17 +105,24 @@ export const PlatformSDK = {
   },
 
   save(data) {
+    const json = JSON.stringify(data);
+    let ok = false;
     try {
-      const json = JSON.stringify(data);
       localStorage.setItem(SAVE_KEY, json);
-      if (this.platform === 'yandex' && this._ysdk?.getStorage) {
-        this._ysdk.getStorage().then((s) => s.setItem(SAVE_KEY, json)).catch(() => {});
-      }
-      return true;
+      ok = true;
     } catch (err) {
-      console.warn('[PlatformSDK] save failed', err);
-      return false;
+      console.warn('[PlatformSDK] localStorage save failed', err);
     }
+    if (this.platform === 'yandex' && this._ysdk?.getStorage) {
+      this._ysdk
+        .getStorage()
+        .then((s) => s.setItem(SAVE_KEY, json))
+        .then(() => {
+          ok = true;
+        })
+        .catch((err) => console.warn('[PlatformSDK] yandex save failed', err));
+    }
+    return ok;
   },
 
   load() {
@@ -119,10 +135,31 @@ export const PlatformSDK = {
     }
   },
 
+  async loadAsync() {
+    if (this.platform === 'yandex' && this._ysdk?.getStorage) {
+      try {
+        const storage = await this._ysdk.getStorage();
+        const raw = await storage.getItem(SAVE_KEY);
+        if (raw) {
+          return typeof raw === 'string' ? JSON.parse(raw) : raw;
+        }
+      } catch (err) {
+        console.warn('[PlatformSDK] yandex load failed', err);
+      }
+    }
+    return this.load();
+  },
+
   clearSave() {
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch (_) {}
+    if (this.platform === 'yandex' && this._ysdk?.getStorage) {
+      this._ysdk
+        .getStorage()
+        .then((s) => s.removeItem?.(SAVE_KEY) ?? s.setItem(SAVE_KEY, ''))
+        .catch(() => {});
+    }
   },
 };
 
@@ -550,9 +587,9 @@ class Shark {
     }
   }
 
-  tryHit(playerPos) {
+  tryHit(fromPos, maxRange = 2.4) {
     if (this.state !== 'attack') return false;
-    if (this.group.position.distanceTo(playerPos) > 2.4) return false;
+    if (this.group.position.distanceTo(fromPos) > maxRange) return false;
     this.hp -= 1;
     this._hitFlash = 0.2;
     if (this.hp <= 0) {
@@ -869,10 +906,30 @@ class Game {
     PlatformSDK.save(data);
   }
 
-  async _rewardedMagnet() {
+  async _runRewardedAd(placement) {
+    const wasPaused = this.paused;
+    this.paused = true;
+    PlatformSDK.gameplayStop();
     this.ui.setAdButtonsEnabled(false);
-    const ok = await PlatformSDK.showRewarded('magnet');
-    this.ui.setAdButtonsEnabled(true);
+    const gain = this.audio.master;
+    const ctx = this.audio.ctx;
+    if (gain && ctx) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+    let ok = false;
+    try {
+      ok = await PlatformSDK.showRewarded(placement);
+    } finally {
+      this.ui.setAdButtonsEnabled(true);
+      if (gain && ctx && !this.audio.muted) {
+        gain.gain.setTargetAtTime(0.35, ctx.currentTime, 0.05);
+      }
+      this.paused = wasPaused;
+      if (!wasPaused) PlatformSDK.gameplayStart();
+    }
+    return ok;
+  }
+
+  async _rewardedMagnet() {
+    const ok = await this._runRewardedAd('magnet');
     if (!ok) {
       this.ui.toast('Реклама недоступна');
       return;
@@ -884,9 +941,7 @@ class Game {
   }
 
   async _rewardedChest() {
-    this.ui.setAdButtonsEnabled(false);
-    const ok = await PlatformSDK.showRewarded('free_chest');
-    this.ui.setAdButtonsEnabled(true);
+    const ok = await this._runRewardedAd('free_chest');
     if (!ok) {
       this.ui.toast('Реклама недоступна');
       return;
@@ -942,8 +997,8 @@ class Game {
     });
   }
 
-  _load() {
-    const data = PlatformSDK.load();
+  _load(preferred = null) {
+    const data = preferred || PlatformSDK.load();
     if (!data) return null;
     if (data.inventory) this.inventory = { ...this.inventory, ...data.inventory };
     if (data.raft) this.raft.load(data.raft);
@@ -1008,7 +1063,7 @@ class Game {
             label: 'Забрать x2 (AD)',
             className: 'btn-ad',
             onClick: async () => {
-              const ok = await PlatformSDK.showRewarded('daily_x2');
+              const ok = await this._runRewardedAd('daily_x2');
               if (!ok) {
                 this.ui.toast('Реклама недоступна — обычная награда');
                 this._grant(base);
@@ -1043,7 +1098,7 @@ class Game {
 
   async start() {
     await PlatformSDK.init();
-    const data = this._load();
+    const data = this._load(await PlatformSDK.loadAsync());
 
     if (!this.onboardingDone) {
       this.ui.showOnboarding('Брось крюк по мусору — ЛКМ или кнопку «Крюк»');
@@ -1101,7 +1156,7 @@ class Game {
         head.rotation.y = Math.atan2(dir.x, dir.z);
       }
       this.audio.hit();
-      const result = this.shark.tryHit(pos);
+      const result = this.shark.tryHit(pos, t.range);
       this.fx.burst(this.shark.group.position.clone().setY(0.4), 0xffaa66, 6);
       if (result === 'defeated') {
         this.ui.setAlert(false);
