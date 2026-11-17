@@ -5,6 +5,16 @@ const sphere = new THREE.SphereGeometry(0.5, 10, 10);
 const cone = new THREE.ConeGeometry(0.45, 0.7, 8);
 const torus = new THREE.TorusGeometry(0.42, 0.06, 8, 16);
 
+/** Module-level primitives — never dispose these from Level/character cleanup. */
+export const SHARED_GEOMETRIES = new Set([box, sphere, cone, torus]);
+for (const geo of SHARED_GEOMETRIES) {
+  geo.userData = { ...(geo.userData || {}), shared: true };
+}
+
+export function isSharedGeometry(geo) {
+  return !!(geo && (SHARED_GEOMETRIES.has(geo) || geo.userData?.shared));
+}
+
 function mat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
     color,

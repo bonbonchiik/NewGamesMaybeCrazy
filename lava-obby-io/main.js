@@ -207,6 +207,8 @@ class Game {
       onResume: () => this.resumeGame(),
       onQuality: (q) => this.applyQuality(q),
       onLevelUp: (level, reward) => this.onLevelUp(level, reward),
+      onLevelUpPause: () => this.onLevelUpPause(),
+      onLevelUpResume: () => this.onLevelUpResume(),
     });
 
     this.applyQuality(this.ui.save.graphicsQuality || 'high');
@@ -403,6 +405,30 @@ class Game {
     void reward;
   }
 
+  onLevelUpPause() {
+    if (this.state === 'playing') {
+      this._levelUpPaused = true;
+      this.paused = true;
+      this.clock.getDelta();
+    }
+  }
+
+  onLevelUpResume() {
+    if (this._levelUpPaused && this.state === 'playing') {
+      this._levelUpPaused = false;
+      this.paused = false;
+      this.clock.getDelta();
+    }
+  }
+
+  _grantCoins(amount, opts) {
+    const res = this.ui.addCoins(amount, opts);
+    this.runCoins += res.coins || 0;
+    this.runXp += res.xp || 0;
+    this.ui.bumpQuest('runCoins', this.runCoins, true);
+    return res;
+  }
+
   _disposeRound() {
     this._clearAllTimers();
     if (document.pointerLockElement) document.exitPointerLock?.();
@@ -513,6 +539,8 @@ class Game {
     this.look.pitch = 0.28;
     this.ui.touchVisit();
     this.ui.coinMultiplier = 1;
+    this._levelUpPaused = false;
+    this.ui.resetRunQuestProgress();
 
     const eq = this.ui.getEquipped();
     this.level = new Level(this.scene, eq.theme.id, { highQuality: this.highQuality });
@@ -783,11 +811,8 @@ class Game {
       if (this.pendingHeightCoins >= 5 || meters % 10 === 0) {
         const grant = this.pendingHeightCoins;
         this.pendingHeightCoins = 0;
-        const got = this.ui.addCoins(grant, { float: true });
-        this.runCoins += got;
+        this._grantCoins(grant, { float: true });
         this.particles.spawn(this.player.mesh.position, 0xffe27a, 6);
-        const xp = meters * 0; // XP comes via addCoins + separate height ticks
-        void xp;
       }
       this.ui.addXp(ECONOMY.xpPerMeter);
       this.runXp += ECONOMY.xpPerMeter;
@@ -806,15 +831,13 @@ class Game {
 
       this.level.removePickup(pickup);
       if (pickup.type === 'crate') {
-        const gain = this.ui.addCoins(40 + Math.floor(Math.random() * 35), { float: true, reason: 'ящик' });
-        this.runCoins += gain;
+        this._grantCoins(40 + Math.floor(Math.random() * 35), { float: true, reason: 'ящик' });
         this.ui.save.totalCrates = (this.ui.save.totalCrates || 0) + 1;
         this.ui.bumpQuest('crates', 1);
         this.particles.fireworks(pickup.mesh.position, 28);
         this.ui.toast('Золотой ящик!');
       } else if (pickup.type === 'gem') {
-        const gain = this.ui.addCoins(25 + Math.floor(Math.random() * 20), { float: true, reason: 'гем' });
-        this.runCoins += gain;
+        this._grantCoins(25 + Math.floor(Math.random() * 20), { float: true, reason: 'гем' });
         this.ui.addXp(20);
         this.runXp += 20;
         this.ui.save.totalGems = (this.ui.save.totalGems || 0) + 1;
@@ -929,8 +952,7 @@ class Game {
 
     const p = this.player;
     if (this.pendingHeightCoins > 0) {
-      const got = this.ui.addCoins(this.pendingHeightCoins, { float: false });
-      this.runCoins += got;
+      this._grantCoins(this.pendingHeightCoins, { float: false });
       this.pendingHeightCoins = 0;
     }
 
@@ -947,14 +969,12 @@ class Game {
     if (place <= 10) this.ui.bumpQuest('placeTop', place, true);
 
     const heightPay = Math.max(0, Math.floor(height) - this.lastCoinHeight);
-    const grantedNow = this.ui.addCoins(bonus + heightPay, {
+    this._grantCoins(bonus + heightPay, {
       float: true,
       reason: win ? 'победа' : '',
     });
-    this.runCoins += grantedNow;
     this.lastCoinHeight = Math.floor(height);
 
-    const totalRunCoins = Math.floor(height) * ECONOMY.coinsPerMeter + bonus;
     this.ui.save.bestHeight = Math.max(this.ui.save.bestHeight || 0, Math.floor(height));
     this.ui.persist();
 
@@ -963,7 +983,7 @@ class Game {
       win,
       height,
       place,
-      coins: totalRunCoins || this.runCoins,
+      coins: this.runCoins,
       xp: this.runXp,
     });
   }

@@ -346,6 +346,7 @@ export class UIController {
     on(this.els.levelupOk, 'click', () => {
       this.audio.click();
       this.els.levelup.classList.add('hidden');
+      this.handlers.onLevelUpResume?.();
     });
     on(this.els.qualityLow, 'click', () => this.setQuality('low'));
     on(this.els.qualityHigh, 'click', () => this.setQuality('high'));
@@ -398,17 +399,17 @@ export class UIController {
 
   addCoins(amount, { float = true, reason = '' } = {}) {
     const gain = Math.max(0, Math.floor(amount * this.coinMultiplier));
-    if (!gain) return 0;
+    if (!gain) return { coins: 0, xp: 0 };
     this.save.coins += gain;
     this.save.lifetimeCoins = (this.save.lifetimeCoins || 0) + gain;
     this._persist();
     this.syncCoins();
     this.audio.coin();
     if (float) this.spawnFloat(`+${gain} ◆${reason ? ` ${reason}` : ''}`);
-    this.bumpQuest('runCoins', gain);
     this.bumpQuest('totalCoins', this.save.lifetimeCoins, true);
-    this.addXp(gain * ECONOMY.xpPerCoin);
-    return gain;
+    const xp = gain * ECONOMY.xpPerCoin;
+    this.addXp(xp);
+    return { coins: gain, xp };
   }
 
   addXp(amount) {
@@ -435,8 +436,22 @@ export class UIController {
       this.els.levelupReward.textContent = `+${rewardTotal} ◆ и доступ к новым тирам`;
       this.els.levelup.classList.remove('hidden');
       this.handlers.onLevelUp?.(this.save.level, rewardTotal);
+      this.handlers.onLevelUpPause?.();
       this.renderShop();
       this.toast(`Уровень ${this.save.level}!`);
+    }
+  }
+
+  /** Reset per-run quest counters (e.g. runCoins) at the start of a round. */
+  resetRunQuestProgress() {
+    const q = getQuest(this.save.questIndex);
+    if (!q || this.save.questReady) return;
+    if (q.type === 'runCoins' || q.type === 'survive' || q.type === 'height') {
+      if ((this.save.questProgress || 0) !== 0) {
+        this.save.questProgress = 0;
+        this._persist();
+        this.syncQuest();
+      }
     }
   }
 
@@ -565,23 +580,34 @@ export class UIController {
     const q = getQuest(this.save.questIndex);
     if (!q || q.type !== type || this.save.questReady) return;
 
+    const prevProgress = this.save.questProgress || 0;
+    let nextProgress = prevProgress;
+    let becameReady = false;
+
     // placeTop: succeed when finishing at place <= target (e.g. top-10).
     if (type === 'placeTop') {
       if (amount <= q.target) {
-        this.save.questProgress = q.target;
-        this.save.questReady = true;
-        this.audio.questComplete();
-        this.toast('Задание выполнено!');
-        this._persist();
-        this.syncQuest();
+        nextProgress = q.target;
+        becameReady = true;
+      } else {
+        return;
       }
-      return;
+    } else if (absolute) {
+      nextProgress = amount;
+    } else {
+      nextProgress = prevProgress + amount;
     }
 
-    if (absolute) this.save.questProgress = amount;
-    else this.save.questProgress = (this.save.questProgress || 0) + amount;
-    if (this.save.questProgress >= q.target) {
-      this.save.questProgress = q.target;
+    if (nextProgress >= q.target) {
+      nextProgress = q.target;
+      becameReady = true;
+    }
+
+    // Avoid rewriting localStorage / DOM every frame when nothing changed.
+    if (nextProgress === prevProgress && !becameReady) return;
+
+    this.save.questProgress = nextProgress;
+    if (becameReady) {
       this.save.questReady = true;
       this.audio.questComplete();
       this.toast('Задание выполнено!');
@@ -824,6 +850,7 @@ export class UIController {
     this.els.daily.classList.add('hidden');
     this.els.help.classList.add('hidden');
     this.els.pause.classList.add('hidden');
+    this.els.levelup.classList.add('hidden');
   }
 
   dispose() {

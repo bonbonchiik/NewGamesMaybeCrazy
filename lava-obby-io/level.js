@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { decoratePlatformMesh } from './models.js';
+import { decoratePlatformMesh, isSharedGeometry } from './models.js';
 import { THEMES } from './meta.js';
 
 export const TOWER_HEIGHT = 150;
@@ -483,7 +483,9 @@ export class Level {
     this._emberGeo?.dispose();
     this.group.traverse((obj) => {
       if (obj.isMesh) {
-        if (obj.geometry && obj.geometry !== this._shared.box) obj.geometry.dispose();
+        if (obj.geometry && obj.geometry !== this._shared.box && !isSharedGeometry(obj.geometry)) {
+          obj.geometry.dispose();
+        }
         if (obj.material) {
           if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
           else obj.material.dispose();
