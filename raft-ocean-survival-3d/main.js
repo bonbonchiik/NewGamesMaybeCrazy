@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Ocean } from './ocean.js';
 import { Raft } from './raft.js';
 import { UI } from './ui.js';
+import { MetaProgress, BUILD_DEFS } from './meta.js';
 
 const SAVE_KEY = 'raft_ocean_survival_v1';
 const CELL = 1.6;
@@ -420,20 +421,59 @@ class FX {
 class Player {
   constructor(scene) {
     this.group = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.28, 0.55, 4, 8),
-      new THREE.MeshStandardMaterial({ color: 0xe8c39e, roughness: 0.65 })
-    );
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe8c39e, roughness: 0.65 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x2f9e6a, roughness: 0.7 });
+
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 4, 8), skin);
     body.position.y = 0.85;
     body.castShadow = true;
     this.group.add(body);
 
-    const shirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.3, 0.28, 0.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2f9e6a, roughness: 0.7 })
-    );
+    const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.4, 8), cloth);
     shirt.position.y = 0.95;
     this.group.add(shirt);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), skin);
+    head.position.y = 1.45;
+    this.group.add(head);
+
+    const hat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.3, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.8 })
+    );
+    hat.position.y = 1.6;
+    this.group.add(hat);
+    const brim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.38, 0.04, 12),
+      new THREE.MeshStandardMaterial({ color: 0xc4890e })
+    );
+    brim.position.y = 1.54;
+    this.group.add(brim);
+
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.35, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x6b4f2a, roughness: 0.85 })
+    );
+    pack.position.set(0, 1.0, 0.28);
+    this.group.add(pack);
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.08, 0.28, 3, 6),
+        skin
+      );
+      arm.position.set(side * 0.38, 1.0, 0);
+      arm.rotation.z = side * 0.25;
+      this.group.add(arm);
+    }
+
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.35, 12),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    this.group.add(shadow);
 
     const spear = new THREE.Mesh(
       new THREE.CylinderGeometry(0.035, 0.035, 1.4, 6),
@@ -521,13 +561,24 @@ class Player {
 class Shark {
   constructor(scene) {
     this.group = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.ConeGeometry(0.45, 2.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0x4a5560, roughness: 0.55, metalness: 0.15 })
-    );
+    this._mat = new THREE.MeshStandardMaterial({
+      color: 0x4a5560,
+      roughness: 0.55,
+      metalness: 0.15,
+      emissive: 0x000000,
+    });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.2, 6), this._mat);
     body.rotation.x = Math.PI / 2;
     body.castShadow = true;
     this.group.add(body);
+
+    const belly = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 1.6, 6),
+      new THREE.MeshStandardMaterial({ color: 0xc5d0d8, roughness: 0.7 })
+    );
+    belly.rotation.x = Math.PI / 2;
+    belly.position.y = -0.12;
+    this.group.add(belly);
 
     const fin = new THREE.Mesh(
       new THREE.ConeGeometry(0.25, 0.7, 4),
@@ -535,6 +586,16 @@ class Shark {
     );
     fin.position.set(0, 0.45, 0);
     this.group.add(fin);
+
+    for (const side of [-1, 1]) {
+      const sideFin = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.45, 4),
+        new THREE.MeshStandardMaterial({ color: 0x3a434c })
+      );
+      sideFin.position.set(side * 0.4, -0.05, -0.2);
+      sideFin.rotation.z = side * 0.9;
+      this.group.add(sideFin);
+    }
 
     const tail = new THREE.Mesh(
       new THREE.ConeGeometry(0.28, 0.6, 4),
@@ -544,6 +605,23 @@ class Shark {
     tail.rotation.x = Math.PI / 2;
     this.group.add(tail);
 
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 6, 6),
+        new THREE.MeshStandardMaterial({ color: 0x111111 })
+      );
+      eye.position.set(side * 0.18, 0.12, -0.85);
+      this.group.add(eye);
+    }
+
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.9, 12),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -0.2;
+    this.group.add(shadow);
+
     this.group.position.set(10, 0.05, 0);
     scene.add(this.group);
 
@@ -552,9 +630,24 @@ class Shark {
     this.attackTimer = 12 + Math.random() * 8;
     this.biteCooldown = 0;
     this.hp = 3;
+    this.maxHp = 3;
     this.angle = 0;
     this.radius = 11;
     this._hitFlash = 0;
+    this.isGolden = false;
+  }
+
+  setGolden(on) {
+    this.isGolden = !!on;
+    this._mat.color.setHex(on ? 0xd4af37 : 0x4a5560);
+    this._mat.emissive.setHex(on ? 0x553300 : 0x000000);
+    this._mat.emissiveIntensity = on ? 0.35 : 0;
+    this.maxHp = on ? 5 : 3;
+    this.hp = this.maxHp;
+    if (on) {
+      this.state = 'attack';
+      this.attackTimer = 40;
+    }
   }
 
   update(dt, raft, onAlert, onBite) {
@@ -624,10 +717,12 @@ class Shark {
     this.hp -= 1;
     this._hitFlash = 0.2;
     if (this.hp <= 0) {
+      const wasGolden = this.isGolden;
       this.state = 'patrol';
       this.attackTimer = 30 + Math.random() * 10;
       this.targetBlock = null;
-      return 'defeated';
+      this.setGolden(false);
+      return wasGolden ? 'defeated_golden' : 'defeated';
     }
     return 'hit';
   }
@@ -652,6 +747,7 @@ class Game {
     this.clock = new THREE.Clock();
     this.running = false;
     this.paused = false;
+    this.inMenu = true;
     this.inventory = { wood: 2, plastic: 1, scrap: 0, metal: 0 };
     this.keys = new Set();
     this.pointer = { x: 0, y: 0, down: false };
@@ -662,13 +758,21 @@ class Game {
     this.magnetUntil = 0;
     this.onboardingDone = false;
     this.dailyClaim = 0;
+    this.meta = new MetaProgress();
+    this.menuOrbit = 0;
+    this.quality = localStorage.getItem('raft_quality') || 'high';
     this._raf = 0;
     this._timers = new Set();
     this._bound = [];
 
     this._initThree();
+    this._applyQuality(this.quality);
     this._bindEvents();
     this._wireUI();
+    this.ui.showStart();
+    this.ui.updateXp(this.meta.level, this.meta.xp, this.meta.xpToNext());
+    this.ui.updateBuildUnlocks(this.meta.level);
+    this.ui.updateQuest(this.meta.currentQuest(), false);
   }
 
   _initThree() {
@@ -753,6 +857,7 @@ class Game {
       this.pointer.down = true;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
+      if (this.inMenu) return;
       this._completeOnboarding();
       if (this.ui.buildMode) {
         this._tryPlaceBuild(e.clientX, e.clientY);
@@ -786,7 +891,14 @@ class Game {
       this.audio.uiClick();
     });
     this.ui.on('pause', () => this._togglePause());
+    this.ui.on('play', () => this._beginPlay());
+    this.ui.on('quality', (q) => this._applyQuality(q));
     this.ui.on('buildSelect', (type) => {
+      if (type && !this.meta.isUnlocked(type)) {
+        this.ui.toast(`Нужен уровень ${BUILD_DEFS[type].unlockLevel}`);
+        this.ui.setBuildMode(null);
+        return;
+      }
       this.raft.setBuildMode(type);
       if (!type) this.raft.clearGhost();
       this._completeOnboarding();
@@ -798,8 +910,42 @@ class Game {
     this.ui.on('spear', () => this._trySpear());
     this.ui.on('rewardedMagnet', () => this._rewardedMagnet());
     this.ui.on('rewardedChest', () => this._rewardedChest());
+    this.ui.on('questClaim', (x2) => this._claimQuest(x2));
     this.ui.setMute(this.audio.muted);
     this.ui.updateResources(this.inventory);
+  }
+
+  _applyQuality(q) {
+    this.quality = q === 'low' ? 'low' : 'high';
+    const high = this.quality === 'high';
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+    this.renderer.shadowMap.enabled = high;
+    if (this._sun) this._sun.castShadow = high;
+    if (this.ocean?.waterMaterial) {
+      const segs = high ? 80 : 40;
+      // keep existing mesh; just tone exposure
+    }
+    this.renderer.toneMappingExposure = high ? 1.05 : 0.95;
+  }
+
+  _beginPlay() {
+    if (!this.inMenu) return;
+    this.inMenu = false;
+    this.ui.hideStart();
+    this.audio.resume();
+    this.audio.victory();
+    if (!this.onboardingDone) {
+      this.ui.showOnboarding('Брось крюк по мусору — ЛКМ или кнопку «Крюк»');
+      this._delay(() => {
+        if (!this.onboardingDone) {
+          this.ui.showOnboarding('Собери доски и пристрой платформу внизу экрана');
+        }
+      }, 5000);
+    }
+    const showedBonus = this._offlineOrDaily(this._pendingBonusData);
+    this._pendingBonusData = null;
+    if (!showedBonus) PlatformSDK.gameplayStart();
+    this.ui.toast('Удачи в океане!');
   }
 
   _onResize() {
@@ -822,7 +968,7 @@ class Game {
   }
 
   _throwHook(clientX = this.pointer.x, clientY = this.pointer.y) {
-    if (this.paused || this.ui.isModalOpen()) return;
+    if (this.inMenu || this.paused || this.ui.isModalOpen()) return;
     let target = this._screenToGround(clientX, clientY);
     if (!target) {
       const f = this.player.facing;
@@ -836,7 +982,7 @@ class Game {
   }
 
   _trySpear() {
-    if (this.paused || this.player.attackCooldown > 0) return;
+    if (this.inMenu || this.paused || this.player.attackCooldown > 0) return;
     this.player.attackCooldown = 0.45;
     this.player.attackAnim();
     this.audio.hit();
@@ -845,13 +991,24 @@ class Game {
     if (result === 'hit') {
       this.fx.burst(this.shark.group.position.clone().setY(0.5), 0xff6b6b, 8);
       this.ui.toast('Попал!');
-    } else if (result === 'defeated') {
-      this.fx.burst(this.shark.group.position.clone().setY(0.5), 0xffd166, 16);
-      this.ui.setAlert(false);
-      this.audio.victory();
-      this._grant({ scrap: 2, plastic: 1 }, 'Акула отогнана!');
-      this.shake = 0.35;
+    } else if (result === 'defeated' || result === 'defeated_golden') {
+      this._onSharkDefeated(result === 'defeated_golden');
     }
+  }
+
+  _onSharkDefeated(golden) {
+    this.fx.burst(this.shark.group.position.clone().setY(0.5), golden ? 0xffd700 : 0xffd166, golden ? 24 : 16);
+    this.ui.setAlert(false);
+    this.audio.victory();
+    this.meta.stats.sharkDefeats += 1;
+    if (golden) this.meta.stats.goldenSharkDefeats += 1;
+    const loot = golden
+      ? { scrap: 5, metal: 2, plastic: 3, wood: 3 }
+      : { scrap: 2, plastic: 1 };
+    this._grant(loot, golden ? 'Золотая акула побеждена!' : 'Акула отогнана!');
+    this._addXp(golden ? 40 : 20);
+    this.shake = 0.35;
+    this._refreshQuest();
   }
 
   _updateBuildGhost(x, y) {
@@ -862,6 +1019,7 @@ class Game {
   }
 
   _tryPlaceBuild(x, y) {
+    if (this.inMenu || this.paused) return;
     const p = this._screenToGround(x, y);
     if (!p) return;
     const g = this.raft.worldToGrid(p.x, p.z);
@@ -872,10 +1030,10 @@ class Game {
       this.fx.burst(new THREE.Vector3(g.gx * CELL, 0.5, g.gz * CELL), 0xffe066, 12);
       this._floatAtWorld(new THREE.Vector3(g.gx * CELL, 1, g.gz * CELL), 'Построено!', 'coin');
       this.shake = 0.1;
+      this.meta.trackBuild(result.type);
+      this._addXp(result.type === 'platform' ? 8 : 12);
+      this._refreshQuest();
       this._save();
-      if (result.type !== 'platform') {
-        // keep structure mode for chaining platforms only clears sometimes
-      }
     } else if (result.reason === 'resources') {
       this.ui.toast('Не хватает ресурсов');
     } else {
@@ -893,30 +1051,108 @@ class Game {
   }
 
   _collectResource(item) {
+    const mul = this.meta.multipliers.loot || 1;
     let loot = {};
-    if (item.type === 'wood') loot = { wood: 1 };
-    else if (item.type === 'plastic') loot = { plastic: 1 };
-    else if (item.type === 'scrap') loot = { scrap: 1 };
-    else if (item.type === 'crate') {
+    if (item.type === 'wood' || item.type === 'rope' || item.type === 'seaweed') {
+      loot = { wood: 1 * mul };
+    } else if (item.type === 'plastic' || item.type === 'bottle') {
+      loot = { plastic: 1 * mul };
+    } else if (item.type === 'scrap') {
+      loot = { scrap: 1 * mul };
+    } else if (item.type === 'crate') {
       loot = {
-        wood: 1 + Math.floor(Math.random() * 2),
-        plastic: Math.random() < 0.7 ? 1 : 0,
-        scrap: Math.random() < 0.5 ? 1 : 0,
-        metal: Math.random() < 0.2 ? 1 : 0,
+        wood: (1 + Math.floor(Math.random() * 2)) * mul,
+        plastic: (Math.random() < 0.7 ? 1 : 0) * mul,
+        scrap: (Math.random() < 0.5 ? 1 : 0) * mul,
+        metal: (Math.random() < 0.2 ? 1 : 0) * mul,
       };
+    } else if (item.type === 'golden_crate') {
+      loot = { wood: 6, plastic: 5, scrap: 4, metal: 2 };
+      this.meta.stats.goldenCrates += 1;
+      this.audio.victory();
     }
+    const duringRush = this.meta.isGoldRush();
     for (const [k, v] of Object.entries(loot)) {
-      if (!v) continue;
-      this.inventory[k] = (this.inventory[k] || 0) + v;
+      const amount = Math.round(v);
+      if (!amount) continue;
+      this.inventory[k] = (this.inventory[k] || 0) + amount;
       this.ui.updateResources(this.inventory, k);
+      this.meta.trackCollect(k, amount, duringRush);
     }
     this.audio.collect();
-    this.fx.burst(item.mesh.position.clone(), 0x7dffb0, 8);
+    this.fx.burst(item.mesh.position.clone(), item.type === 'golden_crate' ? 0xffd700 : 0x7dffb0, item.type === 'golden_crate' ? 18 : 8);
     const label = Object.entries(loot)
       .filter(([, v]) => v)
-      .map(([k, v]) => `+${v}`)
+      .map(([, v]) => `+${Math.max(1, Math.round(v))}`)
       .join(' ');
-    this._floatAtWorld(item.mesh.position.clone(), label || '+1', 'good');
+    this._floatAtWorld(item.mesh.position.clone(), label || '+1', item.type === 'golden_crate' ? 'coin' : 'good');
+    this._addXp(item.type === 'golden_crate' ? 25 : 4);
+    this._refreshQuest();
+  }
+
+  _addXp(amount) {
+    let xp = amount;
+    if ([...this.raft.structures.values()].some((s) => s.type === 'research')) {
+      xp = Math.round(xp * 1.25);
+    }
+    const result = this.meta.addXp(xp);
+    this.ui.updateXp(this.meta.level, this.meta.xp, this.meta.xpToNext());
+    if (result.leveled) {
+      for (const r of result.rewards) {
+        this._grant(r.reward, `Уровень ${r.level}!`);
+        this.fx.burst(this.player.position.clone().setY(1.2), 0xffe066, 28);
+        this.fx.burst(this.player.position.clone().setY(1.6), 0x7dffb0, 16);
+      }
+      this.audio.victory();
+      this.ui.updateBuildUnlocks(this.meta.level);
+      this.shake = 0.25;
+      this._refreshQuest();
+    }
+  }
+
+  _refreshQuest() {
+    const justReady = this.meta.evaluateQuest({ raftTiles: this.raft.tileCount() });
+    this.ui.updateQuest(this.meta.currentQuest(), this.meta.questReady);
+    if (justReady) {
+      this.audio.coin();
+      this.ui.toast('Задание выполнено!');
+    }
+  }
+
+  async _claimQuest(wantX2) {
+    if (!this.meta.questReady) return;
+    let x2 = false;
+    if (wantX2) {
+      x2 = await this._runRewardedAd('quest_x2');
+      if (!x2) this.ui.toast('Реклама недоступна — обычная награда');
+    }
+    const claimed = this.meta.claimQuest();
+    if (!claimed) return;
+    const reward = { ...claimed.reward };
+    if (x2) {
+      for (const k of Object.keys(reward)) reward[k] *= 2;
+    }
+    this._grant(reward, x2 ? 'Награда x2!' : 'Награда за задание');
+    this._addXp(claimed.xp * (x2 ? 2 : 1));
+    this.ui.updateQuest(this.meta.currentQuest(), false);
+    this._save();
+  }
+
+  _handleWorldEvent(def) {
+    if (!def) return;
+    this.ui.showEventBanner(def);
+    this.audio.sharkAlert();
+    if (def.id === 'golden_crate') this.ocean.spawnGoldenCrate();
+    if (def.id === 'golden_shark') {
+      this.shark.setGolden(true);
+      this.ui.setAlert(true, 'Золотая акула атакует!');
+      this.meta.stats.sharkAttacksSeen += 1;
+    }
+    this.ocean.setSpawnModifiers({
+      spawnRateMul: this.meta.multipliers.spawn,
+      scrapBias: this.meta.multipliers.scrapBias,
+      speedMul: this.meta.multipliers.spawn > 1 ? 1.25 : 1,
+    });
   }
 
   _floatAtWorld(pos, text, kind) {
@@ -980,6 +1216,7 @@ class Game {
   }
 
   _togglePause() {
+    if (this.inMenu) return;
     if (this.ui.isModalOpen() && this.paused) {
       this.paused = false;
       this.ui.hideModal();
@@ -987,10 +1224,11 @@ class Game {
       return;
     }
     this.paused = true;
+    this._save();
     PlatformSDK.gameplayStop();
     this.ui.showModal({
       title: 'Пауза',
-      body: 'Плот сохранён. Можно продолжить или начать заново.',
+      body: `Уровень ${this.meta.level} · Плот ${this.raft.tileCount()} клеток. Прогресс сохранён.`,
       actions: [
         {
           label: 'Продолжить',
@@ -999,6 +1237,17 @@ class Game {
             this.paused = false;
             this.ui.hideModal();
             PlatformSDK.gameplayStart();
+          },
+        },
+        {
+          label: 'В меню',
+          className: 'btn-ghost',
+          onClick: () => {
+            this.ui.hideModal();
+            this.paused = false;
+            this.inMenu = true;
+            this.ui.showStart();
+            PlatformSDK.gameplayStop();
           },
         },
         {
@@ -1021,6 +1270,8 @@ class Game {
       onboardingDone: this.onboardingDone,
       lastLogin: Date.now(),
       dailyClaim: this.dailyClaim || 0,
+      meta: this.meta.serialize(),
+      quality: this.quality,
     });
   }
 
@@ -1032,7 +1283,17 @@ class Game {
     if (data.playTime) this.playTime = data.playTime;
     this.onboardingDone = !!data.onboardingDone;
     this.dailyClaim = data.dailyClaim || 0;
+    if (data.meta) this.meta.load(data.meta);
+    if (data.quality) {
+      this.quality = data.quality;
+      this.ui.quality = data.quality;
+      this.ui._syncQualityButtons();
+      this._applyQuality(data.quality);
+    }
     this.ui.updateResources(this.inventory);
+    this.ui.updateXp(this.meta.level, this.meta.xp, this.meta.xpToNext());
+    this.ui.updateBuildUnlocks(this.meta.level);
+    this.ui.updateQuest(this.meta.currentQuest(), this.meta.questReady);
     // Align memory/local only — do not cloud-upload here (avoids racing later saves).
     PlatformSDK.hydrateLocal({
       ...data,
@@ -1041,6 +1302,8 @@ class Game {
       playTime: this.playTime,
       onboardingDone: this.onboardingDone,
       dailyClaim: this.dailyClaim,
+      meta: this.meta.serialize(),
+      quality: this.quality,
       lastLogin: data.lastLogin || Date.now(),
     });
     return data;
@@ -1129,17 +1392,8 @@ class Game {
     await PlatformSDK.init();
     const data = this._load(await PlatformSDK.loadAsync());
 
-    if (!this.onboardingDone) {
-      this.ui.showOnboarding('Брось крюк по мусору — ЛКМ или кнопку «Крюк»');
-      this._delay(() => {
-        if (!this.onboardingDone) {
-          this.ui.showOnboarding('Собери доски и пристрой платформу внизу экрана');
-        }
-      }, 5000);
-    }
-
-    const showedBonus = this._offlineOrDaily(data);
-    if (!showedBonus) PlatformSDK.gameplayStart();
+    // Daily/offline only after Play; keep banner ready once menu closes.
+    this._pendingBonusData = data;
 
     this.running = true;
     this.clock.start();
@@ -1187,10 +1441,8 @@ class Game {
       this.audio.hit();
       const result = this.shark.tryHit(pos, t.range);
       this.fx.burst(this.shark.group.position.clone().setY(0.4), 0xffaa66, 6);
-      if (result === 'defeated') {
-        this.ui.setAlert(false);
-        this.audio.victory();
-        this._grant({ scrap: 2 }, 'Турель отогнала акулу!');
+      if (result === 'defeated' || result === 'defeated_golden') {
+        this._onSharkDefeated(result === 'defeated_golden');
       }
     }
   }
@@ -1199,6 +1451,19 @@ class Game {
     this._raf = requestAnimationFrame(() => this._loop());
     const dt = Math.min(0.05, this.clock.getDelta());
     if (!this.running) return;
+
+    if (this.inMenu) {
+      this.menuOrbit += dt * 0.25;
+      this.raft.update(dt * 0.5);
+      this.ocean.update(dt * 0.35, {
+        playerPos: this.player.position,
+        collectors: [],
+      });
+      this.fx.update(dt * 0.3);
+      this._updateCamera(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
 
     if (!this.paused) {
       this.playTime += dt;
@@ -1213,6 +1478,12 @@ class Game {
       this.player.update(dt, input, this.raft);
       this.raft.update(dt);
 
+      this.ocean.setSpawnModifiers({
+        spawnRateMul: this.meta.multipliers.spawn,
+        scrapBias: this.meta.multipliers.scrapBias,
+        speedMul: this.meta.multipliers.spawn > 1 ? 1.3 : 1,
+      });
+
       const collected = this.ocean.update(dt, {
         playerPos: this.player.position,
         collectors: this.raft.getCollectors(),
@@ -1223,10 +1494,12 @@ class Game {
         dt,
         this.raft,
         (show) => {
-          this.ui.setAlert(show);
+          this.ui.setAlert(show, this.shark.isGolden ? 'Золотая акула атакует!' : 'Акула атакует плот!');
           if (show) {
             this.audio.sharkAlert();
             this.shake = 0.25;
+            this.meta.stats.sharkAttacksSeen += 1;
+            this._refreshQuest();
           }
         },
         () => {
@@ -1241,11 +1514,18 @@ class Game {
       );
 
       this._updateTurrets(dt);
+
+      const ev = this.meta.updateEvents(dt, {
+        onEventEnd: () => {
+          this.ocean.setSpawnModifiers({ spawnRateMul: 1, scrapBias: 0, speedMul: 1 });
+        },
+      });
+      if (ev) this._handleWorldEvent(ev);
+
       this.fx.update(dt);
 
       if (Math.random() < dt * 0.4) this.audio.splash(0.5);
 
-      // Early economy nudge: first 40s spawn a bit closer
       if (this.playTime < 40 && Math.random() < dt * 0.5) {
         this.ocean.spawnResource(null, true);
       }
@@ -1258,6 +1538,15 @@ class Game {
   }
 
   _updateCamera(dt) {
+    if (this.inMenu) {
+      const r = 16;
+      const cx = Math.cos(this.menuOrbit) * r;
+      const cz = Math.sin(this.menuOrbit) * r;
+      this.camera.position.lerp(new THREE.Vector3(cx, 10, cz), 1 - Math.pow(0.02, dt));
+      this.camera.lookAt(0.8, 0.6, 0.8);
+      return;
+    }
+
     const target = new THREE.Vector3(
       this.player.position.x,
       0,
@@ -1282,8 +1571,11 @@ class Game {
     this.playTime = 0;
     this.shake = 0;
     this.paused = false;
+    this.inMenu = false;
     this.onboardingDone = true;
-    // Keep dailyClaim so restarting mid-day does not re-grant the daily bonus.
+    const keepDaily = this.dailyClaim;
+    this.meta = new MetaProgress();
+    this.dailyClaim = keepDaily;
 
     this.ocean = new Ocean(this.scene, { cellSize: CELL });
     this.raft = new Raft(this.scene, { cellSize: CELL });
@@ -1292,8 +1584,12 @@ class Game {
     this.fx = new FX(this.scene);
 
     this.ui.updateResources(this.inventory);
+    this.ui.updateXp(1, 0, this.meta.xpToNext());
+    this.ui.updateBuildUnlocks(1);
+    this.ui.updateQuest(this.meta.currentQuest(), false);
     this.ui.setAlert(false);
     this.ui.setBuildMode(null);
+    this.ui.hideStart();
     PlatformSDK.clearSave();
     this._save();
     PlatformSDK.gameplayStart();

@@ -21,13 +21,43 @@
   <div id="game-root">
     <canvas id="game-canvas"></canvas>
 
-    <div id="hud">
+    <div id="start-screen">
+      <div class="start-card panel">
+        <p class="start-eyebrow">Ocean Craft · Survive · Expand</p>
+        <h1 class="start-title">Raft Ocean<br/>Survival 3D</h1>
+        <p class="start-sub">Собирай мусор крюком, строй плот и отбивай акул. Прокачивайся и открывай новые модули.</p>
+        <button type="button" id="btn-play" class="play-btn">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggles">
+            <button type="button" class="quality-btn" data-quality="low">Низкое</button>
+            <button type="button" class="quality-btn active" data-quality="high">Высокое</button>
+          </div>
+        </div>
+        <div class="controls-help">
+          <div><kbd>WASD</kbd> / стик — ход</div>
+          <div><kbd>ЛКМ</kbd> / Крюк — притянуть</div>
+          <div><kbd>E</kbd> / Копьё — отогнать акулу</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud" class="hud-hidden">
       <div id="top-bar">
-        <div id="resources" class="panel">
-          <div class="res" data-res="wood" title="Дерево"><span class="ico">🪵</span><span class="val" id="res-wood">0</span></div>
-          <div class="res" data-res="plastic" title="Пластик"><span class="ico">🧴</span><span class="val" id="res-plastic">0</span></div>
-          <div class="res" data-res="scrap" title="Металлолом"><span class="ico">⚙️</span><span class="val" id="res-scrap">0</span></div>
-          <div class="res" data-res="metal" title="Металл"><span class="ico">🔩</span><span class="val" id="res-metal">0</span></div>
+        <div class="top-left-stack">
+          <div id="xp-panel" class="panel">
+            <div class="xp-row">
+              <span id="xp-level">Ур. 1</span>
+              <div class="xp-track"><div id="xp-fill"></div></div>
+              <span id="xp-text">0/40</span>
+            </div>
+          </div>
+          <div id="resources" class="panel">
+            <div class="res" data-res="wood" title="Дерево"><span class="ico">🪵</span><span class="val" id="res-wood">0</span></div>
+            <div class="res" data-res="plastic" title="Пластик"><span class="ico">🧴</span><span class="val" id="res-plastic">0</span></div>
+            <div class="res" data-res="scrap" title="Металлолом"><span class="ico">⚙️</span><span class="val" id="res-scrap">0</span></div>
+            <div class="res" data-res="metal" title="Металл"><span class="ico">🔩</span><span class="val" id="res-metal">0</span></div>
+          </div>
         </div>
         <div id="top-actions">
           <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук" title="Звук">🔊</button>
@@ -35,9 +65,23 @@
         </div>
       </div>
 
+      <div id="quest-card" class="panel">
+        <div class="quest-label">Задание</div>
+        <div id="quest-text">—</div>
+        <div id="quest-actions" class="hidden">
+          <button type="button" id="btn-quest-claim" class="btn-primary quest-btn">Забрать</button>
+          <button type="button" id="btn-quest-x2" class="btn-ad quest-btn">x2 AD</button>
+        </div>
+      </div>
+
       <div id="alert-banner" class="hidden" role="alert">
         <span class="alert-pulse"></span>
         <span id="alert-text">Акула атакует плот!</span>
+      </div>
+
+      <div id="event-banner" class="hidden">
+        <strong id="event-title">Событие</strong>
+        <span id="event-body">Описание</span>
       </div>
 
       <div id="floating-texts"></div>
@@ -48,28 +92,7 @@
         </div>
       </div>
 
-      <div id="build-bar" class="panel">
-        <button type="button" class="build-btn" data-build="platform" title="Платформа">
-          <span class="b-ico">▦</span>
-          <span class="b-name">Платформа</span>
-          <span class="b-cost" id="cost-platform">6🪵</span>
-        </button>
-        <button type="button" class="build-btn" data-build="barrel" title="Бочка-сборщик">
-          <span class="b-ico">🛢️</span>
-          <span class="b-name">Сборщик</span>
-          <span class="b-cost" id="cost-barrel">4🪵 3🧴</span>
-        </button>
-        <button type="button" class="build-btn" data-build="turret" title="Турель">
-          <span class="b-ico">🔫</span>
-          <span class="b-name">Турель</span>
-          <span class="b-cost" id="cost-turret">3🪵 5⚙️</span>
-        </button>
-        <button type="button" class="build-btn" data-build="chest" title="Сундук">
-          <span class="b-ico">📦</span>
-          <span class="b-name">Сундук</span>
-          <span class="b-cost" id="cost-chest">3🪵 2⚙️</span>
-        </button>
-      </div>
+      <div id="build-bar" class="panel"></div>
 
       <div id="mobile-controls" class="hidden">
         <div id="joystick-zone">

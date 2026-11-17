@@ -1,18 +1,26 @@
 import * as THREE from 'three';
 
 const RESOURCE_TYPES = {
-  wood: { color: 0xb07a45, size: 0.55, value: 1, weight: 0.42 },
-  plastic: { color: 0x4ec3ff, size: 0.5, value: 1, weight: 0.28 },
-  scrap: { color: 0x8a949e, size: 0.48, value: 1, weight: 0.22 },
-  crate: { color: 0xc9a06a, size: 0.6, value: 1, weight: 0.08 },
+  wood: { color: 0xb07a45, size: 0.55, value: 1, weight: 0.34 },
+  plastic: { color: 0x4ec3ff, size: 0.5, value: 1, weight: 0.22 },
+  scrap: { color: 0x8a949e, size: 0.48, value: 1, weight: 0.16 },
+  rope: { color: 0x8b6914, size: 0.45, value: 1, weight: 0.1 },
+  bottle: { color: 0x7dffb0, size: 0.42, value: 1, weight: 0.08 },
+  seaweed: { color: 0x3d8b5f, size: 0.5, value: 1, weight: 0.06 },
+  crate: { color: 0xc9a06a, size: 0.6, value: 1, weight: 0.04 },
 };
 
-function pickType() {
-  const roll = Math.random();
-  let acc = 0;
-  for (const [key, cfg] of Object.entries(RESOURCE_TYPES)) {
-    acc += cfg.weight;
-    if (roll <= acc) return key;
+function pickType(scrapBias = 0) {
+  const entries = Object.entries(RESOURCE_TYPES).map(([key, cfg]) => {
+    let w = cfg.weight;
+    if (scrapBias > 0 && (key === 'scrap' || key === 'crate')) w += scrapBias;
+    return [key, w];
+  });
+  const total = entries.reduce((s, [, w]) => s + w, 0);
+  let roll = Math.random() * total;
+  for (const [key, w] of entries) {
+    roll -= w;
+    if (roll <= 0) return key;
   }
   return 'wood';
 }
@@ -30,6 +38,8 @@ export class Ocean {
     this.spawnInterval = 0.85;
     this.maxResources = 42;
     this.currentSpeed = 2.4;
+    this.spawnRateMul = 1;
+    this.scrapBias = 0;
     this.magnetActiveUntil = 0;
     this.hook = null;
     this._disposed = false;
@@ -142,17 +152,80 @@ export class Ocean {
         new THREE.BoxGeometry(cfg.size * 1.6, cfg.size * 0.28, cfg.size * 0.45),
         new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.85 })
       );
+      const knot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 6, 6),
+        new THREE.MeshStandardMaterial({ color: 0x6b4226 })
+      );
+      knot.position.set(0.2, 0.1, 0);
+      group.add(knot);
     } else if (type === 'plastic') {
       mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(cfg.size * 0.35, cfg.size * 0.35, cfg.size * 0.9, 10),
         new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.4, metalness: 0.1 })
       );
       mesh.rotation.z = Math.PI / 2;
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.12, 0.08, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      cap.position.x = cfg.size * 0.45;
+      group.add(cap);
     } else if (type === 'scrap') {
       mesh = new THREE.Mesh(
         new THREE.DodecahedronGeometry(cfg.size * 0.35, 0),
         new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.55, metalness: 0.65 })
       );
+    } else if (type === 'rope') {
+      mesh = new THREE.Mesh(
+        new THREE.TorusGeometry(cfg.size * 0.35, cfg.size * 0.1, 6, 14),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.95 })
+      );
+      mesh.rotation.x = Math.PI / 2;
+    } else if (type === 'bottle') {
+      mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.14, 0.45, 8),
+        new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          transparent: true,
+          opacity: 0.75,
+          roughness: 0.2,
+        })
+      );
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.08, 0.15, 6),
+        new THREE.MeshStandardMaterial({ color: 0xdffff0, transparent: true, opacity: 0.8 })
+      );
+      neck.position.y = 0.28;
+      group.add(neck);
+    } else if (type === 'seaweed') {
+      mesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.7, 5),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.9 })
+      );
+      const leaf = new THREE.Mesh(
+        new THREE.ConeGeometry(0.1, 0.5, 5),
+        new THREE.MeshStandardMaterial({ color: 0x2e6b45 })
+      );
+      leaf.position.set(0.12, 0.1, 0);
+      leaf.rotation.z = -0.5;
+      group.add(leaf);
+    } else if (type === 'golden_crate') {
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.55, 0.7),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd700,
+          metalness: 0.85,
+          roughness: 0.25,
+          emissive: 0x664400,
+          emissiveIntensity: 0.35,
+        })
+      );
+      const ribbon = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.08, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xff3333 })
+      );
+      ribbon.position.y = 0.15;
+      group.add(ribbon);
     } else {
       mesh = new THREE.Mesh(
         new THREE.BoxGeometry(cfg.size, cfg.size, cfg.size),
@@ -169,14 +242,27 @@ export class Ocean {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+    const blob = new THREE.Mesh(
+      new THREE.CircleGeometry(0.35, 10),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false })
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = -0.05;
+    group.add(blob);
     group.scale.setScalar(0.01);
     group.userData.spawnScale = 1;
     return group;
   }
 
+  setSpawnModifiers({ spawnRateMul = 1, scrapBias = 0, speedMul = 1 } = {}) {
+    this.spawnRateMul = spawnRateMul;
+    this.scrapBias = scrapBias;
+    this._speedMul = speedMul;
+  }
+
   spawnResource(forcedType = null, nearRaft = false) {
     if (this.resources.length >= this.maxResources) return null;
-    const type = forcedType || pickType();
+    const type = forcedType || pickType(this.scrapBias);
     const mesh = this._createResourceMesh(type);
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = nearRaft
@@ -193,13 +279,27 @@ export class Ocean {
       type,
       mesh,
       vx: 0,
-      vz: this.currentSpeed * (0.75 + Math.random() * 0.5),
+      vz: this.currentSpeed * (this._speedMul || 1) * (0.75 + Math.random() * 0.5),
       bobPhase: Math.random() * Math.PI * 2,
       hooked: false,
       collected: false,
       spawnT: 0,
+      falling: type === 'golden_crate',
+      fallY: type === 'golden_crate' ? 12 : 0,
     };
+    if (item.falling) mesh.position.y = item.fallY;
     this.resources.push(item);
+    return item;
+  }
+
+  spawnGoldenCrate() {
+    const item = this.spawnResource('golden_crate', true);
+    if (item) {
+      item.falling = true;
+      item.fallY = 14;
+      item.mesh.position.set((Math.random() - 0.5) * 6, 14, -2 - Math.random() * 4);
+      item.vz = 0.4;
+    }
     return item;
   }
 
@@ -348,11 +448,12 @@ export class Ocean {
     this.time += dt;
     this.waterMaterial.uniforms.uTime.value = this.time;
 
-    this.spawnTimer -= dt;
+    const rate = Math.max(0.35, this.spawnRateMul || 1);
+    this.spawnTimer -= dt * rate;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = this.spawnInterval * (0.7 + Math.random() * 0.6);
       this.spawnResource();
-      if (Math.random() < 0.35) this.spawnResource();
+      if (Math.random() < 0.35 * rate) this.spawnResource();
     }
 
     const playerPos = ctx.playerPos;
@@ -383,8 +484,12 @@ export class Ocean {
         }
       }
 
+      if (r.falling) {
+        r.fallY = Math.max(0, r.fallY - dt * 6);
+        if (r.fallY <= 0.2) r.falling = false;
+      }
       const y = this.waveHeight(r.mesh.position.x, r.mesh.position.z) + 0.2;
-      r.mesh.position.y = y + Math.sin(this.time * 2.2 + r.bobPhase) * 0.08;
+      r.mesh.position.y = (r.falling ? r.fallY : y) + Math.sin(this.time * 2.2 + r.bobPhase) * 0.08;
       r.mesh.rotation.y += dt * 0.6;
       r.mesh.rotation.z = Math.sin(this.time * 1.5 + r.bobPhase) * 0.15;
 
