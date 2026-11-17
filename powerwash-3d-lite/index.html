@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1c24" />
+  <title>PowerWash 3D Lite</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud" aria-live="polite">
+      <div class="hud-top">
+        <div class="brand-block">
+          <div class="brand">PowerWash 3D Lite</div>
+          <div class="object-chip" id="object-stat"><span id="object-name">—</span></div>
+        </div>
+        <div class="hud-stats">
+          <div class="stat money-stat" id="money-stat">$ <span id="money-value">0</span></div>
+          <button id="mute-btn" type="button" class="icon-round" aria-label="Звук" title="Звук">🔊</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-label">Очистка <span id="clean-percent">0</span>%</div>
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="onboarding" class="onboarding hidden" aria-hidden="true">
+      <div class="onboard-card">
+        <div class="onboard-arrow">⬇</div>
+        <div class="onboard-text">Зажми кнопку мойки и води по грязи</div>
+      </div>
+    </div>
+
+    <button id="spray-btn" type="button" aria-label="Мойка">💦</button>
+
+    <div class="side-panel">
+      <button id="shop-btn" type="button" class="panel-btn">🛒 Магазин</button>
+      <button id="turbo-btn" type="button" class="panel-btn ad-btn">🎬 Турбо 60с</button>
+      <button id="finish-btn" type="button" class="panel-btn ad-btn">🎬 Дочистка 10%</button>
+    </div>
+
+    <div id="float-layer" class="float-layer" aria-hidden="true"></div>
+
+    <div id="shop-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Магазин</h2>
+          <button id="shop-close" type="button" class="icon-btn" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="modal-sub">Улучшай керхер за заработанные деньги</p>
+        <div class="shop-list" id="shop-list"></div>
+      </div>
+    </div>
+
+    <div id="bonus-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card bonus-card">
+        <div class="modal-head">
+          <h2 id="bonus-title">Ежедневный бонус</h2>
+          <button id="bonus-close" type="button" class="icon-btn" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="modal-sub" id="bonus-sub">С возвращением! Забери награду за вход.</p>
+        <div class="bonus-amount" id="bonus-amount">+$50</div>
+        <div class="bonus-actions">
+          <button id="bonus-claim" type="button" class="buy-btn">Забрать</button>
+          <button id="bonus-claim-x2" type="button" class="buy-btn ad-claim">🎬 Забрать x2</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div id="complete-banner" class="complete-banner hidden" aria-hidden="true">
+      <div class="complete-title">Объект чист!</div>
+      <div class="complete-sub" id="complete-sub">Следующий объект через мгновение…</div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
