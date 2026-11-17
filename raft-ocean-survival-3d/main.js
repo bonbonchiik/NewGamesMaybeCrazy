@@ -14,6 +14,8 @@ export const PlatformSDK = {
   _cg: null,
   _ysdk: null,
   _ready: false,
+  /** In-memory mirror so Yandex/localStorage never diverge mid-session. */
+  _cache: null,
 
   async init() {
     // Auto-detect host SDKs when embedded; safe no-op locally.
@@ -105,7 +107,8 @@ export const PlatformSDK = {
   },
 
   save(data) {
-    const json = JSON.stringify(data);
+    this._cache = { ...data };
+    const json = JSON.stringify(this._cache);
     let ok = false;
     try {
       localStorage.setItem(SAVE_KEY, json);
@@ -122,13 +125,16 @@ export const PlatformSDK = {
         })
         .catch((err) => console.warn('[PlatformSDK] yandex save failed', err));
     }
-    return ok;
+    return ok || this._cache != null;
   },
 
   load() {
+    if (this._cache) return { ...this._cache };
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      this._cache = JSON.parse(raw);
+      return { ...this._cache };
     } catch (err) {
       console.warn('[PlatformSDK] load failed', err);
       return null;
@@ -141,7 +147,15 @@ export const PlatformSDK = {
         const storage = await this._ysdk.getStorage();
         const raw = await storage.getItem(SAVE_KEY);
         if (raw) {
-          return typeof raw === 'string' ? JSON.parse(raw) : raw;
+          const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          this._cache = { ...data };
+          // Mirror cloud blob into localStorage so later sync reads stay consistent.
+          try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify(this._cache));
+          } catch (err) {
+            console.warn('[PlatformSDK] local mirror failed', err);
+          }
+          return { ...this._cache };
         }
       } catch (err) {
         console.warn('[PlatformSDK] yandex load failed', err);
@@ -151,6 +165,7 @@ export const PlatformSDK = {
   },
 
   clearSave() {
+    this._cache = null;
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch (_) {}
@@ -630,6 +645,7 @@ class Game {
     this.saveTimer = 0;
     this.magnetUntil = 0;
     this.onboardingDone = false;
+    this.dailyClaim = 0;
     this._raf = 0;
     this._timers = new Set();
     this._bound = [];
@@ -898,12 +914,7 @@ class Game {
     if (this.onboardingDone) return;
     this.onboardingDone = true;
     this.ui.hideOnboarding();
-    const data = PlatformSDK.load() || {};
-    data.onboardingDone = true;
-    data.inventory = this.inventory;
-    data.raft = this.raft.serialize();
-    data.lastLogin = Date.now();
-    PlatformSDK.save(data);
+    this._save();
   }
 
   async _runRewardedAd(placement) {
@@ -993,7 +1004,7 @@ class Game {
       playTime: this.playTime,
       onboardingDone: this.onboardingDone,
       lastLogin: Date.now(),
-      dailyClaim: (PlatformSDK.load() || {}).dailyClaim || 0,
+      dailyClaim: this.dailyClaim || 0,
     });
   }
 
@@ -1004,19 +1015,25 @@ class Game {
     if (data.raft) this.raft.load(data.raft);
     if (data.playTime) this.playTime = data.playTime;
     this.onboardingDone = !!data.onboardingDone;
+    this.dailyClaim = data.dailyClaim || 0;
     this.ui.updateResources(this.inventory);
+    // Keep PlatformSDK cache + localStorage aligned with the hydrated blob.
+    PlatformSDK.save({
+      ...data,
+      inventory: this.inventory,
+      raft: this.raft.serialize(),
+      playTime: this.playTime,
+      onboardingDone: this.onboardingDone,
+      dailyClaim: this.dailyClaim,
+      lastLogin: data.lastLogin || Date.now(),
+    });
     return data;
   }
 
   _offlineOrDaily(data) {
     // First launch: no bonus popup, just stamp login time.
     if (!data?.lastLogin) {
-      const stamp = PlatformSDK.load() || {};
-      stamp.lastLogin = Date.now();
-      stamp.inventory = this.inventory;
-      stamp.raft = this.raft.serialize();
-      stamp.onboardingDone = this.onboardingDone;
-      PlatformSDK.save(stamp);
+      this._save();
       return false;
     }
 
@@ -1025,7 +1042,8 @@ class Game {
     const awayMs = Math.max(0, now - last);
     const awayMin = awayMs / 60000;
     const dayKey = new Date().toDateString();
-    const claimedDay = data?.dailyClaim ? new Date(data.dailyClaim).toDateString() : '';
+    const claimTs = this.dailyClaim || data.dailyClaim || 0;
+    const claimedDay = claimTs ? new Date(claimTs).toDateString() : '';
     const canDaily = claimedDay !== dayKey;
 
     if (awayMin >= 5 || canDaily) {
@@ -1087,13 +1105,8 @@ class Game {
   }
 
   _markDaily(didDaily) {
-    const data = PlatformSDK.load() || {};
-    data.inventory = this.inventory;
-    data.raft = this.raft.serialize();
-    data.lastLogin = Date.now();
-    data.onboardingDone = this.onboardingDone;
-    if (didDaily) data.dailyClaim = Date.now();
-    PlatformSDK.save(data);
+    if (didDaily) this.dailyClaim = Date.now();
+    this._save();
   }
 
   async start() {
@@ -1254,6 +1267,7 @@ class Game {
     this.shake = 0;
     this.paused = false;
     this.onboardingDone = true;
+    // Keep dailyClaim so restarting mid-day does not re-grant the daily bonus.
 
     this.ocean = new Ocean(this.scene, { cellSize: CELL });
     this.raft = new Raft(this.scene, { cellSize: CELL });
