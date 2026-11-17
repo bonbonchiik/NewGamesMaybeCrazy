@@ -91,6 +91,23 @@ function cone(r, h, color, opts, radial = 10) {
   return m;
 }
 
+function contactShadow(radius = 0.45, opacity = 0.32) {
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 18),
+    new THREE.MeshBasicMaterial({
+      color: '#000000',
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.015;
+  shadow.receiveShadow = false;
+  shadow.castShadow = false;
+  return shadow;
+}
+
 function group(...parts) {
   const g = new THREE.Group();
   parts.forEach((p) => {
@@ -104,6 +121,14 @@ function group(...parts) {
     }
   });
   return g;
+}
+
+/** Soft ground blob + optional spinning detail for richer silhouettes */
+function dressItem(root, opts = {}) {
+  root.add(contactShadow(opts.shadowR ?? 0.48, opts.shadowOpacity ?? 0.3));
+  root.userData.bobAmp = opts.bobAmp ?? 0.035;
+  root.userData.spinY = opts.spinY ?? 0;
+  return root;
 }
 
 /** Generators return THREE.Group rooted at y≈0 */
@@ -441,6 +466,485 @@ const BUILDERS = {
       [cyl(0.28, 0.28, 0.5, '#e85d5d', { metalness: 0.4 }, 14), 0, 0.3, 0],
       [cyl(0.3, 0.3, 0.06, '#888', { metalness: 0.7 }, 14), 0, 0.55, 0]
     ),
+
+  // —— Expanded catalog (meta content x3) ——
+  hourglass: () =>
+    group(
+      [cyl(0.22, 0.08, 0.35, '#cfd8dc', { roughness: 0.2 }, 10), 0, 0.55, 0],
+      [cyl(0.08, 0.22, 0.35, '#cfd8dc', { roughness: 0.2 }, 10), 0, 0.2, 0],
+      [box(0.4, 0.06, 0.4, '#8b6914'), 0, 0.05, 0],
+      [box(0.4, 0.06, 0.4, '#8b6914'), 0, 0.75, 0]
+    ),
+  polaroid: () =>
+    group(
+      [box(0.7, 0.85, 0.06, '#eee', { roughness: 0.7 }), 0, 0.45, 0],
+      [box(0.55, 0.5, 0.04, '#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 0.2 }), 0, 0.52, 0.02]
+    ),
+  gramophone: () =>
+    group(
+      [box(0.7, 0.25, 0.55, '#6b4423', { roughness: 0.7 }), 0, 0.15, 0],
+      [cyl(0.28, 0.28, 0.06, '#222', {}, 16), 0, 0.35, 0],
+      [cone(0.35, 0.45, '#c9a227', { metalness: 0.7 }, 12), 0.25, 0.55, 0, 0, 0, Math.PI / 2]
+    ),
+  telescope: () =>
+    group(
+      [cyl(0.1, 0.14, 1.0, '#8899aa', { metalness: 0.7 }, 10), 0, 0.55, 0, 0, 0, 0.4],
+      [cyl(0.16, 0.16, 0.12, '#556677', { metalness: 0.8 }, 10), 0, 0.95, 0.15],
+      [box(0.5, 0.08, 0.5, '#5c4030'), 0, 0.05, 0]
+    ),
+  samurai_helm: () =>
+    group(
+      [sphere(0.35, '#444', { metalness: 0.7 }, 14), 0, 0.4, 0],
+      [box(0.7, 0.12, 0.35, '#222'), 0, 0.25, 0.1],
+      [cone(0.08, 0.35, '#e85d5d', {}, 6), 0, 0.75, 0]
+    ),
+  snowboard: () =>
+    group(
+      [box(1.4, 0.08, 0.28, '#38bdf8', { roughness: 0.4 }), 0, 0.12, 0],
+      [box(0.2, 0.06, 0.22, '#222'), -0.25, 0.18, 0],
+      [box(0.2, 0.06, 0.22, '#222'), 0.25, 0.18, 0]
+    ),
+  microscope: () =>
+    group(
+      [box(0.45, 0.12, 0.45, '#555', { metalness: 0.6 }), 0, 0.08, 0],
+      [cyl(0.06, 0.06, 0.7, '#8899aa', { metalness: 0.7 }, 8), 0, 0.5, 0],
+      [cyl(0.12, 0.1, 0.2, '#333', {}, 10), 0, 0.85, 0],
+      [box(0.25, 0.08, 0.2, '#222'), 0.2, 0.35, 0]
+    ),
+  cash_stack: () =>
+    group(
+      [box(0.7, 0.12, 0.35, '#4ade80', { roughness: 0.6 }), 0, 0.1, 0],
+      [box(0.7, 0.12, 0.35, '#3d9b5f', { roughness: 0.6 }), 0, 0.22, 0.02],
+      [box(0.7, 0.12, 0.35, '#4ade80', { roughness: 0.6 }), 0, 0.34, 0.04]
+    ),
+  walkie: () =>
+    group(
+      [box(0.28, 0.55, 0.15, '#3d5c3a'), 0, 0.35, 0],
+      [cyl(0.03, 0.03, 0.35, '#888', {}, 6), -0.05, 0.75, 0],
+      [box(0.12, 0.08, 0.04, '#f0a54a', { emissive: '#f0a54a', emissiveIntensity: 0.3 }), 0.05, 0.4, 0.08]
+    ),
+  fishing_rod: () =>
+    group(
+      [cyl(0.03, 0.02, 1.4, '#8b6914', {}, 6), 0, 0.75, 0],
+      [box(0.15, 0.08, 0.08, '#333'), 0, 0.12, 0],
+      [sphere(0.05, '#38bdf8'), 0, 1.45, 0]
+    ),
+  incense: () =>
+    group(
+      [cyl(0.2, 0.25, 0.2, '#b87333', { roughness: 0.7 }, 10), 0, 0.12, 0],
+      [cyl(0.02, 0.02, 0.55, '#eee', {}, 5), 0, 0.45, 0],
+      [
+        sphere(0.04, '#fbbf24', { emissive: '#f0a54a', emissiveIntensity: 0.6 }),
+        0,
+        0.75,
+        0,
+      ]
+    ),
+  jetpack: () =>
+    group(
+      [cyl(0.18, 0.2, 0.7, '#556677', { metalness: 0.75 }, 12), -0.2, 0.45, 0],
+      [cyl(0.18, 0.2, 0.7, '#556677', { metalness: 0.75 }, 12), 0.2, 0.45, 0],
+      [box(0.55, 0.25, 0.15, '#333'), 0, 0.55, 0.15],
+      [
+        cone(0.12, 0.25, '#f0a54a', { emissive: '#f0a54a', emissiveIntensity: 0.5 }, 8),
+        -0.2,
+        0.05,
+        0,
+        Math.PI,
+        0,
+        0,
+      ],
+      [
+        cone(0.12, 0.25, '#f0a54a', { emissive: '#f0a54a', emissiveIntensity: 0.5 }, 8),
+        0.2,
+        0.05,
+        0,
+        Math.PI,
+        0,
+        0,
+      ]
+    ),
+  hologram_pad: () =>
+    group(
+      [cyl(0.4, 0.45, 0.1, '#222', { metalness: 0.7 }, 16), 0, 0.08, 0],
+      [
+        box(0.35, 0.55, 0.04, '#3dd6c3', {
+          emissive: '#3dd6c3',
+          emissiveIntensity: 0.7,
+          roughness: 0.2,
+        }),
+        0,
+        0.45,
+        0,
+      ]
+    ),
+  briefcase: () =>
+    group(
+      [box(0.85, 0.55, 0.28, '#3d2210', { roughness: 0.65 }), 0, 0.3, 0],
+      [box(0.25, 0.08, 0.1, '#f5d76e', { metalness: 0.8 }), 0, 0.35, 0.16],
+      [box(0.35, 0.06, 0.08, '#222'), 0, 0.6, 0]
+    ),
+  boxing_glove: () =>
+    group(
+      [sphere(0.32, '#e85d5d', { roughness: 0.7 }, 12), 0, 0.35, 0.1],
+      [cyl(0.14, 0.16, 0.35, '#c45c26', { roughness: 0.7 }, 10), 0, 0.2, -0.2]
+    ),
+  vinyl: () =>
+    group(
+      [cyl(0.5, 0.5, 0.04, '#111', {}, 24), 0, 0.08, 0],
+      [cyl(0.12, 0.12, 0.05, '#f0a54a', {}, 12), 0, 0.1, 0],
+      [cyl(0.02, 0.02, 0.08, '#888', {}, 6), 0, 0.14, 0]
+    ),
+  neon_sign: () =>
+    group(
+      [box(0.9, 0.45, 0.08, '#222'), 0, 0.35, 0],
+      [
+        box(0.7, 0.12, 0.04, '#fb7185', { emissive: '#fb7185', emissiveIntensity: 0.8 }),
+        0,
+        0.4,
+        0.05,
+      ]
+    ),
+  hoverboard: () =>
+    group(
+      [box(1.2, 0.1, 0.35, '#1a3048', { metalness: 0.6 }), 0, 0.2, 0],
+      [
+        box(0.9, 0.04, 0.08, '#3dd6c3', { emissive: '#3dd6c3', emissiveIntensity: 0.6 }),
+        0,
+        0.12,
+        0.18,
+      ],
+      [
+        box(0.9, 0.04, 0.08, '#3dd6c3', { emissive: '#3dd6c3', emissiveIntensity: 0.6 }),
+        0,
+        0.12,
+        -0.18,
+      ]
+    ),
+  treasure_map: () =>
+    group(
+      [box(0.7, 0.02, 0.9, '#e8d5a3', { roughness: 0.9 }), 0, 0.08, 0],
+      [sphere(0.05, '#e85d5d'), 0.15, 0.12, -0.1],
+      [box(0.25, 0.015, 0.015, '#5c4030'), -0.1, 0.1, 0.2]
+    ),
+  egyptian_cat: () =>
+    group(
+      [box(0.35, 0.55, 0.3, '#c9a227', { metalness: 0.7, roughness: 0.35 }), 0, 0.4, 0],
+      [sphere(0.18, '#c9a227', { metalness: 0.7 }, 10), 0, 0.8, 0],
+      [cone(0.06, 0.18, '#c9a227', { metalness: 0.7 }, 6), -0.12, 0.95, 0],
+      [cone(0.06, 0.18, '#c9a227', { metalness: 0.7 }, 6), 0.12, 0.95, 0]
+    ),
+  plasma_sword: () =>
+    group(
+      [cyl(0.05, 0.05, 0.35, '#555', { metalness: 0.8 }, 8), 0, 0.2, 0],
+      [
+        cyl(0.04, 0.04, 1.1, '#38bdf8', {
+          emissive: '#38bdf8',
+          emissiveIntensity: 0.85,
+          roughness: 0.2,
+        }, 8),
+        0,
+        0.95,
+        0,
+      ],
+      [box(0.18, 0.08, 0.08, '#f5d76e', { metalness: 0.9 }), 0, 0.4, 0]
+    ),
+  antique_key: () =>
+    group(
+      [cyl(0.14, 0.14, 0.06, '#f5d76e', { metalness: 0.9 }, 12), 0, 0.7, 0],
+      [cyl(0.04, 0.04, 0.7, '#f5d76e', { metalness: 0.9 }, 6), 0, 0.35, 0],
+      [box(0.18, 0.12, 0.04, '#f5d76e', { metalness: 0.9 }), 0.08, 0.1, 0]
+    ),
+  soda_can: () =>
+    group(
+      [cyl(0.16, 0.16, 0.5, '#e85d5d', { metalness: 0.5 }, 14), 0, 0.3, 0],
+      [cyl(0.14, 0.14, 0.04, '#ddd', { metalness: 0.7 }, 12), 0, 0.55, 0]
+    ),
+  mecha_fist: () =>
+    group(
+      [box(0.45, 0.4, 0.5, '#7a8b99', { metalness: 0.75 }), 0, 0.35, 0],
+      [box(0.12, 0.28, 0.12, '#5c6b75'), -0.2, 0.55, 0.15],
+      [box(0.12, 0.28, 0.12, '#5c6b75'), 0, 0.58, 0.18],
+      [box(0.12, 0.28, 0.12, '#5c6b75'), 0.2, 0.55, 0.15],
+      [
+        box(0.2, 0.08, 0.08, '#e85d5d', { emissive: '#e85d5d', emissiveIntensity: 0.4 }),
+        0,
+        0.35,
+        0.28,
+      ]
+    ),
+  origami_crane: () =>
+    group(
+      [cone(0.25, 0.15, '#eee', { roughness: 0.5 }, 4), 0, 0.25, 0],
+      [box(0.55, 0.04, 0.2, '#ddd'), 0, 0.28, 0],
+      [cone(0.08, 0.25, '#eee', {}, 4), 0.25, 0.4, 0]
+    ),
+  crystal_skull: () =>
+    group(
+      [
+        sphere(0.32, '#7ef0df', {
+          roughness: 0.15,
+          metalness: 0.2,
+          emissive: '#3dd6c3',
+          emissiveIntensity: 0.25,
+        }, 14),
+        0,
+        0.45,
+        0,
+      ],
+      [box(0.08, 0.08, 0.04, '#111'), -0.1, 0.5, 0.28],
+      [box(0.08, 0.08, 0.04, '#111'), 0.1, 0.5, 0.28]
+    ),
+  rc_car: () =>
+    group(
+      [box(0.9, 0.22, 0.5, '#38bdf8', { metalness: 0.5 }), 0, 0.25, 0],
+      [box(0.4, 0.15, 0.4, '#222'), 0, 0.4, 0],
+      [cyl(0.12, 0.12, 0.08, '#111', {}, 10), -0.3, 0.12, 0.28, 0, 0, Math.PI / 2],
+      [cyl(0.12, 0.12, 0.08, '#111', {}, 10), 0.3, 0.12, 0.28, 0, 0, Math.PI / 2],
+      [cyl(0.12, 0.12, 0.08, '#111', {}, 10), -0.3, 0.12, -0.28, 0, 0, Math.PI / 2],
+      [cyl(0.12, 0.12, 0.08, '#111', {}, 10), 0.3, 0.12, -0.28, 0, 0, Math.PI / 2]
+    ),
+  potion_blue: () =>
+    group(
+      [cyl(0.16, 0.22, 0.5, '#1e3a5f', { roughness: 0.25 }, 12), 0, 0.35, 0],
+      [cyl(0.08, 0.08, 0.18, '#ccc', {}, 8), 0, 0.7, 0],
+      [
+        sphere(0.1, '#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 0.5 }),
+        0,
+        0.35,
+        0.18,
+      ]
+    ),
+  tarot_deck: () =>
+    group(
+      [box(0.4, 0.55, 0.12, '#4a2060', { roughness: 0.5 }), 0, 0.35, 0],
+      [box(0.28, 0.35, 0.02, '#f5d76e', { metalness: 0.4 }), 0, 0.38, 0.07]
+    ),
+  satellite: () =>
+    group(
+      [box(0.35, 0.35, 0.35, '#cfd8dc', { metalness: 0.7 }), 0, 0.45, 0],
+      [box(0.7, 0.02, 0.35, '#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 0.35 }), -0.55, 0.45, 0],
+      [box(0.7, 0.02, 0.35, '#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 0.35 }), 0.55, 0.45, 0],
+      [cyl(0.05, 0.05, 0.4, '#888', {}, 6), 0, 0.8, 0]
+    ),
+  sushi: () =>
+    group(
+      [cyl(0.2, 0.2, 0.25, '#f5f0e6', { roughness: 0.7 }, 12), 0, 0.2, 0],
+      [cyl(0.12, 0.12, 0.08, '#e85d5d', {}, 10), 0, 0.35, 0],
+      [box(0.35, 0.02, 0.35, '#2a4a28', { roughness: 0.8 }), 0, 0.05, 0]
+    ),
+  phoenix_feather: () =>
+    group(
+      [
+        box(0.15, 1.0, 0.04, '#f0a54a', {
+          emissive: '#f0a54a',
+          emissiveIntensity: 0.45,
+          roughness: 0.4,
+        }),
+        0,
+        0.55,
+        0,
+      ],
+      [box(0.35, 0.08, 0.03, '#e85d5d', { emissive: '#e85d5d', emissiveIntensity: 0.3 }), 0.15, 0.7, 0],
+      [box(0.28, 0.08, 0.03, '#fb7185', { emissive: '#fb7185', emissiveIntensity: 0.3 }), -0.12, 0.55, 0]
+    ),
+  timepiece: () =>
+    group(
+      [cyl(0.32, 0.32, 0.14, '#c0c8d0', { metalness: 0.9 }, 18), 0, 0.25, 0],
+      [cyl(0.26, 0.26, 0.04, '#1a2330', {}, 18), 0, 0.34, 0],
+      [box(0.03, 0.16, 0.02, '#f5d76e', { metalness: 0.8 }), 0, 0.38, 0.02],
+      [box(0.55, 0.1, 0.12, '#222', { metalness: 0.5 }), 0, 0.12, 0]
+    ),
+  dragon_egg: () =>
+    group(
+      [
+        sphere(0.4, '#c084fc', {
+          emissive: '#c084fc',
+          emissiveIntensity: 0.35,
+          roughness: 0.35,
+        }, 14),
+        0,
+        0.45,
+        0,
+      ],
+      [box(0.08, 0.12, 0.08, '#f5d76e', { metalness: 0.7 }), 0, 0.75, 0.15]
+    ),
+  ammo_crate: () =>
+    group(
+      [box(0.7, 0.45, 0.5, '#3d5c3a', { roughness: 0.7 }), 0, 0.25, 0],
+      [box(0.75, 0.08, 0.55, '#2a3d28'), 0, 0.5, 0],
+      [box(0.3, 0.08, 0.04, '#f0a54a'), 0, 0.3, 0.28]
+    ),
+  magic_tome: () =>
+    group(
+      [box(0.55, 0.7, 0.18, '#4a2060', { roughness: 0.55 }), 0, 0.4, 0],
+      [box(0.08, 0.7, 0.2, '#f5d76e', { metalness: 0.5 }), -0.28, 0.4, 0],
+      [
+        sphere(0.08, '#c084fc', { emissive: '#c084fc', emissiveIntensity: 0.5 }),
+        0.05,
+        0.45,
+        0.12,
+      ]
+    ),
+  steampunk_watch: () =>
+    group(
+      [cyl(0.3, 0.3, 0.14, '#b87333', { metalness: 0.85 }, 16), 0, 0.25, 0],
+      [cyl(0.08, 0.08, 0.1, '#888', { metalness: 0.7 }, 8), 0.2, 0.35, 0],
+      [cyl(0.05, 0.05, 0.08, '#888', { metalness: 0.7 }, 8), -0.15, 0.38, 0.1]
+    ),
+  ice_shard: () =>
+    group(
+      [
+        cone(0.2, 1.0, '#a5f3fc', {
+          roughness: 0.1,
+          metalness: 0.2,
+          emissive: '#38bdf8',
+          emissiveIntensity: 0.3,
+        }),
+        0,
+        0.55,
+        0,
+      ],
+      [cone(0.1, 0.4, '#e0f2fe', { emissive: '#7dd3fc', emissiveIntensity: 0.25 }), 0.15, 0.3, 0.1]
+    ),
+  banana: () =>
+    group(
+      [cyl(0.08, 0.1, 0.7, '#fbbf24', { roughness: 0.6 }, 8), 0, 0.4, 0, 0, 0, 0.5],
+      [sphere(0.08, '#3d2210', { roughness: 0.8 }), 0, 0.75, 0.15]
+    ),
+  ufo: () =>
+    group(
+      [cyl(0.55, 0.55, 0.12, '#cfd8dc', { metalness: 0.8 }, 20), 0, 0.35, 0],
+      [
+        sphere(0.22, '#3dd6c3', { emissive: '#3dd6c3', emissiveIntensity: 0.5, roughness: 0.2 }, 12),
+        0,
+        0.48,
+        0,
+      ],
+      [
+        cyl(0.08, 0.08, 0.06, '#f0a54a', { emissive: '#f0a54a', emissiveIntensity: 0.6 }, 8),
+        0,
+        0.25,
+        0,
+      ]
+    ),
+  knight_shield: () =>
+    group(
+      [box(0.7, 0.9, 0.1, '#556677', { metalness: 0.7 }), 0, 0.5, 0],
+      [box(0.15, 0.7, 0.04, '#e85d5d', { metalness: 0.4 }), 0, 0.5, 0.06],
+      [box(0.5, 0.15, 0.04, '#e85d5d', { metalness: 0.4 }), 0, 0.55, 0.06]
+    ),
+  popcorn: () =>
+    group(
+      [cyl(0.25, 0.3, 0.55, '#e85d5d', { roughness: 0.6 }, 12), 0, 0.35, 0],
+      [sphere(0.1, '#f5f0e6', { roughness: 0.8 }), -0.08, 0.65, 0.05],
+      [sphere(0.1, '#f5f0e6', { roughness: 0.8 }), 0.1, 0.7, -0.05],
+      [sphere(0.08, '#f5f0e6', { roughness: 0.8 }), 0, 0.75, 0.08]
+    ),
+  cyber_mask: () =>
+    group(
+      [box(0.55, 0.35, 0.25, '#1a3048', { metalness: 0.7 }), 0, 0.4, 0],
+      [
+        box(0.4, 0.08, 0.04, '#3dd6c3', { emissive: '#3dd6c3', emissiveIntensity: 0.7 }),
+        0,
+        0.42,
+        0.14,
+      ],
+      [cyl(0.04, 0.04, 0.2, '#888', {}, 6), -0.2, 0.55, 0]
+    ),
+  fossil: () =>
+    group(
+      [box(0.7, 0.15, 0.5, '#c4a574', { roughness: 0.85 }), 0, 0.12, 0],
+      [cyl(0.08, 0.06, 0.45, '#e8d5a3', { roughness: 0.7 }, 8), 0, 0.22, 0, 0, 0, Math.PI / 2]
+    ),
+  laser_cat: () =>
+    group(
+      [sphere(0.28, '#f0a54a', { roughness: 0.6 }, 12), 0, 0.4, 0],
+      [sphere(0.18, '#f0a54a', { roughness: 0.6 }, 10), 0, 0.7, 0],
+      [
+        sphere(0.05, '#e85d5d', { emissive: '#e85d5d', emissiveIntensity: 0.8 }),
+        -0.07,
+        0.72,
+        0.15,
+      ],
+      [
+        sphere(0.05, '#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 0.8 }),
+        0.07,
+        0.72,
+        0.15,
+      ]
+    ),
+  gold_nugget: () =>
+    group([
+      new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.35, 0),
+        mat('#f5d76e', { metalness: 0.95, roughness: 0.25 })
+      ),
+      0,
+      0.4,
+      0,
+    ]),
+  crystal_heart: () =>
+    group(
+      [
+        sphere(0.22, '#fb7185', {
+          emissive: '#fb7185',
+          emissiveIntensity: 0.4,
+          roughness: 0.2,
+        }, 12),
+        -0.12,
+        0.45,
+        0,
+      ],
+      [
+        sphere(0.22, '#fb7185', {
+          emissive: '#fb7185',
+          emissiveIntensity: 0.4,
+          roughness: 0.2,
+        }, 12),
+        0.12,
+        0.45,
+        0,
+      ],
+      [
+        cone(0.28, 0.4, '#fb7185', { emissive: '#fb7185', emissiveIntensity: 0.35 }, 4),
+        0,
+        0.2,
+        0,
+        Math.PI,
+        0,
+        0,
+      ]
+    ),
+  pirate_hat: () =>
+    group(
+      [cyl(0.45, 0.35, 0.2, '#1a1208', { roughness: 0.8 }, 12), 0, 0.25, 0],
+      [box(0.7, 0.08, 0.55, '#1a1208', { roughness: 0.8 }), 0, 0.15, 0.05],
+      [box(0.25, 0.12, 0.04, '#e85d5d'), 0, 0.35, 0.2]
+    ),
+  soda_gun: () =>
+    group(
+      [box(0.7, 0.22, 0.18, '#38bdf8', { metalness: 0.5 }), 0, 0.35, 0],
+      [box(0.15, 0.35, 0.12, '#222'), -0.15, 0.2, 0],
+      [cyl(0.06, 0.06, 0.35, '#8899aa', { metalness: 0.7 }, 8), 0.4, 0.35, 0, 0, 0, Math.PI / 2]
+    ),
+  moon_rock: () =>
+    group([
+      new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.4, 0),
+        mat('#9aa7b0', { roughness: 0.9, metalness: 0.1 })
+      ),
+      0,
+      0.4,
+      0,
+    ]),
+  disco_ball: () =>
+    group([
+      sphere(0.4, '#e8f4f2', { metalness: 0.95, roughness: 0.15, emissive: '#3dd6c3', emissiveIntensity: 0.15 }, 16),
+      0,
+      0.5,
+      0,
+    ]),
 };
 
 /**
@@ -480,10 +984,67 @@ export const ITEM_DEFS = [
   { id: 'gem_ring', name: 'Кольцо с камнем', builder: 'gem_ring', baseValue: 88, rarityBias: 'epic' },
   { id: 'arcade', name: 'Аркадный автомат', builder: 'arcade', baseValue: 115, rarityBias: 'legendary' },
   { id: 'safe_mini', name: 'Мини-сейф', builder: 'safe_mini', baseValue: 77, rarityBias: 'rare' },
-  { id: 'lantern', name: 'Фонарь', builder: 'lantern', baseValue: 33, rarityBias: 'common' },
-  { id: 'basketball', name: 'Мяч', builder: 'basketball', baseValue: 24, rarityBias: 'common' },
-  { id: 'paint_can', name: 'Банка краски', builder: 'paint_can', baseValue: 19, rarityBias: 'common' },
+  { id: 'lantern', name: 'Фонарь', builder: 'lantern', baseValue: 33, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'basketball', name: 'Мяч', builder: 'basketball', baseValue: 24, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'paint_can', name: 'Банка краски', builder: 'paint_can', baseValue: 19, rarityBias: 'common', unlockLevel: 1 },
+  // Expanded set
+  { id: 'hourglass', name: 'Песочные часы', builder: 'hourglass', baseValue: 52, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'polaroid', name: 'Полароид', builder: 'polaroid', baseValue: 38, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'gramophone', name: 'Граммофон', builder: 'gramophone', baseValue: 95, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'telescope', name: 'Телескоп', builder: 'telescope', baseValue: 72, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'samurai_helm', name: 'Кабуто', builder: 'samurai_helm', baseValue: 110, rarityBias: 'epic', unlockLevel: 4 },
+  { id: 'snowboard', name: 'Сноуборд', builder: 'snowboard', baseValue: 48, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'microscope', name: 'Микроскоп', builder: 'microscope', baseValue: 68, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'cash_stack', name: 'Пачка купюр', builder: 'cash_stack', baseValue: 90, rarityBias: 'rare', unlockLevel: 2 },
+  { id: 'walkie', name: 'Рация', builder: 'walkie', baseValue: 36, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'fishing_rod', name: 'Удочка', builder: 'fishing_rod', baseValue: 42, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'incense', name: 'Благовоние', builder: 'incense', baseValue: 28, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'jetpack', name: 'Джетпак', builder: 'jetpack', baseValue: 160, rarityBias: 'legendary', unlockLevel: 6 },
+  { id: 'hologram_pad', name: 'Голо-пад', builder: 'hologram_pad', baseValue: 125, rarityBias: 'epic', unlockLevel: 5 },
+  { id: 'briefcase', name: 'Дипломат', builder: 'briefcase', baseValue: 78, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'boxing_glove', name: 'Боксёрская перчатка', builder: 'boxing_glove', baseValue: 44, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'vinyl', name: 'Винил', builder: 'vinyl', baseValue: 55, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'neon_sign', name: 'Неон-вывеска', builder: 'neon_sign', baseValue: 88, rarityBias: 'epic', unlockLevel: 4 },
+  { id: 'hoverboard', name: 'Ховерборд', builder: 'hoverboard', baseValue: 140, rarityBias: 'legendary', unlockLevel: 7 },
+  { id: 'treasure_map', name: 'Карта сокровищ', builder: 'treasure_map', baseValue: 66, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'egyptian_cat', name: 'Бастет', builder: 'egyptian_cat', baseValue: 118, rarityBias: 'epic', unlockLevel: 5 },
+  { id: 'plasma_sword', name: 'Плазменный клинок', builder: 'plasma_sword', baseValue: 175, rarityBias: 'legendary', unlockLevel: 8 },
+  { id: 'antique_key', name: 'Старинный ключ', builder: 'antique_key', baseValue: 60, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'soda_can', name: 'Банка соды', builder: 'soda_can', baseValue: 16, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'mecha_fist', name: 'Меха-кулак', builder: 'mecha_fist', baseValue: 135, rarityBias: 'epic', unlockLevel: 6 },
+  { id: 'origami_crane', name: 'Оригами-журавль', builder: 'origami_crane', baseValue: 34, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'crystal_skull', name: 'Кристальный череп', builder: 'crystal_skull', baseValue: 190, rarityBias: 'mythic', unlockLevel: 9 },
+  { id: 'rc_car', name: 'Радиомашинка', builder: 'rc_car', baseValue: 58, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'potion_blue', name: 'Синее зелье', builder: 'potion_blue', baseValue: 46, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'tarot_deck', name: 'Колода Таро', builder: 'tarot_deck', baseValue: 82, rarityBias: 'rare', unlockLevel: 4 },
+  { id: 'satellite', name: 'Спутник', builder: 'satellite', baseValue: 155, rarityBias: 'legendary', unlockLevel: 7 },
+  { id: 'sushi', name: 'Суши', builder: 'sushi', baseValue: 26, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'phoenix_feather', name: 'Перо феникса', builder: 'phoenix_feather', baseValue: 200, rarityBias: 'mythic', unlockLevel: 10 },
+  { id: 'timepiece', name: 'Хронометр', builder: 'timepiece', baseValue: 105, rarityBias: 'epic', unlockLevel: 5 },
+  { id: 'dragon_egg', name: 'Яйцо дракона', builder: 'dragon_egg', baseValue: 220, rarityBias: 'mythic', unlockLevel: 11 },
+  { id: 'ammo_crate', name: 'Ящик боеприпасов', builder: 'ammo_crate', baseValue: 70, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'magic_tome', name: 'Магический том', builder: 'magic_tome', baseValue: 145, rarityBias: 'legendary', unlockLevel: 6 },
+  { id: 'steampunk_watch', name: 'Стимпанк-часы', builder: 'steampunk_watch', baseValue: 92, rarityBias: 'epic', unlockLevel: 4 },
+  { id: 'ice_shard', name: 'Ледяной осколок', builder: 'ice_shard', baseValue: 98, rarityBias: 'epic', unlockLevel: 5 },
+  { id: 'banana', name: 'Банан', builder: 'banana', baseValue: 14, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'ufo', name: 'НЛО', builder: 'ufo', baseValue: 180, rarityBias: 'legendary', unlockLevel: 8 },
+  { id: 'knight_shield', name: 'Рыцарский щит', builder: 'knight_shield', baseValue: 86, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'popcorn', name: 'Попкорн', builder: 'popcorn', baseValue: 18, rarityBias: 'common', unlockLevel: 1 },
+  { id: 'cyber_mask', name: 'Кибер-маска', builder: 'cyber_mask', baseValue: 128, rarityBias: 'epic', unlockLevel: 6 },
+  { id: 'fossil', name: 'Окаменелость', builder: 'fossil', baseValue: 64, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'laser_cat', name: 'Лазер-кот', builder: 'laser_cat', baseValue: 170, rarityBias: 'legendary', unlockLevel: 7 },
+  { id: 'gold_nugget', name: 'Золотой самородок', builder: 'gold_nugget', baseValue: 112, rarityBias: 'epic', unlockLevel: 4 },
+  { id: 'crystal_heart', name: 'Кристальное сердце', builder: 'crystal_heart', baseValue: 210, rarityBias: 'mythic', unlockLevel: 10 },
+  { id: 'pirate_hat', name: 'Пиратская шляпа', builder: 'pirate_hat', baseValue: 50, rarityBias: 'uncommon', unlockLevel: 2 },
+  { id: 'soda_gun', name: 'Сода-бластер', builder: 'soda_gun', baseValue: 74, rarityBias: 'rare', unlockLevel: 3 },
+  { id: 'moon_rock', name: 'Лунный камень', builder: 'moon_rock', baseValue: 132, rarityBias: 'epic', unlockLevel: 5 },
+  { id: 'disco_ball', name: 'Диско-шар', builder: 'disco_ball', baseValue: 85, rarityBias: 'rare', unlockLevel: 4 },
 ];
+
+// Backfill unlockLevel for original defs
+ITEM_DEFS.forEach((d) => {
+  if (d.unlockLevel == null) d.unlockLevel = 1;
+});
 
 export const CONTAINER_TIERS = [
   {
@@ -495,6 +1056,7 @@ export const CONTAINER_TIERS = [
     luckBonus: 0,
     color: '#8a6a4a',
     accent: '#5c4030',
+    unlockLevel: 1,
   },
   {
     id: 'military',
@@ -505,6 +1067,18 @@ export const CONTAINER_TIERS = [
     luckBonus: 8,
     color: '#3d5c3a',
     accent: '#2a3d28',
+    unlockLevel: 2,
+  },
+  {
+    id: 'sealed',
+    name: 'Запечатанный ящик',
+    price: 520,
+    blurb: 'Смешанный пул · удача +12',
+    minRarityIndex: 0,
+    luckBonus: 12,
+    color: '#5c4030',
+    accent: '#f0a54a',
+    unlockLevel: 3,
   },
   {
     id: 'golden',
@@ -515,6 +1089,18 @@ export const CONTAINER_TIERS = [
     luckBonus: 18,
     color: '#c9a227',
     accent: '#8b6914',
+    unlockLevel: 4,
+  },
+  {
+    id: 'arctic',
+    name: 'Арктический сейф',
+    price: 1600,
+    blurb: 'Холодный лут · Rare+',
+    minRarityIndex: 1,
+    luckBonus: 22,
+    color: '#4a6a7a',
+    accent: '#7dd3fc',
+    unlockLevel: 6,
   },
   {
     id: 'cyber',
@@ -525,6 +1111,18 @@ export const CONTAINER_TIERS = [
     luckBonus: 32,
     color: '#1a3048',
     accent: '#3dd6c3',
+    unlockLevel: 8,
+  },
+  {
+    id: 'mythic_vault',
+    name: 'Мифик-хранилище',
+    price: 7500,
+    blurb: 'Только верхние тиры',
+    minRarityIndex: 3,
+    luckBonus: 40,
+    color: '#4a1830',
+    accent: '#fb7185',
+    unlockLevel: 11,
   },
 ];
 
@@ -534,12 +1132,17 @@ export function createItemMesh(itemId) {
   const def = ITEM_DEFS.find((d) => d.id === itemId);
   if (!def) {
     console.warn('[items] unknown item', itemId);
-    return box(0.5, 0.5, 0.5, '#888');
+    return dressItem(group([box(0.5, 0.5, 0.5, '#888'), 0, 0.25, 0]));
   }
   const builder = BUILDERS[def.builder];
-  const mesh = builder ? builder() : box(0.5, 0.5, 0.5, '#888');
+  const mesh = builder ? builder() : group([box(0.5, 0.5, 0.5, '#888'), 0, 0.25, 0]);
   mesh.name = `item_${itemId}`;
   mesh.userData.itemId = itemId;
+  dressItem(mesh, {
+    shadowR: 0.42 + Math.min(0.35, (def.baseValue || 20) / 400),
+    bobAmp: def.rarityBias === 'mythic' || def.rarityBias === 'legendary' ? 0.055 : 0.03,
+    spinY: ['ufo', 'satellite', 'disco_ball', 'hoverboard'].includes(itemId) ? 1.2 : 0,
+  });
   return mesh;
 }
 
@@ -583,10 +1186,11 @@ export function rollRarity(luck = 0, container = CONTAINER_TIERS[0]) {
   return RARITY_ORDER[RARITY_ORDER.length - 1];
 }
 
-export function rollLoot(luck = 0, container = CONTAINER_TIERS[0]) {
+export function rollLoot(luck = 0, container = CONTAINER_TIERS[0], playerLevel = 99) {
   const rarity = rollRarity(luck, container);
-  // Bias item pick slightly toward defs that prefer this rarity
-  const scored = ITEM_DEFS.map((def) => {
+  const pool = ITEM_DEFS.filter((d) => (d.unlockLevel || 1) <= playerLevel);
+  const defs = pool.length ? pool : ITEM_DEFS;
+  const scored = defs.map((def) => {
     const biasIdx = RARITY_ORDER.indexOf(def.rarityBias || 'common');
     const rolledIdx = RARITY_ORDER.indexOf(rarity);
     const affinity = 1 + Math.max(0, 3 - Math.abs(biasIdx - rolledIdx));

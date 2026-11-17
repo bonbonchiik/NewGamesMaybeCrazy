@@ -1,5 +1,6 @@
 import { CONTAINER_TIERS, RARITIES } from './items.js';
 import { PlatformSDK } from './platform.js';
+import { getQuest, xpToNext, HANGAR_THEMES } from './meta.js';
 
 /** Procedural Web Audio synth + HUD / overlays */
 
@@ -125,6 +126,12 @@ export function createAudio() {
       tone(180, 0.12, 'sawtooth', 0.15);
       tone(140, 0.16, 'square', 0.1);
     },
+    eventFanfare() {
+      noiseBurst(0.18, 0.22);
+      [523, 659, 784, 1046].forEach((f, i) => {
+        setTimeout(() => tone(f, 0.14, 'triangle', 0.16), i * 60);
+      });
+    },
   };
 }
 
@@ -146,6 +153,10 @@ export function createUI(game) {
     income: $('income-value'),
     luck: $('luck-value'),
     storage: $('storage-value'),
+    level: $('level-value'),
+    xpLabel: $('xp-label'),
+    xpFill: $('xp-fill'),
+    hangarLabel: $('hangar-label'),
     containerList: $('container-list'),
     inventoryGrid: $('inventory-grid'),
     status: $('status-line'),
@@ -172,6 +183,23 @@ export function createUI(game) {
     btnSellOne: $('btn-sell-one'),
     btnReset: $('btn-reset'),
     btnMute: $('btn-mute'),
+    btnPause: $('btn-pause'),
+    btnPlay: $('btn-play'),
+    btnResume: $('btn-resume'),
+    btnToMenu: $('btn-to-menu'),
+    startOverlay: $('start-overlay'),
+    pauseOverlay: $('pause-overlay'),
+    qualityToggle: $('quality-toggle'),
+    qualityTogglePause: $('quality-toggle-pause'),
+    questCard: $('quest-card'),
+    questText: $('quest-text'),
+    questProgress: $('quest-progress'),
+    questReward: $('quest-reward'),
+    eventBanner: $('event-banner'),
+    levelupOverlay: $('levelup-overlay'),
+    levelupText: $('levelup-text'),
+    levelupReward: $('levelup-reward'),
+    btnLevelupOk: $('btn-levelup-ok'),
     onboard: $('onboard-tip'),
     offlineOverlay: $('offline-overlay'),
     offlineAmount: $('offline-amount'),
@@ -182,6 +210,8 @@ export function createUI(game) {
     dailyClaim: $('btn-daily-claim'),
     dailyClaimX2: $('btn-daily-x2'),
   };
+
+  let questClaiming = false;
 
   const listeners = [];
   const intervals = new Set();
@@ -276,10 +306,49 @@ export function createUI(game) {
     }
   }
 
+  function refreshXp() {
+    const s = game.state;
+    const need = xpToNext(s.level || 1);
+    const xp = s.xp || 0;
+    if (els.level) els.level.textContent = String(s.level || 1);
+    if (els.xpLabel) els.xpLabel.textContent = `${Math.floor(xp)} / ${need}`;
+    if (els.xpFill) {
+      els.xpFill.style.width = `${Math.min(100, (xp / need) * 100)}%`;
+    }
+  }
+
+  function refreshQuest() {
+    if (!els.questCard) return;
+    const q = getQuest(game.state.questIndex || 0);
+    if (!q) {
+      els.questCard.hidden = true;
+      return;
+    }
+    if (!game.playing) {
+      els.questCard.hidden = true;
+      return;
+    }
+    els.questCard.hidden = false;
+    const prog = game.state.questProgress || 0;
+    const ready = !!game.state.questReady;
+    els.questCard.classList.toggle('ready', ready);
+    if (els.questText) els.questText.textContent = q.text;
+    if (els.questProgress) {
+      els.questProgress.textContent = ready
+        ? 'Готово! Забери награду'
+        : `${Math.min(prog, q.target)} / ${q.target}`;
+    }
+    if (els.questReward) {
+      els.questReward.innerHTML = ready
+        ? `+$${q.reward} · <span class="quest-x2" data-x2="1">x2 ▶</span>`
+        : `Награда: $${q.reward}`;
+    }
+  }
+
   function refresh() {
     const s = game.state;
     if (els.money) els.money.textContent = formatMoney(s.money);
-    if (els.income) els.income.textContent = `$${s.incomePerSec.toFixed(2)}`;
+    if (els.income) els.income.textContent = `$${Number(s.incomePerSec || 0).toFixed(2)}`;
     if (els.luck) els.luck.textContent = String(s.luck);
     if (els.storage) {
       els.storage.textContent = `${s.shelved.length}/${s.capacity}`;
@@ -299,8 +368,100 @@ export function createUI(game) {
     }
     if (els.btnFreeEpic) els.btnFreeEpic.disabled = !!game.busy;
     if (els.btnDoubleSell) els.btnDoubleSell.disabled = !!game.busy;
+    refreshXp();
+    refreshQuest();
+    syncQualityButtons(s.graphicsQuality || 'high');
     renderInventory();
     updateMuteButton();
+  }
+
+  function showStartMenu() {
+    if (els.startOverlay) els.startOverlay.hidden = false;
+    syncQualityButtons(game.state.graphicsQuality || 'high');
+  }
+
+  function hideStartMenu() {
+    if (els.startOverlay) els.startOverlay.hidden = true;
+  }
+
+  function showGameHud() {
+    document.querySelectorAll('.hud-game').forEach((el) => {
+      el.hidden = false;
+    });
+    refreshQuest();
+  }
+
+  function hideGameHud() {
+    document.querySelectorAll('.hud-game').forEach((el) => {
+      el.hidden = true;
+    });
+    if (els.questCard) els.questCard.hidden = true;
+  }
+
+  function showPause() {
+    if (els.pauseOverlay) els.pauseOverlay.hidden = false;
+    syncQualityButtons(game.state.graphicsQuality || 'high');
+  }
+
+  function hidePause() {
+    if (els.pauseOverlay) els.pauseOverlay.hidden = true;
+  }
+
+  function syncQualityButtons(q) {
+    [els.qualityToggle, els.qualityTogglePause].forEach((row) => {
+      if (!row) return;
+      row.querySelectorAll('[data-q]').forEach((btn) => {
+        const on = btn.dataset.q === q;
+        btn.classList.toggle('active', on);
+        btn.classList.toggle('btn-primary', on);
+        btn.classList.toggle('btn-secondary', !on);
+      });
+    });
+  }
+
+  function showEventBanner(text) {
+    if (!els.eventBanner) return;
+    els.eventBanner.hidden = false;
+    els.eventBanner.textContent = text;
+  }
+
+  function hideEventBanner() {
+    if (els.eventBanner) els.eventBanner.hidden = true;
+  }
+
+  function showLevelUp(level, reward) {
+    if (!els.levelupOverlay) return;
+    if (els.levelupText) els.levelupText.textContent = `Уровень ${level}`;
+    if (els.levelupReward) els.levelupReward.textContent = `+$${reward}`;
+    els.levelupOverlay.hidden = false;
+  }
+
+  function hideLevelUp() {
+    if (els.levelupOverlay) els.levelupOverlay.hidden = true;
+  }
+
+  function setHangarLabel(name) {
+    if (els.hangarLabel) els.hangarLabel.textContent = `Локация: ${name}`;
+  }
+
+  async function claimQuestReward(mult) {
+    if (questClaiming || !game.state.questReady) return;
+    questClaiming = true;
+    try {
+      if (mult > 1) {
+        const res = await PlatformSDK.showRewarded('quest_x2');
+        if (!res?.success) return;
+      }
+      const result = game.claimQuest(mult);
+      if (result) {
+        audio.coin();
+        toast(`Задание: +$${result.reward}`);
+        refresh();
+        renderShopBuy();
+      }
+    } finally {
+      questClaiming = false;
+    }
   }
 
   function setStatus(text) {
@@ -514,6 +675,46 @@ export function createUI(game) {
       if (!audio.muted) audio.click();
     });
 
+    on(els.btnPlay, 'click', () => {
+      audio.click();
+      audio.unlock();
+      game.startPlaying();
+    });
+    on(els.btnPause, 'click', () => {
+      audio.click();
+      game.setPaused(true);
+    });
+    on(els.btnResume, 'click', () => {
+      audio.click();
+      game.setPaused(false);
+    });
+    on(els.btnToMenu, 'click', () => {
+      audio.click();
+      game.returnToMenu();
+    });
+    on(els.btnLevelupOk, 'click', () => {
+      audio.click();
+      hideLevelUp();
+    });
+
+    const bindQuality = (row) => {
+      if (!row) return;
+      row.querySelectorAll('[data-q]').forEach((btn) => {
+        on(btn, 'click', () => {
+          audio.click();
+          game.applyGraphicsQuality(btn.dataset.q);
+        });
+      });
+    };
+    bindQuality(els.qualityToggle);
+    bindQuality(els.qualityTogglePause);
+
+    on(els.questCard, 'click', (e) => {
+      if (!game.state.questReady) return;
+      const x2 = e.target?.closest?.('[data-x2]');
+      claimQuestReward(x2 ? 2 : 1);
+    });
+
     on(els.btnKeep, 'click', () => {
       audio.click();
       game.resolveReveal('keep');
@@ -680,22 +881,37 @@ export function createUI(game) {
   function renderShopBuy() {
     if (!els.containerList) return;
     els.containerList.innerHTML = '';
+    const level = game.state.level || 1;
     CONTAINER_TIERS.forEach((tier) => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `container-card${game.selectedTier === tier.id ? ' active' : ''}`;
-      const can = game.state.money >= tier.price && !game.busy;
-      card.disabled = game.busy;
+      const locked = (tier.unlockLevel || 1) > level;
+      card.className = `container-card${game.selectedTier === tier.id ? ' active' : ''}${locked ? ' locked' : ''}`;
+      const can = !locked && game.state.money >= tier.price && !game.busy;
+      card.disabled = game.busy || locked;
       card.innerHTML = `
         <span class="name">${tier.name}</span>
-        <span class="meta">${tier.blurb}</span>
+        <span class="meta">${locked ? `🔒 Уровень ${tier.unlockLevel}` : tier.blurb}</span>
         <span class="price">${formatMoney(tier.price)}</span>
-        <span class="cta">${can ? 'Открыть' : game.busy ? 'Открытие...' : 'Нужно больше $'}</span>
+        <span class="cta">${
+          locked
+            ? `С ${tier.unlockLevel} ур.`
+            : can
+              ? 'Открыть'
+              : game.busy
+                ? 'Открытие...'
+                : 'Нужно больше $'
+        }</span>
       `;
       card.addEventListener('click', async () => {
         audio.unlock();
         audio.click();
         dismissOnboarding();
+        if (locked) {
+          audio.error();
+          toast(`Нужен уровень ${tier.unlockLevel}`);
+          return;
+        }
         game.selectTier(tier.id);
         renderShopBuy();
         if (game.state.money < tier.price) {
@@ -720,11 +936,25 @@ export function createUI(game) {
       refresh();
       renderShopBuy();
     },
+    refreshXp,
+    refreshQuest,
     setStatus,
     showReveal,
     hideReveal,
     showOffline,
     showDaily,
+    showStartMenu,
+    hideStartMenu,
+    showGameHud,
+    hideGameHud,
+    showPause,
+    hidePause,
+    syncQualityButtons,
+    showEventBanner,
+    hideEventBanner,
+    showLevelUp,
+    hideLevelUp,
+    setHangarLabel,
     applyWheelPrize,
     dismissOnboarding,
     maybeShowOnboarding,
@@ -745,7 +975,9 @@ export function createUI(game) {
   drawWheel(0);
   updateMuteButton();
   refresh();
-  maybeShowOnboarding();
+  setHangarLabel(
+    HANGAR_THEMES.find((t) => t.id === game.state.hangarThemeId)?.name || HANGAR_THEMES[0].name
+  );
 
   return api;
 }

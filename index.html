@@ -23,13 +23,57 @@
   <div id="app">
     <canvas id="game-canvas"></canvas>
 
-    <header class="hud-top">
+    <div class="start-overlay" id="start-overlay">
+      <div class="start-panel">
+        <div class="start-brand">
+          <span class="brand-mark brand-mark-lg">CA</span>
+          <h1>Container Auction</h1>
+          <p>Unbox 3D · Storage Sim</p>
+        </div>
+        <button class="btn btn-play" id="btn-play" type="button">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" id="quality-toggle">
+            <button type="button" data-q="low" class="btn btn-secondary btn-mini">Низкое</button>
+            <button type="button" data-q="high" class="btn btn-primary btn-mini active">Высокое</button>
+          </div>
+        </div>
+        <div class="start-help">
+          <p><strong>Как играть</strong></p>
+          <p>1. Купи контейнер слева · 2. Забери лут · 3. Ставь на полки для дохода · 4. Качай удачу и склад</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="pause-overlay" id="pause-overlay" hidden>
+      <div class="start-panel pause-panel">
+        <h2>Пауза</h2>
+        <button class="btn btn-play" id="btn-resume" type="button">Продолжить</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" id="quality-toggle-pause">
+            <button type="button" data-q="low" class="btn btn-secondary btn-mini">Низкое</button>
+            <button type="button" data-q="high" class="btn btn-primary btn-mini">Высокое</button>
+          </div>
+        </div>
+        <button class="btn btn-ghost" id="btn-to-menu" type="button">В меню</button>
+      </div>
+    </div>
+
+    <header class="hud-top hud-game" id="hud-game" hidden>
       <div class="brand">
         <span class="brand-mark">CA</span>
         <div>
           <h1>Container Auction</h1>
           <p>Unbox 3D · Storage Sim</p>
         </div>
+      </div>
+      <div class="xp-block" id="xp-block" title="Опыт">
+        <div class="xp-meta">
+          <span>Ур. <strong id="level-value">1</strong></span>
+          <span id="xp-label">0 / 80</span>
+        </div>
+        <div class="xp-bar"><div class="xp-fill" id="xp-fill"></div></div>
       </div>
       <div class="stats">
         <div class="stat" id="stat-money" title="Баланс">
@@ -50,15 +94,26 @@
         </div>
       </div>
       <button class="btn-mute" id="btn-mute" type="button" title="Звук" aria-pressed="false">🔊</button>
+      <button class="btn-pause" id="btn-pause" type="button" title="Пауза">Ⅱ</button>
     </header>
+
+    <div class="event-banner" id="event-banner" hidden></div>
 
     <div class="onboard-tip" id="onboard-tip" hidden>
       <div class="onboard-arrow" aria-hidden="true">👈</div>
       <p>Нажми на <strong>Ржавый контейнер</strong>, чтобы открыть первый лут</p>
     </div>
 
-    <aside class="panel panel-left" id="shop-panel">
+    <button class="quest-card" id="quest-card" type="button" hidden>
+      <span class="quest-label">Задание</span>
+      <span class="quest-text" id="quest-text">—</span>
+      <span class="quest-progress" id="quest-progress">0 / 1</span>
+      <span class="quest-reward" id="quest-reward"></span>
+    </button>
+
+    <aside class="panel panel-left hud-game" id="shop-panel" hidden>
       <h2>Контейнеры</h2>
+      <p class="hint" id="hangar-label">Локация: Док №1</p>
       <div class="container-list" id="container-list"></div>
       <div class="panel-section">
         <h3>Награды</h3>
@@ -71,7 +126,7 @@
       </div>
     </aside>
 
-    <aside class="panel panel-right" id="inventory-panel">
+    <aside class="panel panel-right hud-game" id="inventory-panel" hidden>
       <h2>Инвентарь</h2>
       <div class="inv-actions">
         <button class="btn btn-secondary" id="btn-sell-dupes" type="button">Продать дубликаты</button>
@@ -139,9 +194,18 @@
       </div>
     </div>
 
+    <div class="modal-overlay" id="levelup-overlay" hidden>
+      <div class="modal-card">
+        <h2>Новый уровень!</h2>
+        <p class="modal-lead" id="levelup-text">Уровень 2</p>
+        <p class="modal-amount" id="levelup-reward">+$0</p>
+        <button class="btn btn-primary" id="btn-levelup-ok" type="button">Круто!</button>
+      </div>
+    </div>
+
     <div class="toast-stack" id="toast-stack"></div>
 
-    <footer class="hud-bottom">
+    <footer class="hud-bottom hud-game" id="hud-bottom" hidden>
       <p id="status-line">Выбери контейнер и открой лут</p>
       <button class="btn btn-ghost" id="btn-reset" type="button">Сброс сейва</button>
     </footer>

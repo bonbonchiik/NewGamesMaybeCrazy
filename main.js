@@ -21,6 +21,14 @@ import {
 } from './animations.js';
 import { createUI } from './ui.js';
 import { PlatformSDK } from './platform.js';
+import {
+  XP,
+  xpToNext,
+  levelRewardMoney,
+  getQuest,
+  pickRandomEvent,
+  themeForLevel,
+} from './meta.js';
 
 const SAVE_KEY = 'game_v1';
 const SAVE_ECONOMY_VERSION = 2;
@@ -56,9 +64,24 @@ function defaultState() {
     pendingLoot: null,
     pendingWheel: null,
     pendingOffline: 0,
-    /** Timestamp through which pendingOffline has already been counted */
     offlineAccruedThrough: Date.now(),
     economyVersion: SAVE_ECONOMY_VERSION,
+    // Meta progression (backward-compatible extras)
+    level: 1,
+    xp: 0,
+    questIndex: 0,
+    questProgress: 0,
+    questReady: false,
+    totalEarned: 0,
+    totalSold: 0,
+    upgradesBought: 0,
+    raresFound: 0,
+    epicsFound: 0,
+    wheelsSpun: 0,
+    graphicsQuality: 'high',
+    tempLuckUntil: 0,
+    tempLuckBonus: 0,
+    hangarThemeId: 'dock',
   };
 }
 
@@ -80,27 +103,84 @@ class Game {
     this.camBase = new THREE.Vector3(0, 4.2, 9.5);
     this.floatLayer = null;
     this.incomeAcc = 0;
+    this.playing = false;
+    this.paused = false;
+    this.menuOrbit = true;
+    this.eventTimer = 45 + Math.random() * 15;
+    this.activeEvent = null;
+    this.eventTimeLeft = 0;
+    this.skyCrate = null;
+    this.fxGroup = new THREE.Group();
+    this.hangarProps = [];
   }
 
   async init() {
     await PlatformSDK.init();
     this.load();
     this.setupRenderer();
+    this.applyGraphicsQuality(this.state.graphicsQuality || 'high');
     this.setupScene();
     this.buildHangar();
+    this.applyHangarTheme(themeForLevel(this.state.level || 1), false);
     this.buildContainer(this.selectedTier);
     this.rebuildShelves();
     this.bindCanvasGuards();
+    this.scene.add(this.fxGroup);
     this.floatLayer = createFloatingTextLayer(document.getElementById('app'));
     this.ui = createUI(this);
+    this.loop();
+    this.ui.showStartMenu();
+    this.ui.refresh();
+    this.ui.setStatus(`База: ${ITEM_DEFS.length} предметов · ${CONTAINER_TIERS.length} контейнеров`);
+    window.addEventListener('beforeunload', this._onUnload);
+    document.addEventListener('visibilitychange', this._onVisibility);
+  }
+
+  startPlaying() {
+    this.playing = true;
+    this.paused = false;
+    this.menuOrbit = false;
+    this.camera.position.copy(this.camBase);
     this.handleRetentionPopups();
     this.restorePendingTransactions();
     PlatformSDK.gameplayStart();
-    this.loop();
+    this.ui.hideStartMenu();
+    this.ui.showGameHud();
     this.ui.refresh();
-    this.ui.setStatus(`База предметов: ${ITEM_DEFS.length} · Выбери контейнер слева`);
-    window.addEventListener('beforeunload', this._onUnload);
-    document.addEventListener('visibilitychange', this._onVisibility);
+    this.ui.maybeShowOnboarding();
+  }
+
+  setPaused(v) {
+    this.paused = !!v;
+    if (this.paused) {
+      PlatformSDK.gameplayStop();
+      this.ui.showPause();
+    } else {
+      PlatformSDK.gameplayStart();
+      this.ui.hidePause();
+    }
+  }
+
+  returnToMenu() {
+    this.playing = false;
+    this.paused = false;
+    this.menuOrbit = true;
+    PlatformSDK.gameplayStop();
+    this.ui.hidePause();
+    this.ui.hideGameHud();
+    this.ui.showStartMenu();
+  }
+
+  applyGraphicsQuality(q) {
+    this.state.graphicsQuality = q === 'low' ? 'low' : 'high';
+    const high = this.state.graphicsQuality === 'high';
+    if (this.renderer) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+      this.renderer.shadowMap.enabled = high;
+    }
+    if (this.sun) this.sun.castShadow = high;
+    this.save({ touchLastSeen: false });
+    this.ui?.syncQualityButtons?.(this.state.graphicsQuality);
   }
 
   _onUnload = () => {
@@ -114,8 +194,8 @@ class Game {
       this.save({ touchLastSeen: false });
       PlatformSDK.gameplayStop();
     } else {
-      PlatformSDK.gameplayStart();
-      this.applyHiddenCatchUp();
+      if (this.playing && !this.paused) PlatformSDK.gameplayStart();
+      if (this.playing) this.applyHiddenCatchUp();
     }
   };
 
@@ -294,20 +374,21 @@ class Game {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
+    this.hangarMats = { floor: floorMat, wall: null, accent: [] };
+
     // Floor stripes
     for (let i = -4; i <= 4; i += 1) {
-      const stripe = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.12, 20),
-        new THREE.MeshStandardMaterial({
-          color: i === 0 ? '#f0a54a' : '#3dd6c3',
-          emissive: i === 0 ? '#f0a54a' : '#3dd6c3',
-          emissiveIntensity: 0.15,
-          roughness: 0.5,
-        })
-      );
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: i === 0 ? '#f0a54a' : '#3dd6c3',
+        emissive: i === 0 ? '#f0a54a' : '#3dd6c3',
+        emissiveIntensity: 0.15,
+        roughness: 0.5,
+      });
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 20), stripeMat);
       stripe.rotation.x = -Math.PI / 2;
       stripe.position.set(i * 2.2, 0.01, 0);
       this.scene.add(stripe);
+      this.hangarMats.accent.push(stripeMat);
     }
 
     const wallMat = new THREE.MeshStandardMaterial({
@@ -315,10 +396,84 @@ class Game {
       roughness: 0.88,
       metalness: 0.08,
     });
+    this.hangarMats.wall = wallMat;
     const back = new THREE.Mesh(new THREE.BoxGeometry(30, 10, 0.4), wallMat);
     back.position.set(0, 5, -10);
     back.receiveShadow = true;
     this.scene.add(back);
+
+    // Wall panels / rivets for detail
+    for (let x = -10; x <= 10; x += 4) {
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 2.4, 0.08),
+        new THREE.MeshStandardMaterial({ color: '#3a4a56', metalness: 0.35, roughness: 0.55 })
+      );
+      panel.position.set(x, 3.2, -9.7);
+      this.scene.add(panel);
+    }
+    // Stacked background crates
+    for (let i = 0; i < 6; i += 1) {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 1.1, 1.4),
+        new THREE.MeshStandardMaterial({
+          color: i % 2 ? '#6b4423' : '#4a5560',
+          roughness: 0.7,
+          metalness: 0.25,
+        })
+      );
+      crate.position.set(-9 + (i % 3) * 1.6, 0.55 + Math.floor(i / 3) * 1.15, -7.5);
+      crate.castShadow = true;
+      crate.receiveShadow = true;
+      crate.userData.bob = Math.random() * Math.PI * 2;
+      this.scene.add(crate);
+      this.hangarProps.push(crate);
+      // contact shadow disc
+      const shadow = new THREE.Mesh(
+        new THREE.CircleGeometry(0.85, 16),
+        new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.28 })
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(crate.position.x, 0.02, crate.position.z);
+      this.scene.add(shadow);
+    }
+    // Rotating radar dish / fan detail
+    const fan = new THREE.Group();
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, 0.2, 10),
+      new THREE.MeshStandardMaterial({ color: '#8899aa', metalness: 0.7 })
+    );
+    fan.add(hub);
+    for (let b = 0; b < 3; b += 1) {
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.08, 0.25),
+        new THREE.MeshStandardMaterial({ color: '#556677', metalness: 0.5 })
+      );
+      blade.position.x = 0.5;
+      const pivot = new THREE.Group();
+      pivot.rotation.y = (b / 3) * Math.PI * 2;
+      pivot.add(blade);
+      fan.add(pivot);
+    }
+    fan.position.set(9, 6.5, -6);
+    fan.userData.spin = true;
+    this.scene.add(fan);
+    this.hangarProps.push(fan);
+    // Soft hanging cable sparks (emissive dots)
+    for (let i = 0; i < 8; i += 1) {
+      const spark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 8, 8),
+        new THREE.MeshStandardMaterial({
+          color: '#f0a54a',
+          emissive: '#f0a54a',
+          emissiveIntensity: 0.8,
+        })
+      );
+      spark.position.set(-6 + i * 1.5, 7.2 + Math.sin(i) * 0.3, -3);
+      spark.userData.spark = true;
+      spark.userData.phase = i;
+      this.scene.add(spark);
+      this.hangarProps.push(spark);
+    }
 
     [-1, 1].forEach((side) => {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 24), wallMat);
@@ -468,6 +623,68 @@ class Game {
     rh.position.set(0.35, 0, 0.12);
     rightDoor.add(rh);
 
+    // Corner marker lights / "headlights"
+    [-1, 1].forEach((s) => {
+      const lightBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.12, 0.1),
+        new THREE.MeshStandardMaterial({
+          color: '#fff6d0',
+          emissive: '#ffd27a',
+          emissiveIntensity: 0.85,
+          metalness: 0.2,
+        })
+      );
+      lightBox.position.set(s * 1.35, 2.15, 1.15);
+      rig.add(lightBox);
+      const glow = new THREE.PointLight(0xffe0a0, 0.25, 4);
+      glow.position.copy(lightBox.position);
+      rig.add(glow);
+    });
+
+    // Vent / exhaust stacks with soft smoke puffs (emissive spheres animated in loop)
+    [-0.6, 0.6].forEach((x, i) => {
+      const vent = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.1, 0.35, 8),
+        new THREE.MeshStandardMaterial({ color: '#334044', metalness: 0.6, roughness: 0.4 })
+      );
+      vent.position.set(x, 2.6, -0.6);
+      rig.add(vent);
+      const smoke = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 8),
+        new THREE.MeshStandardMaterial({
+          color: '#8899aa',
+          transparent: true,
+          opacity: 0.35,
+          depthWrite: false,
+        })
+      );
+      smoke.position.set(x, 2.95, -0.6);
+      smoke.userData.smoke = true;
+      smoke.userData.phase = i * 1.7;
+      smoke.userData.baseY = 2.95;
+      rig.add(smoke);
+    });
+
+    // Soft oval ground shadow under container
+    const groundShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(2.2, 24),
+      new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false })
+    );
+    groundShadow.rotation.x = -Math.PI / 2;
+    groundShadow.scale.set(1.4, 1, 1);
+    groundShadow.position.y = 0.02;
+    rig.add(groundShadow);
+
+    // Side skirts / body kit
+    [-1, 1].forEach((s) => {
+      const skirt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.22, 2.2),
+        accentMat
+      );
+      skirt.position.set(s * 1.58, 0.28, 0);
+      rig.add(skirt);
+    });
+
     rig.add(leftDoor, rightDoor);
     rig.userData = { leftDoor, rightDoor, tierId: tier.id };
     this.containerRig = rig;
@@ -485,6 +702,245 @@ class Game {
     let sum = shelved.reduce((a, it) => a + (it.income || 0), 0);
     if (Date.now() < (this._state?.incomeBoostUntil || 0)) sum *= 2;
     return sum;
+  }
+
+  get effectiveLuck() {
+    let luck = this.state.luck || 0;
+    if (Date.now() < (this.state.tempLuckUntil || 0)) {
+      luck += this.state.tempLuckBonus || 0;
+    }
+    return luck;
+  }
+
+  addXp(amount) {
+    if (!amount) return;
+    this.state.xp = (this.state.xp || 0) + amount;
+    let leveled = false;
+    let guard = 0;
+    while (this.state.xp >= xpToNext(this.state.level) && guard < 20) {
+      this.state.xp -= xpToNext(this.state.level);
+      this.state.level += 1;
+      leveled = true;
+      const reward = levelRewardMoney(this.state.level);
+      this.state.money += reward;
+      this.state.totalEarned = (this.state.totalEarned || 0) + reward;
+      spawnParticleBurst(this.scene, new THREE.Vector3(0, 2.2, 1.5), '#fbbf24', 72);
+      spawnParticleBurst(this.scene, new THREE.Vector3(0, 2.5, 2), '#3dd6c3', 48);
+      this.shake.bump(0.2, 10);
+      this.ui?.audio?.win?.();
+      this.ui?.showLevelUp?.(this.state.level, reward);
+      this.applyHangarTheme(themeForLevel(this.state.level), true);
+      guard += 1;
+    }
+    this.questCheck('level');
+    this.save();
+    this.ui?.refresh?.();
+    return leveled;
+  }
+
+  trackEarn(amount) {
+    if (amount <= 0) return;
+    this.state.totalEarned = (this.state.totalEarned || 0) + amount;
+    this.questCheck('earn');
+  }
+
+  questCheck(type, payload = {}) {
+    const q = getQuest(this.state.questIndex || 0);
+    if (!q || this.state.questReady) return;
+    let progress = this.state.questProgress || 0;
+    const rarityOrder = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+
+    switch (q.type) {
+      case 'open':
+        if (type === 'open') progress += 1;
+        break;
+      case 'sell':
+        if (type === 'sell') progress += 1;
+        break;
+      case 'shelf':
+        if (type === 'shelf' || type === 'open') {
+          progress = this.state.shelved.length;
+        }
+        break;
+      case 'upgrade':
+        if (type === 'upgrade') progress = this.state.upgradesBought || 0;
+        break;
+      case 'wheel':
+        if (type === 'wheel') progress += 1;
+        break;
+      case 'earn':
+        progress = Math.min(q.target, this.state.totalEarned || 0);
+        break;
+      case 'income':
+        progress = this.incomePerSec >= q.target ? q.target : Math.floor(this.incomePerSec * 10) / 10;
+        break;
+      case 'rare':
+        if (type === 'loot' && rarityOrder.indexOf(payload.rarity) >= rarityOrder.indexOf('rare')) {
+          progress = 1;
+        }
+        break;
+      case 'epic':
+        if (type === 'loot' && rarityOrder.indexOf(payload.rarity) >= rarityOrder.indexOf('epic')) {
+          progress = 1;
+        }
+        break;
+      case 'level':
+        progress = this.state.level || 1;
+        break;
+      default:
+        break;
+    }
+
+    this.state.questProgress = progress;
+    if (progress >= q.target) {
+      this.state.questProgress = q.target;
+      this.state.questReady = true;
+      this.ui?.audio?.upgrade?.();
+    }
+    this.ui?.refreshQuest?.();
+    this.save({ touchLastSeen: false });
+  }
+
+  claimQuest(mult = 1) {
+    const q = getQuest(this.state.questIndex || 0);
+    if (!q || !this.state.questReady) return null;
+    const reward = Math.round(q.reward * mult);
+    this.state.money += reward;
+    this.trackEarn(reward);
+    this.addXp(q.xp || XP.quest);
+    this.state.questIndex = (this.state.questIndex || 0) + 1;
+    this.state.questProgress = 0;
+    this.state.questReady = false;
+    // Seed progress for cumulative quests
+    this.questCheck('earn');
+    this.questCheck('shelf');
+    this.questCheck('upgrade');
+    this.questCheck('level');
+    this.questCheck('income');
+    this.save();
+    this.ui?.refresh?.();
+    return { quest: q, reward };
+  }
+
+  tickEvents(dt) {
+    if (!this.playing || this.paused) return;
+    if (this.eventTimeLeft > 0) {
+      this.eventTimeLeft -= dt;
+      if (this.activeEvent?.id === 'sky_crate' && this.skyCrate) {
+        this.skyCrate.position.y -= dt * 2.2;
+        this.skyCrate.rotation.y += dt * 2;
+        if (this.skyCrate.position.y <= 1.2) {
+          this.collectSkyCrate();
+        }
+      }
+      if (this.eventTimeLeft <= 0) {
+        this.endEvent();
+      }
+    } else {
+      this.eventTimer -= dt;
+      if (this.eventTimer <= 0) {
+        this.triggerRandomEvent();
+        this.eventTimer = 45 + Math.random() * 15;
+      }
+    }
+  }
+
+  triggerRandomEvent() {
+    const ev = pickRandomEvent();
+    this.activeEvent = ev;
+    this.eventTimeLeft = ev.duration || 8;
+    this.ui?.showEventBanner?.(ev.banner);
+    this.ui?.audio?.eventFanfare?.();
+    this.addXp(XP.event);
+
+    if (ev.id === 'gold_rush') {
+      this.state.incomeBoostUntil = Date.now() + 20000;
+      this.save({ touchLastSeen: false });
+    } else if (ev.id === 'sky_crate') {
+      this.spawnSkyCrate();
+    } else if (ev.id === 'vip_buyer') {
+      this.state.doubleSell = true;
+      this.save({ touchLastSeen: false });
+    } else if (ev.id === 'lucky_spark') {
+      this.state.tempLuckBonus = 2;
+      this.state.tempLuckUntil = Date.now() + 30000;
+      this.save({ touchLastSeen: false });
+    }
+    this.shake.bump(0.12, 12);
+  }
+
+  spawnSkyCrate() {
+    if (this.skyCrate) {
+      this.fxGroup.remove(this.skyCrate);
+      disposeObject3D(this.skyCrate);
+    }
+    const g = new THREE.Group();
+    const boxMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.55, 0.7),
+      new THREE.MeshStandardMaterial({
+        color: '#c9a227',
+        metalness: 0.7,
+        roughness: 0.35,
+        emissive: '#f0a54a',
+        emissiveIntensity: 0.25,
+      })
+    );
+    boxMesh.castShadow = true;
+    g.add(boxMesh);
+    const ribbon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.1, 0.12),
+      new THREE.MeshStandardMaterial({ color: '#e85d5d', metalness: 0.4 })
+    );
+    ribbon.position.y = 0.05;
+    g.add(ribbon);
+    g.position.set((Math.random() - 0.5) * 4, 7.5, 1 + Math.random());
+    this.fxGroup.add(g);
+    this.skyCrate = g;
+  }
+
+  collectSkyCrate() {
+    const payout = 80 + Math.floor(Math.random() * 180) + this.state.level * 15;
+    this.addMoney(payout, 'sky_crate');
+    this.trackEarn(payout);
+    this.ui?.audio?.coin?.();
+    this.ui?.toast?.(`Золотой ящик: +$${payout}`);
+    spawnParticleBurst(this.scene, this.skyCrate.position.clone(), '#fbbf24', 40);
+    if (this.skyCrate) {
+      this.fxGroup.remove(this.skyCrate);
+      disposeObject3D(this.skyCrate);
+      this.skyCrate = null;
+    }
+    this.endEvent();
+  }
+
+  endEvent() {
+    this.activeEvent = null;
+    this.eventTimeLeft = 0;
+    this.ui?.hideEventBanner?.();
+    if (this.skyCrate) {
+      this.fxGroup.remove(this.skyCrate);
+      disposeObject3D(this.skyCrate);
+      this.skyCrate = null;
+    }
+  }
+
+  applyHangarTheme(theme, announce = false) {
+    if (!theme) return;
+    this.state.hangarThemeId = theme.id;
+    if (this.scene?.background) this.scene.background.set(theme.sky);
+    if (this.scene?.fog) this.scene.fog.color.set(theme.sky);
+    this.hangarMats?.floor && this.hangarMats.floor.color.set(theme.floor);
+    this.hangarMats?.wall && this.hangarMats.wall.color.set(theme.wall);
+    this.hangarMats?.accent && this.hangarMats.accent.forEach((m) => {
+      m.color.set(theme.accent);
+      if (m.emissive) m.emissive.set(theme.accent);
+    });
+    if (announce) {
+      this.ui?.toast?.(`Локация: ${theme.name}`);
+      this.ui?.setHangarLabel?.(theme.name);
+    } else {
+      this.ui?.setHangarLabel?.(theme.name);
+    }
   }
 
   get state() {
@@ -531,6 +987,7 @@ class Game {
 
   addMoney(amount, reason = '') {
     this.state.money += amount;
+    if (amount > 0) this.trackEarn(amount);
     this.save();
     if (amount > 0 && this.floatLayer) {
       const x = window.innerWidth * 0.5 + (Math.random() * 40 - 20);
@@ -658,6 +1115,9 @@ class Game {
     const cost = this.luckCost();
     if (!this.spend(cost)) return false;
     this.state.luck += 1;
+    this.state.upgradesBought = (this.state.upgradesBought || 0) + 1;
+    this.addXp(XP.upgrade);
+    this.questCheck('upgrade');
     this.save();
     spawnParticleBurst(this.scene, new THREE.Vector3(0, 2, 2), '#38bdf8', 28);
     this.shake.bump(0.08, 12);
@@ -669,6 +1129,9 @@ class Game {
     const cost = this.capacityCost();
     if (!this.spend(cost)) return false;
     this.state.capacity += 2;
+    this.state.upgradesBought = (this.state.upgradesBought || 0) + 1;
+    this.addXp(XP.upgrade);
+    this.questCheck('upgrade');
     this.save();
     spawnParticleBurst(this.scene, new THREE.Vector3(-7, 2, 0), '#f0a54a', 24);
     this.ui.refresh();
@@ -695,17 +1158,32 @@ class Game {
     this.ui.refresh();
   }
 
+  onLootRolled(loot) {
+    const order = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+    const idx = order.indexOf(loot.rarity);
+    if (idx >= order.indexOf('rare')) this.state.raresFound = (this.state.raresFound || 0) + 1;
+    if (idx >= order.indexOf('epic')) this.state.epicsFound = (this.state.epicsFound || 0) + 1;
+    this.addXp(XP.openContainer);
+    this.questCheck('open');
+    this.questCheck('loot', { rarity: loot.rarity });
+  }
+
   async buyAndOpen(tierId) {
     const tier = CONTAINER_TIERS.find((t) => t.id === tierId);
     if (!tier || this.busy) return false;
+    if ((tier.unlockLevel || 1) > (this.state.level || 1)) {
+      this.ui.toast(`Нужен уровень ${tier.unlockLevel}`);
+      return false;
+    }
     if (!this.spend(tier.price)) {
       this.ui.toast('Недостаточно средств');
       return false;
     }
     this.busy = true;
-    const loot = rollLoot(this.state.luck, tier);
+    const loot = rollLoot(this.effectiveLuck, tier, this.state.level || 1);
     this.setPendingLoot(loot);
     this.state.totalOpened += 1;
+    this.onLootRolled(loot);
     this.save();
     this.ui.refresh();
     this.ui.audio.drumroll();
@@ -729,7 +1207,7 @@ class Game {
   async openForced(minRarity) {
     if (this.busy) return false;
     this.busy = true;
-    const loot = rollLoot(this.state.luck + 25, CONTAINER_TIERS[2]);
+    const loot = rollLoot(this.effectiveLuck + 25, CONTAINER_TIERS[3] || CONTAINER_TIERS[2], this.state.level || 1);
     const order = Object.keys(RARITIES);
     if (order.indexOf(loot.rarity) < order.indexOf(minRarity)) loot.rarity = minRarity;
     const def = ITEM_DEFS.find((d) => d.id === loot.itemId);
@@ -738,6 +1216,7 @@ class Game {
     loot.income = +(def.baseValue * 0.012 * rar.incomeMul).toFixed(2);
     this.setPendingLoot(loot);
     this.state.totalOpened += 1;
+    this.onLootRolled(loot);
     this.selectedTier = 'golden';
     this.save();
     this.buildContainer('golden');
@@ -785,6 +1264,9 @@ class Game {
     }
     if (action === 'sell') {
       this.addMoney(loot.value, 'sell');
+      this.state.totalSold = (this.state.totalSold || 0) + 1;
+      this.addXp(XP.sellItem);
+      this.questCheck('sell');
       this.ui.audio.coin();
       this.ui.toast(`Продано: ${loot.name} за $${loot.value}`);
       spawnParticleBurst(this.scene, new THREE.Vector3(0, 1.8, 2), '#f0a54a', 30);
@@ -814,6 +1296,9 @@ class Game {
     const [item] = this.state.inventory.splice(idx, 1);
     this.state.shelved.push(item);
     this.placeShelvedMesh(item);
+    this.addXp(XP.shelfItem);
+    this.questCheck('shelf');
+    this.questCheck('income');
     this.save();
     this.ui.refresh();
     this.ui.audio.click();
@@ -832,6 +1317,8 @@ class Game {
     const y = 1.05 + row * 1.35;
     const z = -3 + (col % 5) * 1.4 + (side > 0 ? 0.3 : 0);
     mesh.position.set(x, y, z);
+    mesh.userData.baseY = y;
+    mesh.userData.bobPhase = count * 0.85;
     this.scene.add(mesh);
     scalePopIn(mesh, 380);
     this.shelvedMeshes.set(item.uid, mesh);
@@ -864,6 +1351,9 @@ class Game {
     }
     if (!item) return 0;
     this.addMoney(item.value, 'sell');
+    this.state.totalSold = (this.state.totalSold || 0) + 1;
+    this.addXp(XP.sellItem);
+    this.questCheck('sell');
     this.save();
     this.ui.refresh();
     return item.value;
@@ -882,8 +1372,14 @@ class Game {
         keep.push(item);
       }
     }
+    const sold = this.state.inventory.length - keep.length;
     this.state.inventory = keep;
-    if (gained > 0) this.addMoney(gained, 'dupes');
+    if (gained > 0) {
+      this.addMoney(gained, 'dupes');
+      this.state.totalSold = (this.state.totalSold || 0) + sold;
+      this.addXp(XP.sellItem * Math.min(3, sold));
+      this.questCheck('sell');
+    }
     this.save();
     return gained;
   }
@@ -896,17 +1392,25 @@ class Game {
     const usedDouble = !!this.state.doubleSell;
     const mult = usedDouble ? 2 : 1;
     let gained = 0;
+    const count = this.state.inventory.length;
     for (const item of this.state.inventory) gained += item.value * mult;
     this.state.inventory = [];
     if (usedDouble) this.state.doubleSell = false;
-    if (gained > 0) this.addMoney(gained, 'sell_all');
-    else this.save();
+    if (gained > 0) {
+      this.addMoney(gained, 'sell_all');
+      this.state.totalSold = (this.state.totalSold || 0) + count;
+      this.addXp(XP.sellItem * Math.min(5, count));
+      this.questCheck('sell');
+    } else this.save();
     this.ui.refresh();
     return { gained, usedDouble };
   }
 
   beginWheelSpin(prize) {
     this.state.pendingWheel = prize;
+    this.state.wheelsSpun = (this.state.wheelsSpun || 0) + 1;
+    this.addXp(XP.wheel);
+    this.questCheck('wheel');
     this.save({ touchLastSeen: false });
   }
 
@@ -934,45 +1438,96 @@ class Game {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
+    const t = performance.now() * 0.001;
 
-    // Passive income
-    const ips = this.incomePerSec;
-    if (ips > 0) {
-      this.incomeAcc += ips * dt;
-      if (this.incomeAcc >= 1) {
-        const whole = Math.floor(this.incomeAcc);
-        this.incomeAcc -= whole;
-        this.state.money += whole;
-        if (Math.random() < 0.08) {
-          this.floatLayer?.spawn(`+$${whole}`, window.innerWidth * 0.72, 100, 'float-money');
+    if (this.playing && !this.paused) {
+      const ips = this.incomePerSec;
+      if (ips > 0) {
+        this.incomeAcc += ips * dt;
+        if (this.incomeAcc >= 1) {
+          const whole = Math.floor(this.incomeAcc);
+          this.incomeAcc -= whole;
+          this.state.money += whole;
+          this.trackEarn(whole);
+          if (Math.random() < 0.08) {
+            this.floatLayer?.spawn(`+$${whole}`, window.innerWidth * 0.72, 100, 'float-money');
+          }
         }
       }
+      this.tickEvents(dt);
+      this.questCheck('income');
     }
 
     updateParticles(dt);
-    if (this.podiumItem) spinPodium(this.podiumItem, dt, 1.2);
+    if (this.podiumItem) {
+      spinPodium(this.podiumItem, dt, 1.2);
+      const amp = this.podiumItem.userData.bobAmp || 0.03;
+      this.podiumItem.position.y = 0.15 + Math.sin(t * 2.2) * amp;
+      if (this.podiumItem.userData.spinY) {
+        this.podiumItem.rotation.y += dt * this.podiumItem.userData.spinY;
+      }
+    }
 
-    // Soft ambient motion on container
     if (this.containerRig && !this.busy) {
-      this.containerRig.rotation.y = Math.sin(performance.now() * 0.0004) * 0.04;
+      this.containerRig.rotation.y = Math.sin(t * 0.4) * 0.04;
+    }
+
+    this.shelvedMeshes.forEach((mesh) => {
+      if (!mesh?.userData) return;
+      const amp = mesh.userData.bobAmp || 0.02;
+      const baseY = mesh.userData.baseY ?? mesh.position.y;
+      mesh.userData.baseY = baseY;
+      mesh.position.y = baseY + Math.sin(t * 1.6 + (mesh.userData.bobPhase || 0)) * amp;
+      if (mesh.userData.spinY) mesh.rotation.y += dt * mesh.userData.spinY * 0.35;
+    });
+
+    // Ambient prop motion
+    this.hangarProps.forEach((p) => {
+      if (p.userData.spin) p.rotation.y += dt * 1.8;
+      if (p.userData.spark && p.material) {
+        p.material.emissiveIntensity = 0.4 + Math.sin(t * 6 + p.userData.phase) * 0.4;
+      }
+      if (p.userData.bob != null) {
+        p.rotation.y = Math.sin(t * 0.3 + p.userData.bob) * 0.05;
+      }
+    });
+
+    if (this.containerRig) {
+      this.containerRig.traverse((p) => {
+        if (!p.userData?.smoke || !p.material) return;
+        const ph = p.userData.phase || 0;
+        const by = p.userData.baseY ?? 2.95;
+        p.position.y = by + Math.sin(t * 1.4 + ph) * 0.08;
+        p.material.opacity = 0.22 + Math.sin(t * 1.8 + ph) * 0.12;
+        p.scale.setScalar(0.9 + Math.sin(t * 1.2 + ph) * 0.25);
+      });
     }
 
     const sh = this.shake.update(dt);
-    this.camera.position.set(
-      this.camBase.x + sh.x,
-      this.camBase.y + sh.y,
-      this.camBase.z + sh.z
-    );
+    if (this.menuOrbit && !this.playing) {
+      const ang = t * 0.22;
+      const r = 11;
+      this.camera.position.set(
+        Math.sin(ang) * r + sh.x,
+        4.6 + Math.sin(t * 0.5) * 0.35 + sh.y,
+        Math.cos(ang) * r + sh.z
+      );
+    } else {
+      this.camera.position.set(
+        this.camBase.x + sh.x,
+        this.camBase.y + sh.y,
+        this.camBase.z + sh.z
+      );
+    }
     this.camera.lookAt(0, 1.2, 0);
 
     this.renderer.render(this.scene, this.camera);
 
-    // periodic UI tick for wheel cooldown
     if (!this._uiAcc) this._uiAcc = 0;
     this._uiAcc += dt;
     if (this._uiAcc > 0.5) {
       this._uiAcc = 0;
-      if (this.ui) {
+      if (this.ui && this.playing) {
         const moneyEl = document.getElementById('money-value');
         const incomeEl = document.getElementById('income-value');
         if (moneyEl) moneyEl.textContent = this.ui.formatMoney(this.state.money);
@@ -983,6 +1538,7 @@ class Game {
             ? 'Бесплатный спин готов!'
             : `Бесплатный спин через ${this.freeWheelSeconds()}с`;
         }
+        this.ui.refreshXp?.();
       }
     }
   };
