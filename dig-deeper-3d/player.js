@@ -520,7 +520,8 @@ export class Player {
    * Удача жил: шанс заменить обычный блок на более редкую руду того же «этажа».
    */
   applyLuckTransform(type) {
-    const luck = (this.progress?.luckBonus || 0) + (this.world?.luckBonus || 0);
+    // world.luckBonus уже = progress.luckBonus + event luck (см. main loop)
+    const luck = this.world?.luckBonus || 0;
     if (luck <= 0 || !type) return type;
     if (!['dirt', 'sand', 'clay', 'stone', 'coal'].includes(type.key)) return type;
     if (Math.random() > Math.min(0.45, luck)) return type;
