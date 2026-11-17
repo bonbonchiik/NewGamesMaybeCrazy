@@ -1,0 +1,676 @@
+import { CONTAINER_TIERS, RARITIES } from './items.js';
+import { PlatformSDK } from './platform.js';
+
+/** Procedural Web Audio synth + HUD / overlays */
+
+export function createAudio() {
+  let ctx = null;
+  let muted = PlatformSDK.load('muted', false) === true;
+  let master = null;
+
+  function ensure() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.22;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function envGain(duration, peak = 0.4) {
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    g.connect(master);
+    const now = ctx.currentTime;
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    return g;
+  }
+
+  function tone(freq, duration, type = 'sine', peak = 0.35) {
+    if (!ensure()) return;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = freq;
+    const g = envGain(duration, peak);
+    o.connect(g);
+    o.start();
+    o.stop(ctx.currentTime + duration + 0.02);
+  }
+
+  function noiseBurst(duration = 0.12, peak = 0.2) {
+    if (!ensure()) return;
+    const len = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1200;
+    const g = envGain(duration, peak);
+    src.connect(filter);
+    filter.connect(g);
+    src.start();
+  }
+
+  return {
+    get muted() {
+      return muted;
+    },
+    setMuted(v) {
+      muted = !!v;
+      PlatformSDK.save('muted', muted);
+      if (muted && ctx) ctx.suspend();
+      else ensure();
+    },
+    toggleMute() {
+      this.setMuted(!muted);
+      return muted;
+    },
+    unlock() {
+      ensure();
+    },
+    click() {
+      tone(880, 0.06, 'triangle', 0.18);
+      tone(1320, 0.05, 'sine', 0.1);
+    },
+    coin() {
+      tone(980, 0.08, 'square', 0.12);
+      setTimeout(() => tone(1310, 0.1, 'square', 0.1), 40);
+    },
+    buy() {
+      tone(320, 0.1, 'sawtooth', 0.12);
+      tone(480, 0.14, 'triangle', 0.15);
+    },
+    upgrade() {
+      [440, 554, 659, 880].forEach((f, i) => {
+        setTimeout(() => tone(f, 0.12, 'triangle', 0.14), i * 55);
+      });
+    },
+    drumroll() {
+      if (!ensure()) return;
+      for (let i = 0; i < 8; i += 1) {
+        setTimeout(() => noiseBurst(0.05, 0.12 + i * 0.015), i * 70);
+      }
+    },
+    openWhoosh() {
+      noiseBurst(0.25, 0.28);
+      tone(120, 0.3, 'sawtooth', 0.15);
+    },
+    fanfare(rarity = 'common') {
+      const map = {
+        common: [523, 659],
+        uncommon: [523, 659, 784],
+        rare: [392, 523, 659, 784],
+        epic: [349, 440, 554, 698, 880],
+        legendary: [261, 329, 392, 523, 659, 784],
+        mythic: [220, 277, 330, 440, 554, 698, 880],
+      };
+      const notes = map[rarity] || map.common;
+      notes.forEach((f, i) => {
+        setTimeout(() => tone(f, 0.18, i % 2 ? 'triangle' : 'sine', 0.16), i * 70);
+      });
+    },
+    win() {
+      this.fanfare('legendary');
+    },
+    error() {
+      tone(180, 0.12, 'sawtooth', 0.15);
+      tone(140, 0.16, 'square', 0.1);
+    },
+  };
+}
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function formatMoney(n) {
+  const v = Math.floor(n);
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e4) return `$${(v / 1e3).toFixed(1)}K`;
+  return `$${v.toLocaleString('en-US')}`;
+}
+
+export function createUI(game) {
+  const audio = createAudio();
+  const els = {
+    money: $('money-value'),
+    income: $('income-value'),
+    luck: $('luck-value'),
+    storage: $('storage-value'),
+    containerList: $('container-list'),
+    inventoryGrid: $('inventory-grid'),
+    status: $('status-line'),
+    revealOverlay: $('reveal-overlay'),
+    revealRarity: $('reveal-rarity'),
+    revealName: $('reveal-name'),
+    revealValue: $('reveal-value'),
+    wheelOverlay: $('wheel-overlay'),
+    wheelCanvas: $('wheel-canvas'),
+    wheelResult: $('wheel-result'),
+    wheelHint: $('wheel-hint'),
+    luckCost: $('luck-cost'),
+    capacityCost: $('capacity-cost'),
+    toastStack: $('toast-stack'),
+    btnFreeEpic: $('btn-free-epic'),
+    btnDoubleSell: $('btn-double-sell'),
+    btnSellDupes: $('btn-sell-dupes'),
+    btnSellAll: $('btn-sell-all'),
+    btnUpgradeLuck: $('btn-upgrade-luck'),
+    btnUpgradeCapacity: $('btn-upgrade-capacity'),
+    btnWheel: $('btn-wheel'),
+    btnWheelClose: $('btn-wheel-close'),
+    btnKeep: $('btn-keep'),
+    btnSellOne: $('btn-sell-one'),
+    btnReset: $('btn-reset'),
+    btnMute: $('btn-mute'),
+    onboard: $('onboard-tip'),
+    offlineOverlay: $('offline-overlay'),
+    offlineAmount: $('offline-amount'),
+    offlineClaim: $('btn-offline-claim'),
+    offlineClaimX2: $('btn-offline-x2'),
+    dailyOverlay: $('daily-overlay'),
+    dailyAmount: $('daily-amount'),
+    dailyClaim: $('btn-daily-claim'),
+    dailyClaimX2: $('btn-daily-x2'),
+  };
+
+  const listeners = [];
+  const intervals = new Set();
+  const timeouts = new Set();
+
+  function on(el, evt, fn) {
+    if (!el) return;
+    el.addEventListener(evt, fn);
+    listeners.push({ el, evt, fn });
+  }
+
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      timeouts.delete(id);
+      fn();
+    }, ms);
+    timeouts.add(id);
+    return id;
+  }
+
+  function toast(msg) {
+    if (!els.toastStack) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    els.toastStack.appendChild(el);
+    later(() => el.remove(), 2500);
+  }
+
+  function updateMuteButton() {
+    if (!els.btnMute) return;
+    els.btnMute.textContent = audio.muted ? '🔇' : '🔊';
+    els.btnMute.setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
+    els.btnMute.title = audio.muted ? 'Включить звук' : 'Выключить звук';
+  }
+
+  function renderInventory() {
+    if (!els.inventoryGrid) return;
+    els.inventoryGrid.innerHTML = '';
+    const inv = game.state.inventory;
+    const shelved = game.state.shelved;
+    if (!inv.length && !shelved.length) {
+      els.inventoryGrid.innerHTML = '<p class="hint">Пусто — открой контейнер</p>';
+      return;
+    }
+    inv.forEach((item) => {
+      const rar = RARITIES[item.rarity];
+      const card = document.createElement('div');
+      card.className = 'inv-card';
+      card.innerHTML = `
+        <span class="rarity-chip" style="color:${rar.color}">${rar.label}</span>
+        <span class="name">${item.name}</span>
+        <span class="meta">$${item.value} · +$${item.income}/с</span>
+        <div class="inv-row">
+          <button type="button" class="btn btn-primary btn-mini" data-act="shelf">На полку</button>
+          <button type="button" class="btn btn-secondary btn-mini" data-act="sell">Продать</button>
+        </div>
+      `;
+      card.querySelector('[data-act="shelf"]').addEventListener('click', () => {
+        audio.click();
+        game.shelfItem(item.uid);
+      });
+      card.querySelector('[data-act="sell"]').addEventListener('click', () => {
+        audio.coin();
+        game.sellItem(item.uid);
+      });
+      els.inventoryGrid.appendChild(card);
+    });
+    if (shelved.length) {
+      const head = document.createElement('p');
+      head.className = 'hint';
+      head.textContent = `На полках (${shelved.length})`;
+      els.inventoryGrid.appendChild(head);
+      shelved.forEach((item) => {
+        const rar = RARITIES[item.rarity];
+        const card = document.createElement('div');
+        card.className = 'inv-card inv-card-shelf';
+        card.innerHTML = `
+          <span class="rarity-chip" style="color:${rar.color}">${rar.label} · полка</span>
+          <span class="name">${item.name}</span>
+          <span class="meta">+$${item.income}/с · продажа $${item.value}</span>
+          <div class="inv-row">
+            <button type="button" class="btn btn-secondary btn-mini" data-act="sell">Продать</button>
+          </div>
+        `;
+        card.querySelector('[data-act="sell"]').addEventListener('click', () => {
+          audio.coin();
+          game.sellItem(item.uid);
+        });
+        els.inventoryGrid.appendChild(card);
+      });
+    }
+  }
+
+  function refresh() {
+    const s = game.state;
+    if (els.money) els.money.textContent = formatMoney(s.money);
+    if (els.income) els.income.textContent = `$${s.incomePerSec.toFixed(2)}`;
+    if (els.luck) els.luck.textContent = String(s.luck);
+    if (els.storage) {
+      els.storage.textContent = `${s.shelved.length}/${s.capacity}`;
+    }
+    if (els.luckCost) els.luckCost.textContent = formatMoney(game.luckCost());
+    if (els.capacityCost) els.capacityCost.textContent = formatMoney(game.capacityCost());
+    if (els.wheelHint) {
+      const free = game.freeWheelReady();
+      els.wheelHint.textContent = free
+        ? 'Бесплатный спин готов!'
+        : `Бесплатный спин через ${game.freeWheelSeconds()}с`;
+    }
+    if (els.btnWheel) {
+      const free = game.freeWheelReady();
+      els.btnWheel.textContent = free ? 'Крутить · Бесплатно' : 'Крутить · $150';
+    }
+    renderInventory();
+    updateMuteButton();
+  }
+
+  function setStatus(text) {
+    if (els.status) els.status.textContent = text;
+  }
+
+  function showReveal(loot) {
+    const rar = RARITIES[loot.rarity];
+    els.revealRarity.textContent = rar.label.toUpperCase();
+    els.revealRarity.style.color = rar.color;
+    els.revealName.textContent = loot.name;
+    els.revealValue.textContent = `${formatMoney(loot.value)} · +$${loot.income}/с`;
+    els.revealOverlay.hidden = false;
+    audio.fanfare(loot.rarity);
+  }
+
+  function hideReveal() {
+    els.revealOverlay.hidden = true;
+  }
+
+  /* —— Fortune wheel —— */
+  const WHEEL_SLICES = [
+    { label: '+$80', color: '#3d5c3a', apply: (g) => g.addMoney(80, 'wheel') },
+    { label: '+Удача', color: '#38bdf8', apply: (g) => { g.state.luck += 1; } },
+    { label: '+$200', color: '#c9a227', apply: (g) => g.addMoney(200, 'wheel') },
+    { label: 'Rare лут', color: '#c084fc', apply: (g) => g.grantRandomLoot('rare') },
+    { label: '+$50', color: '#556677', apply: (g) => g.addMoney(50, 'wheel') },
+    { label: 'x2 доход 30с', color: '#f0a54a', apply: (g) => g.boostIncome(30) },
+    { label: '+$400', color: '#e85d5d', apply: (g) => g.addMoney(400, 'wheel') },
+    { label: 'Epic лут', color: '#fb7185', apply: (g) => g.grantRandomLoot('epic') },
+  ];
+
+  let wheelSpinning = false;
+
+  function drawWheel(rotation = 0, highlight = -1) {
+    const canvas = els.wheelCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const r = Math.min(cx, cy) - 8;
+    const n = WHEEL_SLICES.length;
+    const arc = (Math.PI * 2) / n;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < n; i += 1) {
+      const a0 = rotation + i * arc;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a0 + arc);
+      ctx.closePath();
+      ctx.fillStyle = WHEEL_SLICES[i].color;
+      ctx.globalAlpha = highlight === i ? 1 : 0.92;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a0 + arc / 2);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 13px "Exo 2", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(WHEEL_SLICES[i].label, r - 14, 4);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fillStyle = '#0a1218';
+    ctx.fill();
+    // pointer
+    ctx.fillStyle = '#f0a54a';
+    ctx.beginPath();
+    ctx.moveTo(cx, 12);
+    ctx.lineTo(cx - 12, 36);
+    ctx.lineTo(cx + 12, 36);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function spinWheel() {
+    if (wheelSpinning) return;
+    const free = game.freeWheelReady();
+    if (!free && game.state.money < 150) {
+      audio.error();
+      toast('Не хватает денег');
+      return;
+    }
+    if (!free) game.spend(150);
+    else game.consumeFreeWheel();
+    wheelSpinning = true;
+    els.wheelOverlay.hidden = false;
+    els.wheelResult.textContent = 'Крутим...';
+    audio.drumroll();
+    const index = Math.floor(Math.random() * WHEEL_SLICES.length);
+    const n = WHEEL_SLICES.length;
+    const arc = (Math.PI * 2) / n;
+    const target = Math.PI * 2 * 5 + (Math.PI * 1.5 - (index + 0.5) * arc);
+    const start = performance.now();
+    const duration = 3200;
+
+    function frame(now) {
+      const u = Math.min(1, (now - start) / duration);
+      const e = 1 - (1 - u) ** 3;
+      const rot = target * e;
+      drawWheel(rot, u > 0.95 ? index : -1);
+      if (u < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        wheelSpinning = false;
+        const slice = WHEEL_SLICES[index];
+        slice.apply(game);
+        els.wheelResult.textContent = `Выигрыш: ${slice.label}`;
+        audio.win();
+        toast(`Колесо: ${slice.label}`);
+        game.save();
+        refresh();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* —— Onboarding —— */
+  function dismissOnboarding() {
+    if (!els.onboard || els.onboard.hidden) return;
+    els.onboard.hidden = true;
+    PlatformSDK.save('onboarded', true);
+  }
+
+  function maybeShowOnboarding() {
+    if (PlatformSDK.load('onboarded', false)) {
+      if (els.onboard) els.onboard.hidden = true;
+      return;
+    }
+    if (els.onboard) {
+      els.onboard.hidden = false;
+      later(dismissOnboarding, 8000);
+    }
+  }
+
+  /* —— Offline / Daily —— */
+  function showOffline(amount) {
+    if (!els.offlineOverlay) return;
+    els.offlineAmount.textContent = formatMoney(amount);
+    els.offlineOverlay.hidden = false;
+    els.offlineOverlay.dataset.amount = String(amount);
+  }
+
+  function showDaily(amount) {
+    if (!els.dailyOverlay) return;
+    els.dailyAmount.textContent = formatMoney(amount);
+    els.dailyOverlay.hidden = false;
+    els.dailyOverlay.dataset.amount = String(amount);
+  }
+
+  function bind() {
+    on(els.btnMute, 'click', () => {
+      audio.toggleMute();
+      updateMuteButton();
+      if (!audio.muted) audio.click();
+    });
+
+    on(els.btnKeep, 'click', () => {
+      audio.click();
+      game.resolveReveal('keep');
+      hideReveal();
+    });
+    on(els.btnSellOne, 'click', () => {
+      audio.coin();
+      game.resolveReveal('sell');
+      hideReveal();
+    });
+
+    on(els.btnSellDupes, 'click', () => {
+      audio.coin();
+      dismissOnboarding();
+      const n = game.sellDuplicates();
+      toast(n > 0 ? `Продано дубликатов на ${formatMoney(n)}` : 'Дубликатов нет');
+      refresh();
+    });
+    on(els.btnSellAll, 'click', async () => {
+      audio.click();
+      const mult = game.state.doubleSell ? 2 : 1;
+      const gained = game.sellAllInventory(mult);
+      toast(`Продано на ${formatMoney(gained)}`);
+      if (game.state.doubleSell) {
+        game.state.doubleSell = false;
+        toast('Бонус x2 израсходован');
+      }
+      refresh();
+    });
+
+    on(els.btnUpgradeLuck, 'click', () => {
+      dismissOnboarding();
+      if (game.upgradeLuck()) {
+        audio.upgrade();
+        toast('Удача повышена!');
+      } else {
+        audio.error();
+        toast('Недостаточно средств');
+      }
+      refresh();
+    });
+    on(els.btnUpgradeCapacity, 'click', () => {
+      dismissOnboarding();
+      if (game.upgradeCapacity()) {
+        audio.upgrade();
+        toast('Вместимость склада +2');
+      } else {
+        audio.error();
+        toast('Недостаточно средств');
+      }
+      refresh();
+    });
+
+    on(els.btnWheel, 'click', () => {
+      audio.click();
+      dismissOnboarding();
+      spinWheel();
+      refresh();
+    });
+    on(els.btnWheelClose, 'click', () => {
+      audio.click();
+      els.wheelOverlay.hidden = true;
+    });
+
+    on(els.btnFreeEpic, 'click', async () => {
+      audio.click();
+      dismissOnboarding();
+      els.btnFreeEpic.disabled = true;
+      const res = await PlatformSDK.showRewarded('free_epic');
+      els.btnFreeEpic.disabled = false;
+      if (res?.success) {
+        game.openForced('epic');
+        toast('Бесплатный Epic-контейнер!');
+      }
+    });
+
+    on(els.btnDoubleSell, 'click', async () => {
+      audio.click();
+      els.btnDoubleSell.disabled = true;
+      const res = await PlatformSDK.showRewarded('double_sell');
+      els.btnDoubleSell.disabled = false;
+      if (res?.success) {
+        game.state.doubleSell = true;
+        game.save();
+        toast('Следующая продажа инвентаря x2');
+        refresh();
+      }
+    });
+
+    on(els.btnReset, 'click', () => {
+      if (confirm('Сбросить весь прогресс?')) {
+        game.resetSave();
+        audio.click();
+        toast('Прогресс сброшен');
+        refresh();
+      }
+    });
+
+    on(els.offlineClaim, 'click', () => {
+      const amount = Number(els.offlineOverlay.dataset.amount || 0);
+      game.addMoney(amount, 'offline');
+      audio.coin();
+      els.offlineOverlay.hidden = true;
+      toast(`Оффлайн-доход: ${formatMoney(amount)}`);
+      refresh();
+      game.maybeShowPendingDaily?.();
+    });
+    on(els.offlineClaimX2, 'click', async () => {
+      els.offlineClaimX2.disabled = true;
+      const res = await PlatformSDK.showRewarded('offline_x2');
+      els.offlineClaimX2.disabled = false;
+      if (res?.success) {
+        const amount = Number(els.offlineOverlay.dataset.amount || 0) * 2;
+        game.addMoney(amount, 'offline_x2');
+        audio.coin();
+        els.offlineOverlay.hidden = true;
+        toast(`Оффлайн x2: ${formatMoney(amount)}`);
+        refresh();
+        game.maybeShowPendingDaily?.();
+      }
+    });
+
+    on(els.dailyClaim, 'click', () => {
+      const amount = Number(els.dailyOverlay.dataset.amount || 0);
+      game.claimDaily(amount);
+      audio.win();
+      els.dailyOverlay.hidden = true;
+      toast(`Ежедневный бонус: ${formatMoney(amount)}`);
+      refresh();
+    });
+    on(els.dailyClaimX2, 'click', async () => {
+      els.dailyClaimX2.disabled = true;
+      const res = await PlatformSDK.showRewarded('daily_x2');
+      els.dailyClaimX2.disabled = false;
+      if (res?.success) {
+        const amount = Number(els.dailyOverlay.dataset.amount || 0) * 2;
+        game.claimDaily(amount);
+        audio.win();
+        els.dailyOverlay.hidden = true;
+        toast(`Ежедневный x2: ${formatMoney(amount)}`);
+        refresh();
+      }
+    });
+
+  }
+
+  function renderShopBuy() {
+    if (!els.containerList) return;
+    els.containerList.innerHTML = '';
+    CONTAINER_TIERS.forEach((tier) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `container-card${game.selectedTier === tier.id ? ' active' : ''}`;
+      const can = game.state.money >= tier.price && !game.busy;
+      card.disabled = game.busy;
+      card.innerHTML = `
+        <span class="name">${tier.name}</span>
+        <span class="meta">${tier.blurb}</span>
+        <span class="price">${formatMoney(tier.price)}</span>
+        <span class="cta">${can ? 'Открыть' : game.busy ? 'Открытие...' : 'Нужно больше $'}</span>
+      `;
+      card.addEventListener('click', async () => {
+        audio.unlock();
+        audio.click();
+        dismissOnboarding();
+        game.selectTier(tier.id);
+        renderShopBuy();
+        if (game.state.money < tier.price) {
+          audio.error();
+          toast('Недостаточно средств');
+          return;
+        }
+        if (game.busy) return;
+        audio.buy();
+        await game.buyAndOpen(tier.id);
+        refresh();
+        renderShopBuy();
+      });
+      els.containerList.appendChild(card);
+    });
+  }
+
+  const api = {
+    audio,
+    toast,
+    refresh: () => {
+      refresh();
+      renderShopBuy();
+    },
+    setStatus,
+    showReveal,
+    hideReveal,
+    showOffline,
+    showDaily,
+    dismissOnboarding,
+    maybeShowOnboarding,
+    formatMoney,
+    drawWheel: () => drawWheel(0),
+    dispose() {
+      listeners.forEach(({ el, evt, fn }) => el.removeEventListener(evt, fn));
+      listeners.length = 0;
+      timeouts.forEach((id) => clearTimeout(id));
+      timeouts.clear();
+      intervals.forEach((id) => clearInterval(id));
+      intervals.clear();
+    },
+  };
+
+  bind();
+  renderShopBuy();
+  drawWheel(0);
+  updateMuteButton();
+  refresh();
+  maybeShowOnboarding();
+
+  return api;
+}
