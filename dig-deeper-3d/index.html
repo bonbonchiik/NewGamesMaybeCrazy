@@ -21,7 +21,46 @@
     <canvas id="game-canvas"></canvas>
     <div id="float-layer" aria-hidden="true"></div>
 
-    <div id="hud">
+    <!-- Стартовое меню -->
+    <div id="start-menu">
+      <div class="menu-panel">
+        <p class="menu-eyebrow">CrazyGames · Idle Dig Simulator</p>
+        <h1 class="menu-title">Dig Deeper 3D</h1>
+        <p class="menu-sub">Копай до ядра Земли. Продавай. Прокачивай. Открывай тиры руд.</p>
+        <button type="button" class="play-btn" id="btn-play">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество графики">
+            <button type="button" class="quality-btn" data-quality="low" id="btn-quality-low">Низкое</button>
+            <button type="button" class="quality-btn active" data-quality="high" id="btn-quality-high">Высокое</button>
+          </div>
+        </div>
+        <div class="controls-help">
+          <div><kbd>WASD</kbd> ходьба</div>
+          <div><kbd>ЛКМ</kbd> / ⛏ копать</div>
+          <div><kbd>Пробел</kbd> джетпак</div>
+          <div><kbd>E</kbd> плавильня · <kbd>Esc</kbd> пауза</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Пауза -->
+    <div id="pause-overlay" class="hidden">
+      <div class="pause-panel">
+        <h2>Пауза</h2>
+        <button type="button" class="play-btn compact" id="btn-resume">Продолжить</button>
+        <button type="button" class="action-btn" id="btn-pause-menu">В меню</button>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="xp-row">
+        <div class="xp-label">Ур. <span id="level-value">1</span></div>
+        <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+        <div class="xp-text" id="xp-text">0 / 35</div>
+        <button type="button" class="icon-btn" id="btn-pause" aria-label="Пауза" title="Пауза">❚❚</button>
+      </div>
+
       <div class="hud-top">
         <div class="stat-pill" id="coins-pill">
           <span class="stat-label">Монеты</span>
@@ -41,12 +80,30 @@
         <button type="button" class="icon-btn" id="btn-mute" aria-label="Звук" aria-pressed="false" title="Звук">🔊</button>
       </div>
 
+      <div id="quest-card" class="quest-card">
+        <div class="quest-eyebrow">Задание</div>
+        <div class="quest-text" id="quest-text">—</div>
+        <div class="quest-reward" id="quest-reward"></div>
+        <div class="quest-actions hidden" id="quest-actions">
+          <button type="button" class="primary-btn compact" id="btn-quest-claim">Забрать</button>
+          <button type="button" class="ad-btn compact" id="btn-quest-x2"><span class="ad-badge">AD</span> ×2</button>
+        </div>
+      </div>
+
       <div class="hud-hint" id="hint-text">
         WASD — ходьба · ЛКМ / Копать — бур · Пробел / ↑ — джетпак · E — плавильня
       </div>
 
+      <div id="event-banner" class="hidden"></div>
       <div id="super-drill-banner" class="hidden">⚡ Супер-бур активен: <span id="super-drill-timer">60</span>с</div>
       <div id="toast" class="hidden"></div>
+      <div id="levelup-splash" class="hidden">
+        <div class="levelup-card">
+          <h2>Уровень <span id="levelup-num">2</span>!</h2>
+          <p id="levelup-tier"></p>
+          <p id="levelup-reward"></p>
+        </div>
+      </div>
 
       <div class="hud-bottom">
         <button type="button" class="action-btn" id="btn-teleport" title="Телепорт на базу">⬆ База</button>
@@ -69,8 +126,7 @@
       </div>
     </div>
 
-    <!-- Мобильное управление -->
-    <div id="mobile-controls" aria-hidden="false">
+    <div id="mobile-controls" class="hidden" aria-hidden="true">
       <div class="stick-zone" id="move-stick">
         <div class="stick-base"></div>
         <div class="stick-knob" id="move-knob"></div>
@@ -81,7 +137,6 @@
       </div>
     </div>
 
-    <!-- Онбординг -->
     <div id="onboard" class="hidden">
       <div class="onboard-card">
         <div class="onboard-arrow">⬇</div>
@@ -91,7 +146,6 @@
       </div>
     </div>
 
-    <!-- Daily / Offline -->
     <div id="daily-overlay" class="hidden">
       <div class="modal-panel">
         <h2 id="daily-title">Ежедневный бонус</h2>
@@ -111,7 +165,7 @@
       <div class="shop-panel">
         <header class="shop-header">
           <h1>Плавильня</h1>
-          <p>Продай руду и прокачай бур</p>
+          <p id="shop-tier-line">Продай руду и прокачай бур</p>
           <button type="button" class="close-btn" id="btn-close-shop" aria-label="Закрыть">×</button>
         </header>
 
@@ -127,6 +181,11 @@
         <section class="shop-section">
           <h2>Прокачка</h2>
           <div id="upgrades-list" class="upgrades-list"></div>
+        </section>
+
+        <section class="shop-section">
+          <h2>Бур и тиры</h2>
+          <div id="tiers-list" class="tiers-list"></div>
         </section>
       </div>
     </div>

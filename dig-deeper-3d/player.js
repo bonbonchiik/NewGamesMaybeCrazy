@@ -11,15 +11,17 @@ const UPGRADES = {
 export { UPGRADES };
 
 export class Player {
-  constructor(scene, world, audio) {
+  constructor(scene, world, audio, progress = null) {
     this.scene = scene;
     this.world = world;
     this.audio = audio;
+    this.progress = progress;
 
     this.levels = { drill: 0, pack: 0, speed: 0, jetpack: 0 };
     this.coins = 0;
     this.inventory = {};
     this.superDrillUntil = 0;
+    this.enabled = true; // false на экране меню
 
     // Над кратером: падаем на слой y=1 и сразу можем копать
     this.position = new THREE.Vector3(0, 0.6, 0);
@@ -58,8 +60,9 @@ export class Player {
   }
 
   get stats() {
+    const tierMul = this.progress?.drillTier?.powerMul || 1;
     return {
-      drill: UPGRADES.drill.base + this.levels.drill * UPGRADES.drill.step,
+      drill: (UPGRADES.drill.base + this.levels.drill * UPGRADES.drill.step) * tierMul,
       pack: Math.round(UPGRADES.pack.base + this.levels.pack * UPGRADES.pack.step),
       speed: UPGRADES.speed.base + this.levels.speed * UPGRADES.speed.step,
       jetpack: UPGRADES.jetpack.base + this.levels.jetpack * UPGRADES.jetpack.step,
@@ -90,54 +93,118 @@ export class Player {
       emissiveIntensity: 0.35,
     });
     const skin = new THREE.MeshStandardMaterial({ color: 0xffd3a8, roughness: 0.7 });
+    const strap = new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.8 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35 });
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.4), bodyMat);
-    torso.position.y = 0.85;
+    this.body = new THREE.Group();
+    this.group.add(this.body);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.78, 0.42), bodyMat);
+    torso.position.y = 0.88;
     torso.castShadow = true;
-    this.group.add(torso);
+    this.body.add(torso);
+
+    // Нагрудный ремень / пряжка
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.46), strap);
+    belt.position.y = 0.58;
+    this.body.add(belt);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.08), accent);
+    buckle.position.set(0, 0.58, 0.24);
+    this.body.add(buckle);
 
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skin);
-    head.position.y = 1.45;
+    head.position.y = 1.48;
     head.castShadow = true;
-    this.group.add(head);
+    this.body.add(head);
 
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.54), accent);
-    helmet.position.y = 1.66;
-    this.group.add(helmet);
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), accent);
+    helmet.position.y = 1.7;
+    this.body.add(helmet);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.12, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x1a2a44, emissive: 0x224466, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.25 }),
+    );
+    visor.position.set(0, 1.52, 0.26);
+    this.body.add(visor);
 
     const lamp = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 10, 10),
+      new THREE.SphereGeometry(0.09, 12, 12),
       new THREE.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xfff0b0, emissiveIntensity: 1.2 }),
     );
-    lamp.position.set(0, 1.66, 0.28);
-    this.group.add(lamp);
+    lamp.position.set(0, 1.72, 0.3);
+    this.body.add(lamp);
     this.lamp = lamp;
+    // корпус лампы
+    const lampHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8), metal);
+    lampHousing.rotation.x = Math.PI / 2;
+    lampHousing.position.set(0, 1.72, 0.22);
+    this.body.add(lampHousing);
 
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 0.28), darkMat);
-    legL.position.set(-0.18, 0.28, 0);
-    const legR = legL.clone();
-    legR.position.x = 0.18;
-    this.group.add(legL, legR);
+    // Джетпак на спине
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.22), metal);
+    pack.position.set(0, 0.95, -0.32);
+    this.body.add(pack);
+    const nozzleL = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.09, 0.22, 8),
+      new THREE.MeshStandardMaterial({ color: 0x333844, emissive: 0xff6b2d, emissiveIntensity: 0.15 }),
+    );
+    nozzleL.position.set(-0.14, 0.62, -0.32);
+    const nozzleR = nozzleL.clone();
+    nozzleR.position.x = 0.14;
+    this.body.add(nozzleL, nozzleR);
+    this.jetNozzles = [nozzleL, nozzleR];
 
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.18), bodyMat);
-    armL.position.set(-0.48, 0.9, 0);
-    const armR = armL.clone();
-    armR.position.x = 0.48;
-    this.group.add(armL, armR);
-    this.armR = armR;
+    this.legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.28), darkMat);
+    this.legL.position.set(-0.18, 0.3, 0);
+    this.legR = this.legL.clone();
+    this.legR.position.x = 0.18;
+    this.body.add(this.legL, this.legR);
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), strap);
+    bootL.position.set(-0.18, 0.06, 0.04);
+    const bootR = bootL.clone();
+    bootR.position.x = 0.18;
+    this.body.add(bootL, bootR);
+
+    this.armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.18), bodyMat);
+    this.armL.position.set(-0.5, 0.92, 0);
+    this.armR = this.armL.clone();
+    this.armR.position.x = 0.5;
+    this.body.add(this.armL, this.armR);
+
+    // Перчатки
+    const gloveL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.2), strap);
+    gloveL.position.set(-0.5, 0.62, 0);
+    const gloveR = gloveL.clone();
+    gloveR.position.x = 0.5;
+    this.body.add(gloveL, gloveR);
 
     const pick = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), darkMat);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.75, 8), darkMat);
     handle.rotation.z = Math.PI / 2.6;
-    const headPick = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.35), accent);
-    headPick.position.set(0.28, 0.12, 0);
-    pick.add(handle, headPick);
-    pick.position.set(0.55, 0.95, 0.15);
-    this.group.add(pick);
+    const headPick = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.38), accent);
+    headPick.position.set(0.3, 0.12, 0);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), metal);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(0.48, 0.12, 0);
+    pick.add(handle, headPick, tip);
+    pick.position.set(0.58, 0.95, 0.18);
+    this.body.add(pick);
     this.pick = pick;
+    this.pickHead = headPick;
+
+    // Тень-диск под ногами
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.45, 20),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    this.group.add(shadow);
+    this.blobShadow = shadow;
 
     this.group.scale.set(0.01, 0.01, 0.01);
     this._spawnAnim = 0;
+    this._walkPhase = 0;
   }
 
   bindInput(dom) {
@@ -145,7 +212,8 @@ export class Player {
     window.addEventListener('keyup', this._boundKeyUp);
 
     this._onPointerDown = (e) => {
-      if (e.target.closest?.('button, .shop-panel, .modal, .stick-zone')) return;
+      if (!this.enabled) return;
+      if (e.target.closest?.('button, .shop-panel, .modal, .stick-zone, .menu-panel, .pause-panel')) return;
       this.pointerDown = true;
       this.audio?.unlock();
     };
@@ -249,6 +317,13 @@ export class Player {
       this.group.scale.setScalar(s);
     }
 
+    if (!this.enabled) {
+      this.group.position.copy(this.position);
+      this.group.rotation.y = this.yaw;
+      if (this.body) this.body.position.y = Math.sin(now * 0.002) * 0.03;
+      return null;
+    }
+
     const stats = this.stats;
     let inputX = 0;
     let inputZ = 0;
@@ -309,7 +384,6 @@ export class Player {
       if (target) {
         this.digging = true;
         this.digTarget = target;
-        // *3.2 — сочность и цикл «первый апгрейд за ~30–40с»
         const power = stats.drill * 3.2 * (this.superDrillActive ? 3.2 : 1);
         const result = this.world.damageBlock(target.x, target.y, target.z, power, dt);
         this.shake = Math.max(this.shake, 0.12 + (result?.progress || 0) * 0.15);
@@ -332,12 +406,37 @@ export class Player {
       this.armR.rotation.x *= 0.8;
     }
 
+    // Покачивание / шаг
+    const moving = Math.hypot(this.velocity.x, this.velocity.z) > 0.4 && this.onGround;
+    if (moving) {
+      this._walkPhase += dt * 10;
+      this.legL.rotation.x = Math.sin(this._walkPhase) * 0.45;
+      this.legR.rotation.x = Math.sin(this._walkPhase + Math.PI) * 0.45;
+      this.body.position.y = Math.abs(Math.sin(this._walkPhase * 2)) * 0.04;
+    } else {
+      this.legL.rotation.x *= 0.8;
+      this.legR.rotation.x *= 0.8;
+      this.body.position.y = Math.sin(now * 0.002) * 0.02;
+    }
+
+    const jetting = (this.keys.Space || this.mobile.jet) && this.jetFuel > 0;
+    for (const n of this.jetNozzles || []) {
+      n.material.emissiveIntensity = jetting ? 0.9 + Math.random() * 0.4 : 0.12;
+    }
+
+    // Цвет головки бура по тиру
+    if (this.pickHead && this.progress) {
+      this.pickHead.material.color.setHex(this.progress.drillTier.color);
+      this.pickHead.material.emissive.setHex(this.progress.drillTier.color);
+      this.pickHead.material.emissiveIntensity = 0.25;
+    }
+
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
 
-    // Фонарик — ярче глубже
     const depth = Math.max(0, -this.position.y);
-    const intensity = THREE.MathUtils.clamp((depth - 6) / 18, 0, 2.8);
+    const lampMul = this.progress?.lampMul || 1;
+    const intensity = THREE.MathUtils.clamp((depth - 6) / 18, 0, 2.8) * lampMul;
     this.flashlight.intensity = intensity;
     this.lamp.material.emissiveIntensity = 0.4 + intensity * 0.6;
     const forward = new THREE.Vector3(Math.sin(this.yaw), -0.35, Math.cos(this.yaw));

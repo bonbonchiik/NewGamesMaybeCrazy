@@ -1,17 +1,25 @@
 import { BLOCK_TYPES } from './voxel_world.js';
 import { UPGRADES } from './player.js';
+import { EXTRA_UPGRADES, CONTENT_TIERS, DRILL_TIERS } from './progress.js';
 import { PlatformSDK } from './platform_sdk.js';
 
 const ONBOARD_KEY = 'dig_deeper_3d_onboarded';
 const DAILY_KEY = 'dig_deeper_3d_daily';
+const QUALITY_KEY = 'dig_deeper_3d_quality';
 
 export class UI {
-  constructor({ player, audio, onSave, onTeleport, onNearSmelter }) {
+  constructor({ player, audio, progress, quests, onSave, onTeleport, onNearSmelter, onPlay, onPause, onResume, onQuality }) {
     this.player = player;
     this.audio = audio;
+    this.progress = progress;
+    this.quests = quests;
     this.onSave = onSave;
     this.onTeleport = onTeleport;
     this.onNearSmelter = onNearSmelter;
+    this.onPlay = onPlay;
+    this.onPause = onPause;
+    this.onResume = onResume;
+    this.onQuality = onQuality;
 
     this.els = {
       coins: document.getElementById('coins-value'),
@@ -23,7 +31,9 @@ export class UI {
       shop: document.getElementById('shop-overlay'),
       inventory: document.getElementById('inventory-list'),
       upgrades: document.getElementById('upgrades-list'),
+      tiers: document.getElementById('tiers-list'),
       sellTotal: document.getElementById('sell-total'),
+      shopTier: document.getElementById('shop-tier-line'),
       superBanner: document.getElementById('super-drill-banner'),
       superTimer: document.getElementById('super-drill-timer'),
       loading: document.getElementById('loading'),
@@ -36,17 +46,38 @@ export class UI {
       muteBtn: document.getElementById('btn-mute'),
       floatLayer: document.getElementById('float-layer'),
       hint: document.getElementById('hint-text'),
+      hud: document.getElementById('hud'),
+      startMenu: document.getElementById('start-menu'),
+      pause: document.getElementById('pause-overlay'),
+      mobile: document.getElementById('mobile-controls'),
+      levelValue: document.getElementById('level-value'),
+      xpFill: document.getElementById('xp-fill'),
+      xpText: document.getElementById('xp-text'),
+      questCard: document.getElementById('quest-card'),
+      questText: document.getElementById('quest-text'),
+      questReward: document.getElementById('quest-reward'),
+      questActions: document.getElementById('quest-actions'),
+      eventBanner: document.getElementById('event-banner'),
+      levelSplash: document.getElementById('levelup-splash'),
+      levelNum: document.getElementById('levelup-num'),
+      levelTier: document.getElementById('levelup-tier'),
+      levelReward: document.getElementById('levelup-reward'),
     };
 
     this._toastTimer = null;
+    this._bannerTimer = null;
+    this._levelTimer = null;
     this._floatTexts = [];
     this._listeners = [];
     this._shopOpen = false;
     this._pendingDaily = 0;
     this._dailyKind = 'daily';
+    this.playing = false;
 
     this._bind();
     this._setupMobileControls();
+    this._initQualityButtons();
+    this.refreshQuest();
   }
 
   _on(el, event, handler) {
@@ -56,6 +87,25 @@ export class UI {
   }
 
   _bind() {
+    this._on(document.getElementById('btn-play'), 'click', () => {
+      this.audio.uiClick();
+      this.audio.unlock();
+      this.onPlay?.();
+    });
+    this._on(document.getElementById('btn-pause'), 'click', () => {
+      this.audio.uiClick();
+      this.onPause?.();
+    });
+    this._on(document.getElementById('btn-resume'), 'click', () => {
+      this.audio.uiClick();
+      this.onResume?.();
+    });
+    this._on(document.getElementById('btn-pause-menu'), 'click', () => {
+      this.audio.uiClick();
+      this.showStartMenu();
+      this.onPause?.(true);
+    });
+
     this._on(document.getElementById('btn-shop'), 'click', () => {
       this.audio.uiClick();
       this.openShop();
@@ -78,21 +128,67 @@ export class UI {
     this._on(document.getElementById('btn-daily-claim'), 'click', () => this.claimDaily(1));
     this._on(document.getElementById('btn-daily-x2'), 'click', () => this.claimDailyX2());
     this._on(document.getElementById('btn-onboard-ok'), 'click', () => this.dismissOnboard());
+    this._on(document.getElementById('btn-quest-claim'), 'click', () => this.claimQuest(1));
+    this._on(document.getElementById('btn-quest-x2'), 'click', () => this.claimQuestX2());
+    this._on(this.els.questCard, 'click', (e) => {
+      if (!this.quests?.completed) return;
+      if (e.target.closest('button')) return;
+      this.claimQuest(1);
+    });
 
     this._on(window, 'keydown', (e) => {
-      if (e.code === 'KeyE') {
+      if (e.code === 'KeyE' && this.playing) {
         if (this._shopOpen) this.closeShop();
         else if (this.onNearSmelter?.()) this.openShop();
       }
-      if (e.code === 'Escape' && this._shopOpen) this.closeShop();
+      if (e.code === 'Escape') {
+        if (this._shopOpen) this.closeShop();
+        else if (this.playing) this.onPause?.();
+      }
     });
 
-    // Запрет контекстного меню / выделения на канвасе
     const canvas = document.getElementById('game-canvas');
     this._on(canvas, 'contextmenu', (e) => e.preventDefault());
     this._on(document, 'selectstart', (e) => {
       if (e.target.closest?.('#game-root')) e.preventDefault();
     });
+  }
+
+  _initQualityButtons() {
+    let q = 'high';
+    try {
+      q = localStorage.getItem(QUALITY_KEY) || 'high';
+    } catch {
+      /* ignore */
+    }
+    this.setQualityUI(q);
+    this._on(document.getElementById('btn-quality-low'), 'click', () => this.pickQuality('low'));
+    this._on(document.getElementById('btn-quality-high'), 'click', () => this.pickQuality('high'));
+  }
+
+  pickQuality(q) {
+    this.audio.uiClick();
+    try {
+      localStorage.setItem(QUALITY_KEY, q);
+    } catch {
+      /* ignore */
+    }
+    this.setQualityUI(q);
+    this.onQuality?.(q);
+  }
+
+  setQualityUI(q) {
+    document.querySelectorAll('.quality-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === q);
+    });
+  }
+
+  getStoredQuality() {
+    try {
+      return localStorage.getItem(QUALITY_KEY) || 'high';
+    } catch {
+      return 'high';
+    }
   }
 
   _setupMobileControls() {
@@ -104,24 +200,21 @@ export class UI {
 
     let active = null;
     const maxR = 42;
-
     const setKnob = (x, y) => {
       knob.style.transform = `translate(${x}px, ${y}px)`;
     };
 
     const onStart = (e) => {
+      if (!this.player) return;
       active = e.pointerId;
       stick.setPointerCapture?.(active);
       onMove(e);
     };
     const onMove = (e) => {
-      // Двигаем только при активном нажатии (не на hover)
-      if (active === null || e.pointerId !== active) return;
+      if (!this.player || active === null || e.pointerId !== active) return;
       const rect = stick.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = e.clientX - cx;
-      let dy = e.clientY - cy;
+      let dx = e.clientX - (rect.left + rect.width / 2);
+      let dy = e.clientY - (rect.top + rect.height / 2);
       const mag = Math.hypot(dx, dy) || 1;
       const scale = Math.min(1, maxR / mag);
       dx *= scale;
@@ -134,8 +227,10 @@ export class UI {
       if (active === null || e.pointerId !== active) return;
       active = null;
       setKnob(0, 0);
-      this.player.mobile.x = 0;
-      this.player.mobile.y = 0;
+      if (this.player) {
+        this.player.mobile.x = 0;
+        this.player.mobile.y = 0;
+      }
     };
 
     this._on(stick, 'pointerdown', onStart);
@@ -146,13 +241,14 @@ export class UI {
     const hold = (btn, key) => {
       let holding = false;
       const off = () => {
-        if (!holding) return;
+        if (!holding || !this.player) return;
         holding = false;
         this.player.mobile[key] = false;
         if (key === 'dig') this.player.pointerDown = false;
         btn.classList.remove('pressed');
       };
       this._on(btn, 'pointerdown', (e) => {
+        if (!this.player) return;
         e.preventDefault();
         e.stopPropagation();
         holding = true;
@@ -180,9 +276,33 @@ export class UI {
     if (!this.els.loading) return;
     this.els.loaderFill.style.width = `${Math.round(progress * 100)}%`;
     if (text) this.els.loaderText.textContent = text;
-    if (progress >= 1) {
-      this.els.loading.classList.add('hidden');
-    }
+    if (progress >= 1) this.els.loading.classList.add('hidden');
+  }
+
+  showStartMenu() {
+    this.playing = false;
+    this.els.startMenu.classList.remove('hidden');
+    this.els.hud.classList.add('hidden');
+    this.els.pause.classList.add('hidden');
+    this.els.mobile.classList.add('hidden');
+    this.closeShop();
+  }
+
+  enterGameplay() {
+    this.playing = true;
+    this.els.startMenu.classList.add('hidden');
+    this.els.pause.classList.add('hidden');
+    this.els.hud.classList.remove('hidden');
+    this.els.mobile.classList.remove('hidden');
+    this.refreshQuest();
+  }
+
+  showPause() {
+    this.els.pause.classList.remove('hidden');
+  }
+
+  hidePause() {
+    this.els.pause.classList.add('hidden');
   }
 
   toggleMute() {
@@ -207,7 +327,7 @@ export class UI {
         return;
       }
     } catch {
-      /* show anyway */
+      /* show */
     }
     this.els.onboard?.classList.remove('hidden');
   }
@@ -227,9 +347,6 @@ export class UI {
     this.dismissOnboard();
   }
 
-  /**
-   * Ежедневный бонус или оффлайн-доход.
-   */
   maybeShowRetentionBonus(save) {
     const now = Date.now();
     let lastDaily = 0;
@@ -247,12 +364,12 @@ export class UI {
     let kind = 'daily';
 
     if (!lastDaily || now - lastDaily >= dayMs) {
-      amount = 40 + (this.player.levels.drill + this.player.levels.pack) * 8;
+      amount = 40 + ((this.progress?.playerLevel || 1) + (this.player?.levels?.pack || 0)) * 8;
       title = 'Ежедневный бонус';
       kind = 'daily';
     } else if (offlineMs > 3 * 60 * 1000) {
       const minutes = Math.min(180, Math.floor(offlineMs / 60000));
-      amount = Math.max(5, minutes * (2 + this.player.levels.pack));
+      amount = Math.max(5, minutes * (2 + (this.player?.levels?.pack || 0)));
       title = 'Оффлайн-доход';
       kind = 'offline';
     }
@@ -271,7 +388,7 @@ export class UI {
 
   claimDaily(mult = 1) {
     const gain = Math.round(this._pendingDaily * mult);
-    if (gain <= 0) return;
+    if (gain <= 0 || !this.player) return;
     this.player.coins += gain;
     if (this._dailyKind === 'daily') {
       try {
@@ -295,9 +412,68 @@ export class UI {
     if (ok) {
       this.audio.reward();
       this.claimDaily(2);
-    } else {
-      this.toast('Реклама недоступна');
+    } else this.toast('Реклама недоступна');
+  }
+
+  showEventBanner(text, kind = 'gold') {
+    const el = this.els.eventBanner;
+    el.textContent = text;
+    el.className = kind;
+    el.classList.remove('hidden');
+    clearTimeout(this._bannerTimer);
+    this._bannerTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+  }
+
+  showLevelUp(info) {
+    this.els.levelNum.textContent = String(info.level);
+    this.els.levelTier.textContent = info.tierTitle ? `Открыто: ${info.tierTitle}` : (info.drill?.name || '');
+    this.els.levelReward.textContent = `+${info.reward} 🪙 · ${info.drill?.name || ''}`;
+    this.els.levelSplash.classList.remove('hidden');
+    clearTimeout(this._levelTimer);
+    this._levelTimer = setTimeout(() => this.els.levelSplash.classList.add('hidden'), 2200);
+  }
+
+  refreshQuest() {
+    const q = this.quests?.current;
+    if (!q) {
+      this.els.questText.textContent = 'Все задания выполнены!';
+      this.els.questReward.textContent = 'Ты легенда шахты';
+      this.els.questActions.classList.add('hidden');
+      this.els.questCard.classList.remove('ready');
+      return;
     }
+    this.els.questText.textContent = q.text;
+    this.els.questReward.textContent = `Награда: ${q.reward} 🪙 · ${q.xp} XP`;
+    if (this.quests.completed) {
+      this.els.questCard.classList.add('ready');
+      this.els.questActions.classList.remove('hidden');
+    } else {
+      this.els.questCard.classList.remove('ready');
+      this.els.questActions.classList.add('hidden');
+    }
+  }
+
+  claimQuest(mult = 1) {
+    if (!this.quests?.completed || !this.player) return;
+    const q = this.quests.claim();
+    if (!q) return;
+    const coins = Math.round(q.reward * mult);
+    this.player.coins += coins;
+    this.progress?.addXp(q.xp * mult);
+    this.audio.questComplete();
+    this.toast(`Задание: +${coins} 🪙`);
+    this.spawnFloatScreen(window.innerWidth - 120, 160, `+${coins}`, '#3ddc97');
+    this.refreshQuest();
+    this.onSave?.();
+  }
+
+  async claimQuestX2() {
+    this.audio.uiClick();
+    const ok = await PlatformSDK.showRewarded('quest_x2');
+    if (ok) {
+      this.audio.reward();
+      this.claimQuest(2);
+    } else this.toast('Реклама недоступна');
   }
 
   openShop() {
@@ -310,12 +486,12 @@ export class UI {
   closeShop() {
     this._shopOpen = false;
     this.els.shop.classList.add('hidden');
-    PlatformSDK.gameplayStart();
+    if (this.playing) PlatformSDK.gameplayStart();
     this.onSave?.();
   }
 
   refreshShop() {
-    if (!this._shopOpen) return;
+    if (!this._shopOpen || !this.player) return;
     const inv = this.els.inventory;
     inv.innerHTML = '';
     let total = 0;
@@ -339,48 +515,95 @@ export class UI {
         inv.appendChild(row);
       }
     }
-    this.els.sellTotal.textContent = `Итого: ${total} 🪙`;
+    const eventMul = window.__digDeeper?.events?.sellMultiplier || 1;
+    const fortune = this.progress?.fortuneMul || 1;
+    const preview = Math.round(total * eventMul * fortune);
+    this.els.sellTotal.textContent = `Итого: ${preview} 🪙${eventMul > 1 ? ' (лихорадка ×2)' : ''}`;
+
+    const tier = CONTENT_TIERS.filter((t) => (this.progress?.playerLevel || 1) >= t.level).at(-1);
+    this.els.shopTier.textContent = `${tier?.title || 'Поверхность'} · ${this.progress?.drillTier?.name || 'Бур'}`;
 
     const list = this.els.upgrades;
     list.innerHTML = '';
-    for (const key of Object.keys(UPGRADES)) {
-      const u = UPGRADES[key];
-      const cost = this.player.upgradeCost(key);
-      const level = this.player.levels[key];
-      const row = document.createElement('div');
-      row.className = 'upgrade-row';
-      const can = this.player.coins >= cost;
-      row.innerHTML = `
-        <div class="left">
-          <div class="upgrade-name">${u.label}</div>
-          <div class="upgrade-meta">Ур. ${level} → ${level + 1}</div>
-        </div>
-        <button type="button" class="upgrade-btn" data-upgrade="${key}" ${can ? '' : 'disabled'}>
-          ${cost} 🪙
-        </button>
-      `;
-      list.appendChild(row);
+    const allUpgrades = { ...UPGRADES };
+    for (const key of Object.keys(allUpgrades)) {
+      list.appendChild(this._upgradeRow(key, allUpgrades[key], false));
+    }
+    for (const key of Object.keys(EXTRA_UPGRADES)) {
+      list.appendChild(this._upgradeRow(key, EXTRA_UPGRADES[key], true));
     }
 
     list.querySelectorAll('[data-upgrade]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-upgrade');
-        if (this.player.tryBuy(key)) {
-          this.toast(`${UPGRADES[key].label} улучшена!`);
+        const extra = btn.getAttribute('data-extra') === '1';
+        let ok = false;
+        if (extra) ok = this.progress.tryBuyExtra(key, this.player);
+        else ok = this.player.tryBuy(key);
+        if (ok) {
+          if (!extra) this.progress?.noteUpgrade();
+          else this.progress?.addXp(12);
+          this.audio.upgrade();
+          this.toast(`${(extra ? EXTRA_UPGRADES : UPGRADES)[key].label} улучшена!`);
           this.spawnFloatScreen(btn.getBoundingClientRect().left, btn.getBoundingClientRect().top, 'UP!', '#3ddc97');
           this.refreshShop();
           this.onSave?.();
         }
       });
     });
+
+    const tiers = this.els.tiers;
+    tiers.innerHTML = '';
+    for (const t of DRILL_TIERS) {
+      const unlocked = (this.progress?.playerLevel || 1) >= t.unlockLevel;
+      const row = document.createElement('div');
+      row.className = `tier-row ${unlocked ? 'unlocked' : 'locked'}`;
+      row.innerHTML = `
+        <div><strong>${t.name}</strong><div class="ore-meta">×${t.powerMul} мощность</div></div>
+        <div>${unlocked ? '✓' : `Ур. ${t.unlockLevel}`}</div>
+      `;
+      tiers.appendChild(row);
+    }
+    for (const t of CONTENT_TIERS) {
+      const unlocked = (this.progress?.playerLevel || 1) >= t.level;
+      const row = document.createElement('div');
+      row.className = `tier-row ${unlocked ? 'unlocked' : 'locked'}`;
+      row.innerHTML = `
+        <div><strong>${t.title}</strong><div class="ore-meta">${t.desc}</div></div>
+        <div>${unlocked ? '✓' : `Ур. ${t.level}`}</div>
+      `;
+      tiers.appendChild(row);
+    }
+  }
+
+  _upgradeRow(key, u, extra) {
+    const level = extra ? (this.progress.levels[key] || 0) : this.player.levels[key];
+    const cost = extra ? this.progress.upgradeCost(key) : this.player.upgradeCost(key);
+    const unlocked = extra ? this.progress.isUpgradeUnlocked(key) : true;
+    const can = unlocked && this.player.coins >= cost;
+    const row = document.createElement('div');
+    row.className = 'upgrade-row';
+    row.innerHTML = `
+      <div class="left">
+        <div class="upgrade-name">${u.label}</div>
+        <div class="upgrade-meta">${unlocked ? `Ур. ${level} → ${level + 1}` : `Откроется на ур. ${u.unlockLevel}`}</div>
+      </div>
+      <button type="button" class="upgrade-btn" data-upgrade="${key}" data-extra="${extra ? 1 : 0}" ${can ? '' : 'disabled'}>
+        ${unlocked ? `${cost} 🪙` : '🔒'}
+      </button>
+    `;
+    return row;
   }
 
   sell(multiplier = 1) {
-    const gained = this.player.sellAll(BLOCK_TYPES, multiplier);
+    const eventMul = window.__digDeeper?.events?.sellMultiplier || 1;
+    const fortune = this.progress?.fortuneMul || 1;
+    const gained = this.player.sellAll(BLOCK_TYPES, multiplier * eventMul * fortune);
     if (gained <= 0) {
       this.toast('Нечего продавать');
       return 0;
     }
+    this.progress?.noteSold(gained);
     this.toast(`Продано за ${gained} 🪙`);
     this.spawnFloatScreen(window.innerWidth / 2, window.innerHeight * 0.55, `+${gained}`, '#ffd56a');
     this.refreshShop();
@@ -398,9 +621,7 @@ export class UI {
       this.audio.reward();
       this.toast('Супер-бур на 60 секунд!');
       this.els.superBanner.classList.remove('hidden');
-    } else {
-      this.toast('Реклама недоступна');
-    }
+    } else this.toast('Реклама недоступна');
     btn.disabled = false;
   }
 
@@ -417,9 +638,7 @@ export class UI {
       this.audio.reward();
       if (!this._shopOpen) this.openShop();
       this.sell(2);
-    } else {
-      this.toast('Реклама недоступна');
-    }
+    } else this.toast('Реклама недоступна');
     btn.disabled = false;
   }
 
@@ -439,11 +658,11 @@ export class UI {
     node.style.top = `${y}px`;
     node.style.color = color;
     this.els.floatLayer.appendChild(node);
-    const item = { node, age: 0, life: 0.9 };
-    this._floatTexts.push(item);
+    this._floatTexts.push({ node, age: 0, life: 0.9 });
   }
 
   update(dt) {
+    if (!this.player || !this.playing) return;
     const p = this.player;
     const stats = p.stats;
     this.els.coins.textContent = String(Math.floor(p.coins));
@@ -453,10 +672,14 @@ export class UI {
     const pct = Math.min(100, (used / stats.pack) * 100);
     this.els.backpackFill.style.width = `${pct}%`;
     this.els.backpackValue.textContent = `${used} / ${stats.pack}`;
-    if (used >= stats.pack) this.els.backpackFill.classList.add('full');
-    else this.els.backpackFill.classList.remove('full');
-
+    this.els.backpackFill.classList.toggle('full', used >= stats.pack);
     this.els.jetFill.style.transform = `scaleY(${p.jetFuel})`;
+
+    if (this.progress) {
+      this.els.levelValue.textContent = String(this.progress.playerLevel);
+      this.els.xpFill.style.width = `${Math.round(this.progress.xpPct * 100)}%`;
+      this.els.xpText.textContent = `${Math.floor(this.progress.xp)} / ${this.progress.xpNeeded}`;
+    }
 
     if (p.superDrillActive) {
       this.els.superBanner.classList.remove('hidden');
@@ -465,7 +688,6 @@ export class UI {
       this.els.superBanner.classList.add('hidden');
     }
 
-    // float texts
     for (const ft of this._floatTexts) {
       ft.age += dt;
       const t = ft.age / ft.life;
@@ -479,14 +701,12 @@ export class UI {
       }
       return true;
     });
-
-    if (this._shopOpen) {
-      // лёгкий рефреш кнопок по монетам без полного rebuild слишком часто не нужен
-    }
   }
 
   dispose() {
     clearTimeout(this._toastTimer);
+    clearTimeout(this._bannerTimer);
+    clearTimeout(this._levelTimer);
     for (const { el, event, handler } of this._listeners) {
       el.removeEventListener(event, handler);
     }

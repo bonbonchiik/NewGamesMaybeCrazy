@@ -158,4 +158,23 @@ export class GameAudio {
       setTimeout(() => this._tone(f, 0.16, 'triangle', 0.1), i * 90);
     });
   }
+
+  eventFanfare() {
+    [392, 523, 659, 784, 1046].forEach((f, i) => {
+      setTimeout(() => this._tone(f, 0.14, i % 2 ? 'triangle' : 'sine', 0.12), i * 70);
+    });
+    this._noise(0.08, 0.08);
+  }
+
+  levelUp() {
+    [523, 659, 784, 988, 1318].forEach((f, i) => {
+      setTimeout(() => this._tone(f, 0.2, 'sine', 0.13), i * 85);
+    });
+  }
+
+  questComplete() {
+    [587, 740, 880].forEach((f, i) => {
+      setTimeout(() => this._tone(f, 0.15, 'triangle', 0.11), i * 90);
+    });
+  }
 }

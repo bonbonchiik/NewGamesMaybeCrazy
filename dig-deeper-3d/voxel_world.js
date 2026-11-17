@@ -1,14 +1,23 @@
 import * as THREE from 'three';
 
-/** Типы блоков: прочность и цена подобраны под цикл 30–40с до первого апгрейда. */
+/** Расширенные типы блоков: ~3× контента слоёв и руд. */
 export const BLOCK_TYPES = {
-  dirt:     { id: 1, name: 'Земля',     color: 0x8b5a2b, strength: 1,  price: 1,   rarity: 1 },
-  stone:    { id: 2, name: 'Камень',    color: 0x7a8494, strength: 2,  price: 2,   rarity: 1 },
-  coal:     { id: 3, name: 'Уголь',     color: 0x2a2a32, strength: 3,  price: 5,   rarity: 0.18 },
-  iron:     { id: 4, name: 'Железо',    color: 0xb0c4d8, strength: 5,  price: 12,  rarity: 0.12 },
-  gold:     { id: 5, name: 'Золото',    color: 0xffc94a, strength: 8,  price: 30,  rarity: 0.07 },
-  emerald:  { id: 6, name: 'Изумруд',   color: 0x2ed573, strength: 12, price: 75,  rarity: 0.04 },
-  obsidian: { id: 7, name: 'Обсидиан',  color: 0x3b1f5e, strength: 18, price: 140, rarity: 0.03 },
+  dirt:     { id: 1,  name: 'Земля',         color: 0x8b5a2b, strength: 1,  price: 1,   rarity: 1,    xp: 2 },
+  sand:     { id: 2,  name: 'Песок',         color: 0xd2b48c, strength: 1,  price: 1,   rarity: 0.3,  xp: 2 },
+  clay:     { id: 3,  name: 'Глина',         color: 0xa0522d, strength: 1.4, price: 2,  rarity: 0.2,  xp: 3 },
+  stone:    { id: 4,  name: 'Камень',        color: 0x7a8494, strength: 2,  price: 2,   rarity: 1,    xp: 3 },
+  coal:     { id: 5,  name: 'Уголь',         color: 0x2a2a32, strength: 3,  price: 5,   rarity: 0.18, xp: 5 },
+  copper:   { id: 6,  name: 'Медь',          color: 0xc87533, strength: 3.5, price: 8,  rarity: 0.14, xp: 6 },
+  iron:     { id: 7,  name: 'Железо',        color: 0xb0c4d8, strength: 5,  price: 12,  rarity: 0.12, xp: 8 },
+  silver:   { id: 8,  name: 'Серебро',       color: 0xd8dee9, strength: 6,  price: 18,  rarity: 0.09, xp: 10 },
+  gold:     { id: 9,  name: 'Золото',        color: 0xffc94a, strength: 8,  price: 30,  rarity: 0.07, xp: 14 },
+  ruby:     { id: 10, name: 'Рубин',         color: 0xe63946, strength: 10, price: 48,  rarity: 0.05, xp: 18 },
+  emerald:  { id: 11, name: 'Изумруд',       color: 0x2ed573, strength: 12, price: 75,  rarity: 0.04, xp: 22 },
+  diamond:  { id: 12, name: 'Алмаз',         color: 0x7fdbff, strength: 14, price: 110, rarity: 0.03, xp: 28 },
+  mythril:  { id: 13, name: 'Мифрил',        color: 0x9b7ede, strength: 16, price: 150, rarity: 0.025, xp: 34 },
+  obsidian: { id: 14, name: 'Обсидиан',      color: 0x3b1f5e, strength: 18, price: 140, rarity: 0.03, xp: 32 },
+  magma:    { id: 15, name: 'Магма-камень',  color: 0xff5a1f, strength: 20, price: 200, rarity: 0.04, xp: 40 },
+  core:     { id: 16, name: 'Кристалл ядра', color: 0xff2d55, strength: 26, price: 320, rarity: 0.02, xp: 55 },
 };
 
 const TYPE_BY_ID = Object.fromEntries(
@@ -16,39 +25,93 @@ const TYPE_BY_ID = Object.fromEntries(
 );
 
 export const WORLD = {
-  sizeX: 28,
-  sizeZ: 28,
-  depth: 72,
+  sizeX: 30,
+  sizeZ: 30,
+  depth: 96,
   blockSize: 1,
   surfaceY: 0,
 };
 
-function layerKey(depth) {
-  if (depth <= 2) return 'dirt';
-  if (depth <= 10) return 'stone';
-  if (depth <= 22) return Math.random() < BLOCK_TYPES.coal.rarity ? 'coal' : 'stone';
-  if (depth <= 36) {
-    const r = Math.random();
-    if (r < BLOCK_TYPES.iron.rarity) return 'iron';
-    if (r < BLOCK_TYPES.iron.rarity + BLOCK_TYPES.coal.rarity) return 'coal';
-    return 'stone';
+function pick(weights) {
+  let sum = 0;
+  for (const w of weights) sum += w[1];
+  let r = Math.random() * sum;
+  for (const [key, w] of weights) {
+    r -= w;
+    if (r <= 0) return key;
+  }
+  return weights[0][0];
+}
+
+function layerKey(depth, luck = 0) {
+  const L = Math.min(0.25, luck);
+  if (depth <= 1) return Math.random() < 0.35 ? 'sand' : 'dirt';
+  if (depth <= 3) return Math.random() < 0.25 ? 'clay' : 'dirt';
+  if (depth <= 8) return 'stone';
+  if (depth <= 16) {
+    return pick([
+      ['coal', 0.2 + L],
+      ['copper', 0.12 + L * 0.5],
+      ['stone', 1],
+    ]);
+  }
+  if (depth <= 28) {
+    return pick([
+      ['iron', 0.14 + L],
+      ['copper', 0.1],
+      ['coal', 0.08],
+      ['stone', 1],
+    ]);
+  }
+  if (depth <= 40) {
+    return pick([
+      ['silver', 0.1 + L],
+      ['iron', 0.12],
+      ['gold', 0.05 + L * 0.5],
+      ['stone', 1],
+    ]);
   }
   if (depth <= 52) {
-    const r = Math.random();
-    if (r < BLOCK_TYPES.gold.rarity) return 'gold';
-    if (r < BLOCK_TYPES.gold.rarity + BLOCK_TYPES.iron.rarity) return 'iron';
-    return 'stone';
+    return pick([
+      ['gold', 0.09 + L],
+      ['ruby', 0.05 + L * 0.4],
+      ['silver', 0.08],
+      ['stone', 1],
+    ]);
   }
   if (depth <= 64) {
-    const r = Math.random();
-    if (r < BLOCK_TYPES.emerald.rarity) return 'emerald';
-    if (r < BLOCK_TYPES.emerald.rarity + BLOCK_TYPES.gold.rarity) return 'gold';
-    return 'stone';
+    return pick([
+      ['emerald', 0.06 + L],
+      ['diamond', 0.035 + L * 0.4],
+      ['ruby', 0.05],
+      ['gold', 0.06],
+      ['stone', 1],
+    ]);
   }
-  const r = Math.random();
-  if (r < BLOCK_TYPES.obsidian.rarity + 0.08) return 'obsidian';
-  if (r < 0.2) return 'emerald';
-  return 'stone';
+  if (depth <= 76) {
+    return pick([
+      ['mythril', 0.05 + L],
+      ['obsidian', 0.06],
+      ['diamond', 0.04],
+      ['emerald', 0.05],
+      ['stone', 1],
+    ]);
+  }
+  if (depth <= 88) {
+    return pick([
+      ['magma', 0.08 + L],
+      ['obsidian', 0.1],
+      ['mythril', 0.05],
+      ['stone', 1],
+    ]);
+  }
+  return pick([
+    ['core', 0.04 + L],
+    ['magma', 0.12],
+    ['obsidian', 0.1],
+    ['mythril', 0.04],
+    ['stone', 1],
+  ]);
 }
 
 export class VoxelWorld {
@@ -58,10 +121,11 @@ export class VoxelWorld {
     this.sizeX = WORLD.sizeX;
     this.sizeZ = WORLD.sizeZ;
     this.depth = WORLD.depth;
+    this.luckBonus = 0;
 
     this.grid = new Uint8Array(this.sizeX * this.depth * this.sizeZ);
     this.hp = new Float32Array(this.grid.length);
-    this.instanceMeta = new Map(); // gridIndex -> { typeKey, index }
+    this.instanceMeta = new Map();
     this.meshes = new Map();
     this.dummy = new THREE.Object3D();
     this._color = new THREE.Color();
@@ -103,12 +167,16 @@ export class VoxelWorld {
   _buildMaterials() {
     this.materials = {};
     for (const [key, type] of Object.entries(BLOCK_TYPES)) {
+      const shiny = ['gold', 'silver', 'diamond', 'mythril', 'ruby', 'emerald', 'core'].includes(key);
+      const hot = ['magma', 'obsidian', 'core', 'ruby'].includes(key);
       this.materials[key] = new THREE.MeshStandardMaterial({
         color: type.color,
-        roughness: key === 'gold' || key === 'emerald' ? 0.35 : 0.85,
-        metalness: key === 'iron' || key === 'gold' ? 0.55 : key === 'obsidian' ? 0.4 : 0.05,
-        emissive: key === 'obsidian' ? 0x2a0a18 : key === 'emerald' ? 0x053018 : 0x000000,
-        emissiveIntensity: key === 'obsidian' ? 0.25 : key === 'emerald' ? 0.15 : 0,
+        roughness: shiny ? 0.28 : hot ? 0.55 : 0.85,
+        metalness: shiny || key === 'iron' || key === 'copper' ? 0.55 : hot ? 0.35 : 0.05,
+        emissive: hot ? type.color : shiny ? type.color : 0x000000,
+        emissiveIntensity: key === 'magma' || key === 'core' ? 0.45
+          : key === 'obsidian' ? 0.2
+            : shiny ? 0.12 : 0,
       });
     }
   }
@@ -147,7 +215,6 @@ export class VoxelWorld {
     this.particleMesh = new THREE.InstancedMesh(geo, mat, 256);
     this.particleMesh.count = 0;
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    // инициализируем instanceColor
     for (let i = 0; i < 256; i++) {
       this.particleMesh.setColorAt(i, this._color.setHex(0xffffff));
     }
@@ -160,7 +227,6 @@ export class VoxelWorld {
     this.instanceMeta.clear();
     for (const mesh of this.meshes.values()) mesh.count = 0;
 
-    // Небольшой кратер на поверхности (1 слой) — сразу есть что копать под ногами
     const cx = Math.floor(this.sizeX / 2);
     const cz = Math.floor(this.sizeZ / 2);
 
@@ -168,12 +234,11 @@ export class VoxelWorld {
       for (let z = 0; z < this.sizeZ; z++) {
         for (let x = 0; x < this.sizeX; x++) {
           if (y === 0 && Math.abs(x - cx) <= 1 && Math.abs(z - cz) <= 1) continue;
-          const key = layerKey(y);
+          const key = layerKey(y, this.luckBonus);
           this._setBlock(x, y, z, key);
         }
       }
     }
-
     this._flushMatrices();
   }
 
@@ -194,7 +259,6 @@ export class VoxelWorld {
     this.dummy.updateMatrix();
     mesh.setMatrixAt(slot, this.dummy.matrix);
     this._matrixNeedsUpdate.add(typeKey);
-
     this.instanceMeta.set(i, { typeKey, index: slot });
   }
 
@@ -216,7 +280,6 @@ export class VoxelWorld {
   isSolidWorld(wx, wy, wz) {
     const g = this.worldToGrid(wx, wy, wz);
     if (!this.inBounds(g.x, g.y, g.z)) {
-      // Стены мира
       if (g.y < 0) return false;
       if (g.y >= this.depth) return true;
       return true;
@@ -236,7 +299,6 @@ export class VoxelWorld {
     const progress = 1 - Math.max(0, this.hp[i]) / type.strength;
     this._showCrack(x, y, z, progress);
 
-    // Тряска инстанса
     const meta = this.instanceMeta.get(i);
     if (meta) {
       const mesh = this.meshes.get(meta.typeKey);
@@ -283,14 +345,11 @@ export class VoxelWorld {
     const meta = this.instanceMeta.get(i);
     const pos = this.gridToWorld(x, y, z);
 
-    if (meta) {
-      this._removeInstance(meta.typeKey, meta.index, i);
-    }
+    if (meta) this._removeInstance(meta.typeKey, meta.index, i);
 
     this.grid[i] = 0;
     this.hp[i] = 0;
     this.spawnDebris(pos.x, pos.y, pos.z, type.color);
-
     return { broken: true, type, position: pos };
   }
 
@@ -301,7 +360,6 @@ export class VoxelWorld {
     if (index !== last) {
       mesh.getMatrixAt(last, this.dummy.matrix);
       mesh.setMatrixAt(index, this.dummy.matrix);
-
       for (const meta of this.instanceMeta.values()) {
         if (meta.typeKey === typeKey && meta.index === last) {
           meta.index = index;
@@ -319,9 +377,7 @@ export class VoxelWorld {
     const count = 8 + Math.floor(Math.random() * 6);
     for (let i = 0; i < count; i++) {
       this.particles.push({
-        x,
-        y,
-        z,
+        x, y, z,
         vx: (Math.random() - 0.5) * 4,
         vy: Math.random() * 3 + 1,
         vz: (Math.random() - 0.5) * 4,
@@ -333,19 +389,34 @@ export class VoxelWorld {
     }
   }
 
-  spawnSparkles(x, y, z, color = 0xffd56a) {
-    for (let i = 0; i < 12; i++) {
+  spawnSparkles(x, y, z, color = 0xffd56a, count = 18) {
+    for (let i = 0; i < count; i++) {
       this.particles.push({
-        x,
-        y,
-        z,
-        vx: (Math.random() - 0.5) * 2,
-        vy: Math.random() * 2.5 + 0.5,
-        vz: (Math.random() - 0.5) * 2,
-        life: 0.5 + Math.random() * 0.4,
+        x, y, z,
+        vx: (Math.random() - 0.5) * 5,
+        vy: Math.random() * 5 + 2,
+        vz: (Math.random() - 0.5) * 5,
+        life: 0.6 + Math.random() * 0.5,
         age: 0,
-        scale: 0.35 + Math.random() * 0.4,
+        scale: 0.3 + Math.random() * 0.5,
         color,
+      });
+    }
+  }
+
+  spawnFirework(x, y, z) {
+    const colors = [0xffd56a, 0xff6b2d, 0x3ddc97, 0x5b8cff, 0xff4dff];
+    for (let i = 0; i < 48; i++) {
+      const c = colors[i % colors.length];
+      this.particles.push({
+        x, y, z,
+        vx: (Math.random() - 0.5) * 8,
+        vy: Math.random() * 7 + 2,
+        vz: (Math.random() - 0.5) * 8,
+        life: 0.7 + Math.random() * 0.6,
+        age: 0,
+        scale: 0.35 + Math.random() * 0.55,
+        color: c,
       });
     }
   }
@@ -360,7 +431,6 @@ export class VoxelWorld {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      // Старше 256 — только стареют и симулируются, без отрисовки (иначе backlog не умирает)
       if (alive >= 256) continue;
       const t = 1 - p.age / p.life;
       this.dummy.position.set(p.x, p.y, p.z);
@@ -372,7 +442,6 @@ export class VoxelWorld {
       alive += 1;
     }
     this.particles = this.particles.filter((p) => p.age < p.life);
-    // Жёсткий потолок на случай супер-бура
     if (this.particles.length > 512) {
       this.particles.splice(0, this.particles.length - 512);
     }
