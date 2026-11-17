@@ -1395,6 +1395,7 @@ class Game {
 
     if (this.enemies.isWaveClear()) {
       this.enemies.active = false;
+      this.enemies.clearSpits();
       this._openPerkPhase();
     }
   }

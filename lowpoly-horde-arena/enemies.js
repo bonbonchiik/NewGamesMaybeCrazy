@@ -203,15 +203,19 @@ export class EnemySystem {
     this.active = false;
   }
 
-  clearAll() {
-    for (const e of this.enemies) this._disposeEnemy(e);
-    this.enemies.length = 0;
-    this.toSpawn = [];
+  clearSpits() {
     for (const s of this.spits) {
       this.scene.remove(s.mesh);
       s.mesh.material?.dispose?.();
     }
     this.spits.length = 0;
+  }
+
+  clearAll() {
+    for (const e of this.enemies) this._disposeEnemy(e);
+    this.enemies.length = 0;
+    this.toSpawn = [];
+    this.clearSpits();
   }
 
   _disposeEnemy(e) {
@@ -226,6 +230,7 @@ export class EnemySystem {
   }
 
   startWave(wave) {
+    this.clearSpits();
     this.wave = wave;
     this.active = true;
     this.toSpawn = this._composeWave(wave);
