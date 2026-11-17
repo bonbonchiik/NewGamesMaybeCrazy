@@ -648,21 +648,32 @@ async function handleQuestClaim(withAd) {
   if (!prog.done) return;
 
   questClaiming = true;
-  // Advance immediately so a second tap cannot re-claim the same quest.
+  // Mark claimed up-front (in-memory) to block double taps; persist only after payout.
   save.questIndex = idx + 1;
-  persist({ updateVisit: false });
   refreshQuestUi();
 
   let reward = quest.reward;
-  if (withAd) {
-    const res = await PlatformSDK.showRewarded('quest_x2');
-    if (res.ok) reward *= 2;
+  try {
+    if (withAd) {
+      try {
+        const res = await PlatformSDK.showRewarded('quest_x2');
+        if (res?.ok) reward *= 2;
+      } catch {
+        // Ad failed/rejected — still pay base reward for the completed quest.
+      }
+    }
+    grantMoney(reward, { applyEventMul: true });
+    addXp(quest.xp || 25);
+    audio.questComplete();
+    ui.floatText(`Задание +${reward}🪙`, 50, 40, 'good');
+    persist({ updateVisit: false });
+  } catch (err) {
+    console.warn('[quest] claim payout failed, rolling back index', err);
+    save.questIndex = idx;
+    refreshQuestUi();
+  } finally {
+    questClaiming = false;
   }
-  grantMoney(reward, { applyEventMul: true });
-  addXp(quest.xp || 25);
-  audio.questComplete();
-  ui.floatText(`Задание +${reward}🪙`, 50, 40, 'good');
-  questClaiming = false;
 }
 
 function handlePauseToggle(forceResume) {

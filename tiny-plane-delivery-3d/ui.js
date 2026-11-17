@@ -391,10 +391,8 @@ export class GameUI {
       if (!this._questReady || this._questClaiming) return;
       this.audio.ui();
       this._questClaiming = true;
-      this._questReady = false;
-      this.els.quest.classList.remove('ready');
-      this.els.questClaimRow?.classList.add('hidden');
       const wantX2 = e.target?.classList?.contains('quest-x2') || e.clientX > this.els.quest.getBoundingClientRect().right - 70;
+      // Keep ready state until main refreshes; only lock re-entry via _questClaiming.
       Promise.resolve(this.onQuestClaim?.(wantX2)).finally(() => {
         this._questClaiming = false;
       });
