@@ -136,11 +136,32 @@ class Game {
     document.addEventListener('visibilitychange', this._onVisibility);
   }
 
+  /** Snapshot remaining wall-clock buffs so pause/menu idle does not burn them. */
+  freezeTimedBuffs() {
+    if (this._buffsFrozen) return;
+    this._pauseBoostRemain = Math.max(0, (this.state.incomeBoostUntil || 0) - Date.now());
+    this._pauseLuckRemain = Math.max(0, (this.state.tempLuckUntil || 0) - Date.now());
+    this._buffsFrozen = true;
+  }
+
+  thawTimedBuffs() {
+    if (!this._buffsFrozen) return;
+    this.state.incomeBoostUntil =
+      this._pauseBoostRemain > 0 ? Date.now() + this._pauseBoostRemain : 0;
+    this.state.tempLuckUntil =
+      this._pauseLuckRemain > 0 ? Date.now() + this._pauseLuckRemain : 0;
+    this._pauseBoostRemain = 0;
+    this._pauseLuckRemain = 0;
+    this._buffsFrozen = false;
+    this.save({ touchLastSeen: false });
+  }
+
   startPlaying() {
     this.playing = true;
     this.paused = false;
     this.menuOrbit = false;
     this.camera.position.copy(this.camBase);
+    this.thawTimedBuffs();
     // Menu idle must not count as offline absence
     if (this._resumeFromMenu) {
       this._resumeFromMenu = false;
@@ -162,19 +183,9 @@ class Game {
   setPaused(v) {
     const next = !!v;
     if (next && !this.paused) {
-      // Freeze wall-clock timed bonuses for the pause duration
-      this._pauseBoostRemain = Math.max(0, (this.state.incomeBoostUntil || 0) - Date.now());
-      this._pauseLuckRemain = Math.max(0, (this.state.tempLuckUntil || 0) - Date.now());
+      this.freezeTimedBuffs();
     } else if (!next && this.paused) {
-      if (this._pauseBoostRemain > 0) {
-        this.state.incomeBoostUntil = Date.now() + this._pauseBoostRemain;
-      }
-      if (this._pauseLuckRemain > 0) {
-        this.state.tempLuckUntil = Date.now() + this._pauseLuckRemain;
-      }
-      this._pauseBoostRemain = 0;
-      this._pauseLuckRemain = 0;
-      this.save({ touchLastSeen: false });
+      this.thawTimedBuffs();
     }
     this.paused = next;
     if (this.paused) {
@@ -187,6 +198,8 @@ class Game {
   }
 
   returnToMenu() {
+    // Keep frozen remain across pause → menu; capture if leaving mid-buff unpaused
+    this.freezeTimedBuffs();
     this.playing = false;
     this.paused = false;
     this.menuOrbit = true;
@@ -730,7 +743,7 @@ class Game {
   get incomePerSec() {
     const shelved = this._state?.shelved || [];
     let sum = shelved.reduce((a, it) => a + (it.income || 0), 0);
-    const boosted = this.paused
+    const boosted = this._buffsFrozen
       ? (this._pauseBoostRemain || 0) > 0
       : Date.now() < (this._state?.incomeBoostUntil || 0);
     if (boosted) sum *= 2;
@@ -739,7 +752,7 @@ class Game {
 
   get effectiveLuck() {
     let luck = this.state.luck || 0;
-    const lucky = this.paused
+    const lucky = this._buffsFrozen
       ? (this._pauseLuckRemain || 0) > 0
       : Date.now() < (this.state.tempLuckUntil || 0);
     if (lucky) {
