@@ -408,6 +408,7 @@ function makePlayer() {
     new THREE.MeshStandardMaterial({ color: 0x63e6be, emissive: 0x0ca678, emissiveIntensity: 0.4 }),
   );
   visor.position.set(0, 1.48, 0.22);
+  visor.userData.baseEmissive = { color: 0x0ca678, intensity: 0.4 };
   const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), bodyMat.clone());
   const armR = armL.clone();
   armL.position.set(-0.48, 0.9, 0);
@@ -432,6 +433,7 @@ function makePlayer() {
     new THREE.MeshStandardMaterial({ color: 0xe8a317, emissive: 0xe8a317, emissiveIntensity: 0.4 }),
   );
   sight.position.set(0, 0.12, 0.15);
+  sight.userData.baseEmissive = { color: 0xe8a317, intensity: 0.4 };
   gun.add(barrel, grip, sight);
   gun.position.set(0.42, 0.95, 0.35);
   const shadow = new THREE.Mesh(
@@ -464,13 +466,15 @@ function makeTurret() {
     new THREE.MeshStandardMaterial({ color: 0x222222 }),
   );
   barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.5, 0.45);
+  barrel.position.set(0, 0, 0.45);
   const light = new THREE.Mesh(
     new THREE.SphereGeometry(0.08, 6, 6),
     new THREE.MeshStandardMaterial({ color: 0xff6b6b, emissive: 0xff6b6b, emissiveIntensity: 0.6 }),
   );
-  light.position.set(0, 0.72, 0);
-  g.add(base, head, barrel, light);
+  light.position.set(0, 0.22, 0);
+  light.userData.baseEmissive = { color: 0xff6b6b, intensity: 0.6 };
+  head.add(barrel, light);
+  g.add(base, head);
   g.userData.head = head;
   g.scale.setScalar(0.01);
   return g;
@@ -532,6 +536,7 @@ class Game {
     this.fx = new FX(this.scene);
     this.weapons = new WeaponSystem(this.scene, this.fx);
     this.enemies = new EnemySystem(this.scene, ARENA);
+    this.enemies.camera = this.camera;
     this.pickups = new PickupSystem(this.scene);
     this.crates = [];
     this.turrets = [];
@@ -623,10 +628,12 @@ class Game {
   setQuality(q) {
     this.quality = q === 'low' ? 'low' : 'high';
     PlatformSDK.setItem('graphicsQuality', this.quality);
+    // Antialias is constructor-only in Three.js — pixelRatio + shadows update live;
+    // AA applies on next full page load from saved preference.
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : 1));
     this.renderer.shadowMap.enabled = this.quality === 'high';
     this.sun.castShadow = this.quality === 'high';
-    this.renderer.antialias = this.quality === 'high';
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   togglePause(force) {
@@ -872,7 +879,12 @@ class Game {
     this.playerMesh.visible = true;
     this.player.hurtFlash = 0;
     this.playerMesh.traverse((o) => {
-      if (o.isMesh && o.material?.emissive) {
+      if (!o.isMesh || !o.material?.emissive) return;
+      const base = o.userData.baseEmissive;
+      if (base) {
+        o.material.emissive.setHex(base.color);
+        o.material.emissiveIntensity = base.intensity;
+      } else {
         o.material.emissive.setHex(0x000000);
         o.material.emissiveIntensity = 0;
       }
@@ -1052,12 +1064,14 @@ class Game {
     if (e.type.id === 'runner') this.meta.track('runners', 1);
     if (e.type.id === 'tank' || e.type.id === 'bruiser') this.meta.track('tanks', 1);
     if (e.type.id === 'kamikaze') this.meta.track('kamikaze', 1);
+    if (e.type.id === 'spitter') this.meta.track('spitters', 1);
     if (e.type.id === 'elite' || e.type.rare) this.meta.track('elites', 1);
     if (e.type.id === 'boss') this.meta.track('bosses', 1);
 
-    const coinMult = (this.events.coinMult || 1) * (this.player.coinMult || 1);
+    // Base drop only — event/player coinMult applied once on pickup
     const coins = Math.floor(
-      (e.type.coins[0] + Math.floor(Math.random() * (e.type.coins[1] - e.type.coins[0] + 1))) * coinMult,
+      (e.type.coins[0] + Math.floor(Math.random() * (e.type.coins[1] - e.type.coins[0] + 1)))
+        * (this.player.coinMult || 1),
     );
     this.pickups.spawnCoin(pos, coins);
     if (Math.random() < 0.75) this.pickups.spawnXp(pos.clone().add(new THREE.Vector3(0.3, 0, 0.2)), e.type.xp);
@@ -1241,6 +1255,7 @@ class Game {
       (e, isKami) => {
         if (isKami) this._killEnemy(e, true);
       },
+      (dmg) => this._hurtPlayer(dmg),
     );
 
     this.pickups.update(
@@ -1357,10 +1372,21 @@ class Game {
     if (this.player.invuln > 0) this.player.invuln -= dt;
     if (this.player.hurtFlash > 0) {
       this.player.hurtFlash -= dt;
+      const flashing = this.player.hurtFlash > 0;
       this.playerMesh.traverse((o) => {
-        if (o.isMesh && o.material?.emissive) {
-          o.material.emissive.setHex(this.player.hurtFlash > 0 ? 0xff2222 : 0x000000);
-          o.material.emissiveIntensity = this.player.hurtFlash > 0 ? 0.5 : 0;
+        if (!o.isMesh || !o.material?.emissive) return;
+        if (flashing) {
+          o.material.emissive.setHex(0xff2222);
+          o.material.emissiveIntensity = 0.5;
+        } else {
+          const base = o.userData.baseEmissive;
+          if (base) {
+            o.material.emissive.setHex(base.color);
+            o.material.emissiveIntensity = base.intensity;
+          } else {
+            o.material.emissive.setHex(0x000000);
+            o.material.emissiveIntensity = 0;
+          }
         }
       });
     }

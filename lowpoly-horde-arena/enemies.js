@@ -163,11 +163,15 @@ function makeHpBar() {
   const group = new THREE.Group();
   const bg = new THREE.Mesh(
     new THREE.PlaneGeometry(1.2, 0.12),
-    new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.7, depthTest: false }),
+    new THREE.MeshBasicMaterial({
+      color: 0x111111, transparent: true, opacity: 0.7, depthTest: false, side: THREE.DoubleSide,
+    }),
   );
   const fill = new THREE.Mesh(
     new THREE.PlaneGeometry(1.16, 0.08),
-    new THREE.MeshBasicMaterial({ color: 0xff3b4a, depthTest: false }),
+    new THREE.MeshBasicMaterial({
+      color: 0xff3b4a, depthTest: false, side: THREE.DoubleSide,
+    }),
   );
   fill.position.z = 0.01;
   group.add(bg, fill);
@@ -176,15 +180,19 @@ function makeHpBar() {
   return group;
 }
 
+const SPIT_GEO = new THREE.SphereGeometry(0.18, 6, 6);
+
 export class EnemySystem {
   constructor(scene, arenaHalf = 22) {
     this.scene = scene;
     this.arenaHalf = arenaHalf;
     this.enemies = [];
+    this.spits = [];
     this.wave = 0;
     this.toSpawn = [];
     this.spawnTimer = 0;
     this.active = false;
+    this.camera = null;
   }
 
   reset() {
@@ -199,6 +207,11 @@ export class EnemySystem {
     for (const e of this.enemies) this._disposeEnemy(e);
     this.enemies.length = 0;
     this.toSpawn = [];
+    for (const s of this.spits) {
+      this.scene.remove(s.mesh);
+      s.mesh.material?.dispose?.();
+    }
+    this.spits.length = 0;
   }
 
   _disposeEnemy(e) {
@@ -285,9 +298,26 @@ export class EnemySystem {
       hpBar,
       slowMul: 1,
       slowTimer: 0,
+      spitCool: 0.5 + Math.random(),
     };
     this.enemies.push(enemy);
     return enemy;
+  }
+
+  _spawnSpit(from, dir) {
+    const mesh = new THREE.Mesh(
+      SPIT_GEO,
+      new THREE.MeshBasicMaterial({ color: 0x8ce99a, transparent: true, opacity: 0.9 }),
+    );
+    mesh.position.copy(from);
+    mesh.position.y = 1.1;
+    this.scene.add(mesh);
+    this.spits.push({
+      mesh,
+      vel: dir.clone().normalize().multiplyScalar(11),
+      life: 1.6,
+      damage: 10,
+    });
   }
 
   damage(enemy, amount, dir, fx, slow = 0) {
@@ -326,7 +356,7 @@ export class EnemySystem {
     return false;
   }
 
-  update(dt, playerPos, onContact, onDeath) {
+  update(dt, playerPos, onContact, onDeath, onRangedHit) {
     if (this.toSpawn.length && this.active) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
@@ -369,12 +399,26 @@ export class EnemySystem {
       if (dist > 0.001) toPlayer.multiplyScalar(1 / dist);
 
       e.knock.multiplyScalar(Math.max(0, 1 - 8 * dt));
-      const speed = e.type.speed * e.slowMul;
+      // Spitters keep distance and shoot; others chase
+      const ranged = !!e.type.ranged;
+      let moveScale = 1;
+      if (ranged) {
+        e.spitCool -= dt;
+        if (dist < 5.5) moveScale = -0.55;
+        else if (dist > 11) moveScale = 1;
+        else moveScale = 0.15;
+        if (e.spitCool <= 0 && dist > 3.5 && dist < 14) {
+          e.spitCool = 1.4 + Math.random() * 0.6;
+          this._spawnSpit(e.mesh.position, toPlayer);
+        }
+      }
+
+      const speed = e.type.speed * e.slowMul * moveScale;
       e.mesh.position.x += (toPlayer.x * speed + e.knock.x) * dt;
       e.mesh.position.z += (toPlayer.z * speed + e.knock.z) * dt;
       e.mesh.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
 
-      e.runPhase += dt * speed * 4;
+      e.runPhase += dt * Math.abs(speed) * 4;
       const parts = e.mesh.userData.parts;
       if (parts) {
         const swing = Math.sin(e.runPhase) * 0.55;
@@ -383,9 +427,18 @@ export class EnemySystem {
         if (parts.armL) parts.armL.rotation.x = -swing * 0.7;
         if (parts.armR) parts.armR.rotation.x = swing * 0.7;
         parts.body.position.y = 0.75 + Math.abs(Math.sin(e.runPhase)) * 0.05;
-        // ethereal hover
         if (e.type.ethereal) e.mesh.position.y = Math.sin(e.runPhase * 0.5) * 0.15;
         else e.mesh.position.y = 0;
+      }
+
+      // Billboard HP bar toward camera / cancel parent yaw
+      if (e.hpBar) {
+        if (this.camera) {
+          const inv = e.mesh.quaternion.clone().invert();
+          e.hpBar.quaternion.copy(inv.multiply(this.camera.quaternion));
+        } else {
+          e.hpBar.rotation.set(0, -e.mesh.rotation.y, 0);
+        }
       }
 
       if (dist < e.radius + 0.55) {
@@ -393,9 +446,31 @@ export class EnemySystem {
           e.alive = false;
           onContact?.(e, true);
           onDeath?.(e, true);
-        } else {
+        } else if (!ranged) {
           onContact?.(e, false);
         }
+      }
+    }
+
+    // spit projectiles
+    for (let i = this.spits.length - 1; i >= 0; i--) {
+      const s = this.spits[i];
+      s.life -= dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      s.mesh.position.y = Math.max(0.4, s.mesh.position.y - dt * 1.5);
+      const dx = s.mesh.position.x - playerPos.x;
+      const dz = s.mesh.position.z - playerPos.z;
+      if (dx * dx + dz * dz < 0.55) {
+        onRangedHit?.(s.damage);
+        this.scene.remove(s.mesh);
+        s.mesh.material.dispose();
+        this.spits.splice(i, 1);
+        continue;
+      }
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        s.mesh.material.dispose();
+        this.spits.splice(i, 1);
       }
     }
 
