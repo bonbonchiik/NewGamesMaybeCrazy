@@ -418,6 +418,11 @@ class Game {
     if (this.state === 'downed' && !info.rewarded) {
       this._armDownedTimer();
     }
+    // onAdStart always stops platform gameplay; resume when the round is still live.
+    // (Revive / death-jetpack also call gameplayStart after they flip state.)
+    if (this.state === 'playing') {
+      PlatformSDK.gameplayStart();
+    }
   }
 
   _armDownedTimer() {
