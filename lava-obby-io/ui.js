@@ -45,6 +45,8 @@ function defaultSave() {
     onboarded: false,
     lastVisit: Date.now(),
     lastDaily: 0,
+    pendingBonus: 0,
+    pendingIncludesDaily: false,
     bestHeight: 0,
     runs: 0,
   };
@@ -279,13 +281,15 @@ export class GameAudio {
 /* ===================== UI Controller ===================== */
 
 export class UIController {
-  constructor({ onPlay, onRetry, onMenu, onEquip, onRevive, onJetpack }) {
-    this.handlers = { onPlay, onRetry, onMenu, onEquip, onRevive, onJetpack };
+  constructor({ onPlay, onRetry, onMenu, onEquip, onRevive, onJetpack, onAdStart, onAdEnd }) {
+    this.handlers = { onPlay, onRetry, onMenu, onEquip, onRevive, onJetpack, onAdStart, onAdEnd };
     this.audio = new GameAudio();
     this.save = this._load();
     this.audio.setMuted(!!this.save.muted);
     this._toastTimer = null;
     this._bound = [];
+    this._pendingBonus = this.save.pendingBonus || 0;
+    this._pendingIncludesDaily = !!this.save.pendingIncludesDaily;
     this._cacheDom();
     this._bind();
     this.renderShop();
@@ -360,7 +364,9 @@ export class UIController {
     });
     on(this.els.retry, 'click', async () => {
       this.audio.click();
+      this.handlers.onAdStart?.('interstitial');
       await PlatformSDK.showInterstitial('retry');
+      this.handlers.onAdEnd?.('interstitial');
       this.handlers.onRetry();
     });
     on(this.els.menuBtn, 'click', () => {
@@ -370,14 +376,18 @@ export class UIController {
     on(this.els.revive, 'click', async () => {
       this.audio.click();
       this.els.revive.disabled = true;
+      this.handlers.onAdStart?.('revive');
       const ok = await PlatformSDK.showRewarded('revive');
+      this.handlers.onAdEnd?.('revive', { rewarded: ok });
       if (ok) this.handlers.onRevive();
       else this.els.revive.disabled = false;
     });
     on(this.els.jetpack, 'click', async () => {
       this.audio.click();
       this.els.jetpack.disabled = true;
+      this.handlers.onAdStart?.('jetpack');
       const ok = await PlatformSDK.showRewarded('jetpack');
+      this.handlers.onAdEnd?.('jetpack', { rewarded: ok });
       if (ok) {
         this.handlers.onJetpack();
         this.audio.jetpack();
@@ -401,7 +411,9 @@ export class UIController {
     on(this.els.bonusDouble, 'click', async () => {
       this.audio.click();
       this.els.bonusDouble.disabled = true;
+      this.handlers.onAdStart?.('daily_x2');
       const ok = await PlatformSDK.showRewarded('daily_x2');
+      this.handlers.onAdEnd?.('daily_x2', { rewarded: ok });
       this.els.bonusDouble.disabled = false;
       if (ok) this._claimBonus(2);
     });
@@ -413,11 +425,15 @@ export class UIController {
   }
 
   _persist() {
-    this.save.lastVisit = Date.now();
     PlatformSDK.save(STORAGE_KEY, this.save);
   }
 
   persist() {
+    this._persist();
+  }
+
+  touchVisit() {
+    this.save.lastVisit = Date.now();
     this._persist();
   }
 
@@ -614,6 +630,7 @@ export class UIController {
 
   /**
    * Daily bonus and offline earnings on return visits.
+   * Does not advance lastVisit until the player claims (or starts a run).
    */
   maybeShowRetention() {
     const now = Date.now();
@@ -622,12 +639,25 @@ export class UIController {
     const lastVisit = this.save.lastVisit || now;
     const awayMs = Math.max(0, now - lastVisit);
 
+    // Resume an unclaimed bonus after refresh.
+    if ((this.save.pendingBonus || 0) > 0) {
+      this._pendingBonus = this.save.pendingBonus;
+      this._pendingIncludesDaily = !!this.save.pendingIncludesDaily;
+      this.els.bonusTitle.textContent = this._pendingIncludesDaily ? 'Ежедневный бонус' : 'Оффлайн-доход';
+      this.els.bonusSubtitle.textContent = 'Забери награду';
+      this.els.bonusCoins.textContent = String(this._pendingBonus);
+      this.els.daily.classList.remove('hidden');
+      return true;
+    }
+
     let bonus = 0;
+    let includesDaily = false;
     let title = 'С возвращением!';
     let subtitle = '';
 
     if (!lastDaily || now - lastDaily >= dayMs) {
       bonus += ECONOMY.dailyBase;
+      includesDaily = true;
       title = 'Ежедневный бонус';
       subtitle = 'Забери награду за вход сегодня';
     }
@@ -641,15 +671,15 @@ export class UIController {
         subtitle = subtitle
           ? `${subtitle} · оффлайн +${offline}`
           : `Оффлайн-доход за ${hours.toFixed(1)} ч`;
-        if (!subtitle.startsWith('Оффлайн') && title === 'Ежедневный бонус') {
-          /* keep */
-        } else if (!lastDaily || now - lastDaily < dayMs) {
-          title = 'Оффлайн-доход';
-        }
+        if (!includesDaily) title = 'Оффлайн-доход';
       }
     }
 
     this._pendingBonus = bonus;
+    this._pendingIncludesDaily = includesDaily;
+    this.save.pendingBonus = bonus;
+    this.save.pendingIncludesDaily = includesDaily;
+    // Persist pending only — keep lastVisit until claim / play.
     this._persist();
 
     if (bonus <= 0) {
@@ -667,8 +697,12 @@ export class UIController {
   _claimBonus(mult) {
     const base = this._pendingBonus || 0;
     const gain = Math.floor(base * mult);
+    const hadDaily = this._pendingIncludesDaily;
     this._pendingBonus = 0;
-    this.save.lastDaily = Date.now();
+    this._pendingIncludesDaily = false;
+    this.save.pendingBonus = 0;
+    this.save.pendingIncludesDaily = false;
+    if (hadDaily) this.save.lastDaily = Date.now();
     this.save.lastVisit = Date.now();
     this.els.daily.classList.add('hidden');
     if (gain > 0) {

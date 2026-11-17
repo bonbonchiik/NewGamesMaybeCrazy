@@ -173,6 +173,7 @@ class Game {
     this.particles = new ParticleBurst(this.scene);
     this.trail = new TrailSystem(this.scene);
 
+    this.paused = false;
     this.ui = new UIController({
       onPlay: () => this.startRound(),
       onRetry: () => this.startRound(),
@@ -180,6 +181,8 @@ class Game {
       onEquip: (eq) => this.applyEquip(eq),
       onRevive: () => this.revivePlayer(),
       onJetpack: () => this.activateJetpack(),
+      onAdStart: (placement) => this.onAdStart(placement),
+      onAdEnd: (placement, info) => this.onAdEnd(placement, info),
     });
 
     this._bindGlobal();
@@ -401,9 +404,33 @@ class Game {
     this.ui.showMenu();
   }
 
+  onAdStart() {
+    this.paused = true;
+    this._clearAllTimers();
+    this.clock.getDelta();
+    PlatformSDK.gameplayStop();
+  }
+
+  onAdEnd(placement, info = {}) {
+    this.paused = false;
+    this.clock.getDelta();
+    // If still downed after a failed/cancelled rewarded ad, restart the abandon timer.
+    if (this.state === 'downed' && !info.rewarded) {
+      this._armDownedTimer();
+    }
+  }
+
+  _armDownedTimer() {
+    this._clearAllTimers();
+    this._setTimeout(() => {
+      if (this.state === 'downed') this._endRound(false);
+    }, 8000);
+  }
+
   async startRound() {
     PlatformSDK.gameplayStop();
     this._disposeRound();
+    this.paused = false;
     this.time = 0;
     this.clock.elapsedTime = 0;
     this.clock.start();
@@ -412,6 +439,7 @@ class Game {
     this.lastCoinHeight = 0;
     this.look.yaw = 0;
     this.look.pitch = 0.28;
+    this.ui.touchVisit();
 
     this.level = new Level(this.scene);
     this.bots = new BotCrowd(this.scene, this.level, 20);
@@ -701,9 +729,7 @@ class Game {
       this.state = 'downed';
       this.ui.showAds({ revive: true, jetpack: true });
       this.ui.toast('Воскрешение или конец раунда');
-      this._setTimeout(() => {
-        if (this.state === 'downed') this._endRound(false);
-      }, 8000);
+      this._armDownedTimer();
     } else {
       this._endRound(false);
     }
@@ -802,6 +828,12 @@ class Game {
 
   _loop() {
     this.raf = requestAnimationFrame(this._loop);
+    if (this.paused) {
+      this.clock.getDelta();
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     const dt = Math.min(0.05, this.clock.getDelta());
     this.time += dt;
 

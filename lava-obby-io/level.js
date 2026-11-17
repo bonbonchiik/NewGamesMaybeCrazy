@@ -347,8 +347,12 @@ export class Level {
 
       if (Math.abs(lx) > halfW + radius || Math.abs(lz) > halfD + radius) continue;
 
-      const comingFromAbove = prevY >= top - 0.05 && feetY <= top + 0.2 && velY <= 0.5;
-      if (!comingFromAbove && Math.abs(feetY - top) > 0.35) continue;
+      // Rising jumps must never re-snap to the pad (frame delta is smaller than slop).
+      if (velY > 0.2) continue;
+
+      const crossedDown = prevY >= top - 0.08 && feetY <= top + 0.28;
+      const resting = Math.abs(feetY - top) <= 0.16;
+      if (!crossedDown && !resting) continue;
 
       if (!best || top > best.y) {
         best = {

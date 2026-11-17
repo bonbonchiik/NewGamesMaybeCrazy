@@ -200,9 +200,16 @@ export class BotCrowd {
       pos.y += bot.vel.y * dt;
       pos.z += bot.vel.z * dt;
 
-      const support = this.level.querySupport(pos, 0.4, prevY, bot.vel.y);
+      const half = 0.425;
+      const feetY = pos.y - half;
+      const support = this.level.querySupport(
+        { x: pos.x, y: feetY, z: pos.z },
+        0.4,
+        prevY - half,
+        bot.vel.y,
+      );
       if (support) {
-        pos.y = support.y + 0.425;
+        pos.y = support.y + half;
         if (support.bounce > 0) {
           bot.vel.y = support.bounce * (0.75 + bot.skill * 0.2);
           bot.jumpsLeft = 2;
