@@ -119,38 +119,44 @@ class Game {
 
   /**
    * Accrue income only for time after offlineAccruedThrough / lastSeen.
-   * Migrates old saves that froze lastSeen while pendingOffline was set
-   * so the same absence is never counted twice.
+   * If an old save froze lastSeen while pendingOffline already covered that
+   * gap, skip double-counting; otherwise keep accruing from lastSeen.
    */
   accrueAwayTime({ forceModal = false } = {}) {
     const now = Date.now();
     const already = Number(this.state.pendingOffline) || 0;
+    const last = Number(this.state.lastSeen) || now;
+    const capSec = ECONOMY.offlineCapHours * 3600;
+    const ips = this.incomePerSec;
 
-    // Old saves: pendingOffline set but lastSeen never advanced → skip that gap once.
-    if (already > 0 && !this.state.offlineAccruedThrough) {
-      this.state.offlineAccruedThrough = now;
-      this.state.lastSeen = now;
-      this.save({ touchLastSeen: false });
-      return { elapsed: 0, gained: 0, total: already, instant: false };
+    if (!this.state.offlineAccruedThrough) {
+      const gapSec = Math.max(0, (now - last) / 1000);
+      const rawIfFromLast = Math.floor(ips * Math.min(gapSec, capSec) * 0.65);
+      // Frozen-lastSeen save: pending already ≈ full gap → don't re-add it.
+      const looksFrozen =
+        already > 0 && rawIfFromLast > 0 && already >= rawIfFromLast * 0.8;
+      this.state.offlineAccruedThrough = looksFrozen ? now : last;
+      if (looksFrozen) {
+        this.state.lastSeen = now;
+        this.save({ touchLastSeen: false });
+        return { elapsed: 0, gained: 0, total: already, instant: false };
+      }
     }
 
-    const cursor = Math.max(
-      Number(this.state.offlineAccruedThrough) || 0,
-      Number(this.state.lastSeen) || now
-    );
+    const cursor = Math.max(Number(this.state.offlineAccruedThrough) || 0, last);
     const elapsed = Math.max(0, (now - cursor) / 1000);
     this.state.lastSeen = now;
     this.state.offlineAccruedThrough = now;
 
-    if (elapsed <= 2 || this.incomePerSec <= 0) {
+    if (elapsed <= 2 || ips <= 0) {
       this.save({ touchLastSeen: false });
       return { elapsed, gained: 0, total: already, instant: false };
     }
 
-    const cap = Math.floor(this.incomePerSec * ECONOMY.offlineCapHours * 3600 * 0.65);
+    const cap = Math.floor(ips * capSec * 0.65);
     const gained = Math.min(
       Math.max(0, cap - already),
-      Math.floor(this.incomePerSec * elapsed * 0.65)
+      Math.floor(ips * elapsed * 0.65)
     );
 
     if (gained <= 0) {

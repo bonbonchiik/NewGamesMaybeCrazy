@@ -460,11 +460,13 @@ export function createUI(game) {
   /* —— Offline / Daily —— */
   function showOffline(amount) {
     if (!els.offlineOverlay) return;
+    const wasHidden = els.offlineOverlay.hidden;
+    const midClaim = !wasHidden && els.offlineOverlay.dataset.claimed === '1';
     els.offlineAmount.textContent = formatMoney(amount);
     els.offlineOverlay.hidden = false;
     els.offlineOverlay.dataset.amount = String(amount);
-    // Do not unlock mid-claim (e.g. tab return during rewarded x2 ad).
-    if (els.offlineOverlay.dataset.claimed === '1') return;
+    // Preserve lock only while the overlay is already open mid-ad.
+    if (midClaim) return;
     els.offlineOverlay.dataset.claimed = '0';
     if (els.offlineClaim) els.offlineClaim.disabled = false;
     if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
@@ -472,10 +474,28 @@ export function createUI(game) {
 
   function showDaily(amount) {
     if (!els.dailyOverlay) return;
+    const wasHidden = els.dailyOverlay.hidden;
+    const midClaim = !wasHidden && els.dailyOverlay.dataset.claimed === '1';
     els.dailyAmount.textContent = formatMoney(amount);
     els.dailyOverlay.hidden = false;
     els.dailyOverlay.dataset.amount = String(amount);
-    if (els.dailyOverlay.dataset.claimed === '1') return;
+    if (midClaim) return;
+    els.dailyOverlay.dataset.claimed = '0';
+    if (els.dailyClaim) els.dailyClaim.disabled = false;
+    if (els.dailyClaimX2) els.dailyClaimX2.disabled = false;
+  }
+
+  function hideOffline() {
+    if (!els.offlineOverlay) return;
+    els.offlineOverlay.hidden = true;
+    els.offlineOverlay.dataset.claimed = '0';
+    if (els.offlineClaim) els.offlineClaim.disabled = false;
+    if (els.offlineClaimX2) els.offlineClaimX2.disabled = false;
+  }
+
+  function hideDaily() {
+    if (!els.dailyOverlay) return;
+    els.dailyOverlay.hidden = true;
     els.dailyOverlay.dataset.claimed = '0';
     if (els.dailyClaim) els.dailyClaim.disabled = false;
     if (els.dailyClaimX2) els.dailyClaimX2.disabled = false;
@@ -604,7 +624,7 @@ export function createUI(game) {
       lockClaimPair(els.offlineClaim, els.offlineClaimX2, els.offlineOverlay);
       const paid = game.claimOffline(1);
       audio.coin();
-      els.offlineOverlay.hidden = true;
+      hideOffline();
       toast(`Оффлайн-доход: ${formatMoney(paid)}`);
       refresh();
       game.maybeShowPendingDaily?.();
@@ -621,7 +641,7 @@ export function createUI(game) {
       }
       const paid = game.claimOffline(2);
       audio.coin();
-      els.offlineOverlay.hidden = true;
+      hideOffline();
       toast(`Оффлайн x2: ${formatMoney(paid)}`);
       refresh();
       game.maybeShowPendingDaily?.();
@@ -633,7 +653,7 @@ export function createUI(game) {
       lockClaimPair(els.dailyClaim, els.dailyClaimX2, els.dailyOverlay);
       game.claimDaily(amount);
       audio.win();
-      els.dailyOverlay.hidden = true;
+      hideDaily();
       toast(`Ежедневный бонус: ${formatMoney(amount)}`);
       refresh();
     });
@@ -650,7 +670,7 @@ export function createUI(game) {
       const amount = Number(els.dailyOverlay.dataset.amount || 0) * 2;
       game.claimDaily(amount);
       audio.win();
-      els.dailyOverlay.hidden = true;
+      hideDaily();
       toast(`Ежедневный x2: ${formatMoney(amount)}`);
       refresh();
     });
