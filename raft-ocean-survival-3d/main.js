@@ -702,7 +702,9 @@ class Shark {
 
     if (this._hitFlash > 0) {
       this.group.traverse((o) => {
-        if (o.material?.emissive) o.material.emissive.setHex(0xff2222);
+        if (!o.material?.emissive) return;
+        o.material.emissive.setHex(0xff2222);
+        o.material.emissiveIntensity = 0.85;
       });
     } else {
       this.group.traverse((o) => {
@@ -712,7 +714,7 @@ class Shark {
           o.material.emissiveIntensity = 0.35;
         } else {
           o.material.emissive.setHex(0x000000);
-          if (o.material !== this._mat) o.material.emissiveIntensity = 0;
+          o.material.emissiveIntensity = 0;
         }
       });
     }
@@ -768,6 +770,8 @@ class Game {
     this.meta = new MetaProgress();
     this.menuOrbit = 0;
     this.quality = localStorage.getItem('raft_quality') || 'high';
+    this._claimingQuest = false;
+    this._claimGen = 0;
     this._raf = 0;
     this._timers = new Set();
     this._bound = [];
@@ -1129,14 +1133,16 @@ class Game {
   async _claimQuest(wantX2) {
     if (!this.meta.questReady || this._claimingQuest) return;
     this._claimingQuest = true;
+    const claimGen = ++this._claimGen;
     this.ui.setQuestClaimEnabled(false);
     try {
       let x2 = false;
       if (wantX2) {
         x2 = await this._runRewardedAd('quest_x2');
+        if (claimGen !== this._claimGen) return; // restarted / superseded
         if (!x2) this.ui.toast('Реклама недоступна — обычная награда');
       }
-      if (!this.meta.questReady) return;
+      if (claimGen !== this._claimGen || !this.meta.questReady) return;
       const claimed = this.meta.claimQuest();
       if (!claimed) return;
       const reward = { ...claimed.reward };
@@ -1148,10 +1154,18 @@ class Game {
       this._refreshQuest();
       this._save();
     } finally {
-      this._claimingQuest = false;
-      this.ui.setQuestClaimEnabled(true);
-      this.ui.updateQuest(this.meta.currentQuest(), this.meta.questReady);
+      if (claimGen === this._claimGen) {
+        this._claimingQuest = false;
+        this.ui.setQuestClaimEnabled(true);
+        this.ui.updateQuest(this.meta.currentQuest(), this.meta.questReady);
+      }
     }
+  }
+
+  _resetQuestClaimLock() {
+    this._claimGen = (this._claimGen || 0) + 1;
+    this._claimingQuest = false;
+    this.ui.setQuestClaimEnabled(true);
   }
 
   _handleWorldEvent(def) {
@@ -1594,6 +1608,7 @@ class Game {
     const keepDaily = this.dailyClaim;
     this.meta = new MetaProgress();
     this.dailyClaim = keepDaily;
+    this._resetQuestClaimLock();
 
     this.ocean = new Ocean(this.scene, { cellSize: CELL });
     this.raft = new Raft(this.scene, { cellSize: CELL });
