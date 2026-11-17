@@ -121,6 +121,7 @@ let boundKeyUp = null;
 let boundResize = null;
 let started = false;
 let crashHandled = false;
+let pendingStart = false;
 
 const tmpV = new THREE.Vector3();
 
@@ -207,7 +208,7 @@ function maybeShowRetention() {
       amount,
     });
     ui._bonusKind = 'daily';
-    return;
+    return true;
   }
 
   // Offline income if away > 3 minutes
@@ -220,20 +221,22 @@ function maybeShowRetention() {
       amount,
     });
     ui._bonusKind = 'offline';
+    return true;
   }
+  return false;
 }
 
-function startGame() {
+function beginGameplay() {
   if (started) return;
   started = true;
   running = true;
+  paused = false;
   PlatformSDK.gameplayStart();
   audio.unlock();
 
   if (!save.tutorialDone) {
     ui.setOnboardingDone(false);
     ui.showOnboarding('Тяни стик / W — взлетай к острову!');
-    // Auto-hide after first input or 5s handled in frame
     setTimeout(() => {
       if (!ui.isOnboardingDone()) ui.markOnboardingDone();
     }, 8000);
@@ -242,6 +245,17 @@ function startGame() {
   }
 
   offerOrder();
+}
+
+function startGame() {
+  audio.unlock();
+  // If a retention modal is up, wait until it is claimed before sim starts.
+  if (ui.isBonusOpen()) {
+    pendingStart = true;
+    paused = true;
+    return;
+  }
+  beginGameplay();
 }
 
 function placeAtIsland(island, hardCam = false) {
@@ -295,7 +309,9 @@ function clearCargoMarker() {
 }
 
 function offerOrder() {
-  const from = nearestIsland(plane.group.position);
+  const here = nearestIsland(plane.group.position);
+  // Always require a flight to the pickup island (never auto-grab on current runway).
+  const from = world.randomIsland(here.id);
   const to = world.randomIsland(from.id);
   order = {
     fromId: from.id,
@@ -304,6 +320,7 @@ function offerOrder() {
     toName: to.name,
     picked: false,
     startTime: performance.now(),
+    readyAt: performance.now() + 600,
     basePay: 45 + ((Math.random() * 25) | 0),
   };
   const pad = world.getPadWorld(from);
@@ -465,19 +482,35 @@ async function handleAd(kind) {
 }
 
 async function handleBonusClaim(withAd) {
+  if (!ui.beginBonusClaim()) return;
   const base = ui.getBonusAmount();
   let amount = base;
+  // Mark spent immediately so retries / double-taps cannot re-grant.
+  if (ui._bonusKind === 'daily') save.lastDaily = Date.now();
+  save.lastVisit = Date.now();
+  persist();
+
   if (withAd) {
     const res = await PlatformSDK.showRewarded('daily_x2');
-    if (!res.ok) return;
-    amount = base * 2;
+    if (!res.ok) {
+      // Keep daily marked spent; still grant base amount as fallback.
+      amount = base;
+    } else {
+      amount = base * 2;
+    }
   }
   grantMoney(amount);
-  if (ui._bonusKind === 'daily') save.lastDaily = Date.now();
   audio.coin();
   ui.hideBonus();
   ui.floatText(`+${amount} 🪙`, 50, 40, 'good');
   persist();
+
+  if (pendingStart) {
+    pendingStart = false;
+    beginGameplay();
+  } else {
+    paused = ui.isHangarOpen() || ui.isResultOpen();
+  }
 }
 
 function grantMoney(amount) {
@@ -558,7 +591,8 @@ function updateDelivery(dt) {
       cargoMarker.mesh.rotation.y += dt * 1.5;
     }
     const d = plane.group.position.distanceTo(pad);
-    if (plane.onGround && d < 8 && plane.speed < 14) {
+    const ready = performance.now() >= (order.readyAt || 0);
+    if (ready && plane.onGround && d < 8 && plane.speed < 14) {
       order.picked = true;
       order.pickTime = performance.now();
       plane.attachCargo(order);
@@ -673,7 +707,8 @@ function frame(now) {
 
   if (!plane) return;
 
-  if (started && running && !paused && !ui.isHangarOpen()) {
+  const modalBlock = ui.isHangarOpen() || ui.isBonusOpen() || ui.isResultOpen();
+  if (started && running && !paused && !modalBlock) {
     plane.setInput(readControls());
     plane.update(dt, world);
 

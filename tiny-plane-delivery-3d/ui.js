@@ -541,14 +541,39 @@ export class GameUI {
     this.els.bonusAmount.textContent = `+${amount} 🪙`;
     this.els.bonusModal.classList.remove('hidden');
     this._bonusAmount = amount;
+    this._bonusClaimed = false;
+    this.els.claimBonus.disabled = false;
+    this.els.claimBonusX2.disabled = false;
   }
 
   hideBonus() {
     this.els.bonusModal.classList.add('hidden');
   }
 
+  isBonusOpen() {
+    return !this.els.bonusModal.classList.contains('hidden');
+  }
+
+  isResultOpen() {
+    return !this.els.resultModal.classList.contains('hidden');
+  }
+
   getBonusAmount() {
     return this._bonusAmount || 0;
+  }
+
+  beginBonusClaim() {
+    if (this._bonusClaimed) return false;
+    this._bonusClaimed = true;
+    this.els.claimBonus.disabled = true;
+    this.els.claimBonusX2.disabled = true;
+    return true;
+  }
+
+  releaseBonusClaim() {
+    this._bonusClaimed = false;
+    this.els.claimBonus.disabled = false;
+    this.els.claimBonusX2.disabled = false;
   }
 
   showResult({ title, desc, pay, allowX2 }) {

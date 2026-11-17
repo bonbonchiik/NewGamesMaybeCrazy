@@ -274,10 +274,8 @@ export class PlaneController {
       this.nitro = 0;
     }
 
-    // Move
-    this.group.getWorldDirection(this._forward);
-    this._forward.normalize();
-    // Three.js default look is -Z; getWorldDirection already gives facing.
+    // Move along nose (−Z local). Object3D.getWorldDirection() is +Z — wrong for this mesh.
+    this._noseDirection(this._forward);
     this.velocity.copy(this._forward).multiplyScalar(this.speed);
 
     // Lift / gravity arcade
@@ -349,8 +347,13 @@ export class PlaneController {
     this.group.quaternion.setFromEuler(this._euler);
   }
 
+  /** Nose / flight axis in world space (mesh nose is local −Z). */
+  _noseDirection(out) {
+    return out.set(0, 0, -1).applyQuaternion(this.group.quaternion).normalize();
+  }
+
   _snapCamera(hard = false) {
-    this.group.getWorldDirection(this._forward);
+    this._noseDirection(this._forward);
     this._desiredCam
       .copy(this.group.position)
       .addScaledVector(this._forward, -12 - this.nitro * 4)
@@ -362,7 +365,7 @@ export class PlaneController {
   }
 
   _updateCamera(dt) {
-    this.group.getWorldDirection(this._forward);
+    this._noseDirection(this._forward);
     // Lag behind more when accelerating / nitro — cinematic pullback
     const pull = 11 + this.speed * 0.08 + this.nitro * 6 + this.boostPulse * 4;
     const height = 3.8 + this.speed * 0.02;
@@ -418,7 +421,7 @@ export class PlaneController {
     const emit = this.speed > 10 || this.nitro > 0.1;
     if (emit && sm.acc > 0.03) {
       sm.acc = 0;
-      this.group.getWorldDirection(this._forward);
+      this._noseDirection(this._forward);
       const right = this._tmp.crossVectors(this._forward, this._up).normalize();
       for (const side of [-1, 1]) {
         const i = sm.cursor % sm.count;
@@ -531,7 +534,7 @@ export class PlaneController {
       root.add(prop);
     }
 
-    // Nose points toward local -Z (Three.js forward / getWorldDirection).
+    // Nose points toward local −Z; flight uses _noseDirection(), not getWorldDirection().
     return root;
   }
 
