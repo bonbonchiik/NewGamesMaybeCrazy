@@ -447,6 +447,7 @@ export class GameUI {
   showBonus({ title, sub, amount }) {
     this.pendingBonus = { amount };
     this._claimingBonus = false;
+    this._dismissedWhileClaiming = false;
     this.els.bonusClaim.disabled = false;
     this.els.bonusClaimX2.disabled = false;
     this.els.bonusTitle.textContent = title;
@@ -462,14 +463,22 @@ export class GameUI {
     this.pendingBonus = null;
     this.els.bonusModal.classList.add('hidden');
     this.els.bonusModal.setAttribute('aria-hidden', 'true');
-    // Dismiss during an in-flight rewarded claim must also release retention lock.
-    if (fromDismiss && (hadPending || wasClaiming)) this.onBonusDismiss?.();
-    if (fromDismiss) this._claimingBonus = false;
+
+    if (!fromDismiss) return;
+
+    if (wasClaiming) {
+      // Keep retention mark alive: a finishing rewarded ad must still consume daily.
+      this._dismissedWhileClaiming = true;
+      return;
+    }
+
+    if (hadPending) this.onBonusDismiss?.();
   }
 
   async _claimBonus(mult) {
     if (!this.pendingBonus || this._claimingBonus) return;
     this._claimingBonus = true;
+    this._dismissedWhileClaiming = false;
     const base = this.pendingBonus.amount;
     this.els.bonusClaim.disabled = true;
     this.els.bonusClaimX2.disabled = true;
@@ -478,8 +487,10 @@ export class GameUI {
       if (mult > 1) {
         const ok = await PlatformSDK.showRewarded('daily_bonus_x2');
         if (!ok) {
-          // Modal still open → restore buttons. Closed mid-ad → already dismissed.
-          if (this.pendingBonus) {
+          if (this._dismissedWhileClaiming) {
+            this._dismissedWhileClaiming = false;
+            this.onBonusDismiss?.();
+          } else if (this.pendingBonus) {
             this.els.bonusClaim.disabled = false;
             this.els.bonusClaimX2.disabled = false;
             this.toast('Реклама недоступна');
@@ -489,9 +500,9 @@ export class GameUI {
       }
 
       const total = Math.floor(base * mult);
-      const stillOpen = !!this.pendingBonus;
-      if (stillOpen) this.hideBonus(false);
-      // Grant even if the player closed the dialog while the ad finished.
+      this._dismissedWhileClaiming = false;
+      // Hide without dismiss so claimBonus can still run retention mark().
+      this.hideBonus(false);
       this.onBonusClaim?.(total, mult > 1);
     } finally {
       this._claimingBonus = false;
