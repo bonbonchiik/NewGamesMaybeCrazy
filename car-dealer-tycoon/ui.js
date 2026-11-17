@@ -320,7 +320,7 @@ export class GameUI {
             ${locked ? '<span class="badge locked">LVL ' + item.minLevel + '</span>' : ''}
             ${flashSale && !locked ? '<span class="badge vip">−25%</span>' : ''}
           </div>
-          <button type="button" class="btn ${can ? 'btn-ok' : ''}" data-buy="${item.id}" ${can ? '' : 'disabled'}>
+          <button type="button" class="btn ${can ? 'btn-ok' : ''}" data-buy="${item.id}" data-price="${item.price}" ${can ? '' : 'disabled'}>
             $${formatMoney(item.price)}
           </button>
           <div class="meta">После сервиса ×${item.sellMult.toFixed(2)} · ${locked ? 'Откроется с уровнем' : 'Подержанный авто'}</div>
@@ -333,7 +333,11 @@ export class GameUI {
       <div class="list">${rows}</div>`;
 
     this.els.menuContent.querySelectorAll('[data-buy]').forEach((btn) => {
-      btn.addEventListener('click', () => onBuy(btn.getAttribute('data-buy')));
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-buy');
+        const price = Number(btn.getAttribute('data-price'));
+        onBuy(id, Number.isFinite(price) ? price : null);
+      });
     });
     this._openMenu('buy');
   }

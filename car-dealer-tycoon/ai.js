@@ -76,12 +76,20 @@ export class BuyerAI {
       targetListing,
       thinkTimer: 0,
       waitTimer: 0,
-      patience: 12 + Math.random() * 8,
+      patience: this.basePatience() + Math.random() * 8,
       offer: null,
       leaveDone: false,
       speed: isVip ? 3.2 : 2.4
     };
     this.customers.push(customer);
+  }
+
+  setPatienceBonus(seconds = 0) {
+    this._patienceBonus = Math.max(0, seconds);
+  }
+
+  basePatience() {
+    return 12 + (this._patienceBonus || 0);
   }
 
   /** Force an instant VIP / special buyer. */
@@ -105,7 +113,7 @@ export class BuyerAI {
       targetListing,
       thinkTimer: 0,
       waitTimer: 0,
-      patience: kind === 'celebrity' ? 28 : 20,
+      patience: (kind === 'celebrity' ? 28 : 20) + (this._patienceBonus || 0),
       offer: null,
       leaveDone: false,
       speed: 3.6,
@@ -256,7 +264,11 @@ export class BuyerAI {
       const ok = Math.random() < offer.successChance;
       if (ok) {
         const bump = customer.isVip ? 1.12 : 1.08;
-        offer.amount = Math.min(offer.ask, Math.round(offer.amount * bump + askBump(offer.ask)));
+        const bumped = Math.round(offer.amount * bump + askBump(offer.ask));
+        // Special buyers may already bid above ask — never cut their offer by clamping to ask.
+        const kindBias = customer.mesh?.userData?.offerBias || 1;
+        const cap = Math.max(offer.ask, offer.amount) * (kindBias > 1 ? 1.2 : 1);
+        offer.amount = Math.max(offer.amount, Math.min(Math.round(cap), bumped));
         result = {
           action: 'haggle',
           success: true,

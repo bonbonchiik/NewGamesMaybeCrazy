@@ -276,8 +276,10 @@ class CarDealerGame {
     this.washProgress = 0;
     this.washTarget = null;
 
-    this.doubleProfitUntil = 0;
-    this.flashSaleUntil = 0;
+    // Remaining boost seconds (game-time; pause freezes these)
+    this.doubleProfitLeft = 0;
+    this.flashSaleLeft = 0;
+    this._flashSaleWasActive = false;
     this.particles = [];
     this.shake = 0;
     this.clock = new THREE.Clock();
@@ -362,6 +364,8 @@ class CarDealerGame {
     this.paused = false;
     this.menuOrbit = false;
     this.buyers.enabled = true;
+    this.buyers.setVipChance(0.08 + this.state.vipLevel * 0.12);
+    this.buyers.setPatienceBonus((this.state.cafeLevel || 0) >= 1 ? 8 : 0);
     this.ui.hideStart();
     this.ui.hidePause();
     this.refreshQuestUI();
@@ -384,8 +388,13 @@ class CarDealerGame {
       this.saveGame();
     } else {
       this.ui.hidePause();
-      PlatformSDK.gameplayStart();
+      if (this.playing && !this.paused) PlatformSDK.gameplayStart();
     }
+  }
+
+  syncPlatformGameplay() {
+    if (this.playing && !this.paused) PlatformSDK.gameplayStart();
+    else PlatformSDK.gameplayStop();
   }
 
   applyQuality(quality) {
@@ -575,13 +584,13 @@ class CarDealerGame {
       this.saveGame();
       PlatformSDK.gameplayStop();
     });
-    this.addListener(window, 'focus', () => PlatformSDK.gameplayStart());
+    this.addListener(window, 'focus', () => this.syncPlatformGameplay());
     this.addListener(document, 'visibilitychange', () => {
       if (document.hidden) {
         this.saveGame();
         PlatformSDK.gameplayStop();
       } else {
-        PlatformSDK.gameplayStart();
+        this.syncPlatformGameplay();
       }
     });
 
@@ -664,7 +673,7 @@ class CarDealerGame {
   /* ---- menus / economy ---- */
 
   catalogPrices() {
-    const flash = performance.now() < this.flashSaleUntil;
+    const flash = this.flashSaleLeft > 0;
     return CAR_TYPES.map((t) => {
       let price = Math.round((t.buyMin + t.buyMax) / 2);
       if (flash) price = Math.round(price * 0.75);
@@ -679,12 +688,19 @@ class CarDealerGame {
   }
 
   openBuy() {
+    const catalog = this.catalogPrices();
+    this._buyMenuFlash = this.flashSaleLeft > 0;
     this.ui.openBuyMenu(
-      this.catalogPrices(),
+      catalog,
       this.state.money,
-      (typeId) => this.buyCar(typeId),
-      performance.now() < this.flashSaleUntil
+      (typeId, price) => this.buyCar(typeId, price),
+      this._buyMenuFlash
     );
+  }
+
+  refreshBuyMenuIfOpen() {
+    if (this.ui.currentMenu !== 'buy') return;
+    this.openBuy();
   }
 
   openUpgrades() {
@@ -727,7 +743,7 @@ class CarDealerGame {
     return -1;
   }
 
-  buyCar(typeId) {
+  buyCar(typeId, menuPrice = null) {
     const type = CAR_TYPES.find((t) => t.id === typeId);
     if (!type) return;
     if ((this.state.level || 1) < (type.minLevel || 1)) {
@@ -735,9 +751,9 @@ class CarDealerGame {
       this.sfx.fail();
       return;
     }
-    // Charge the same price shown in the buy menu (catalog midpoint / flash).
-    const price = this.listedPriceFor(typeId);
-    if (price == null) return;
+    // Prefer the price shown on the button to avoid flash-sale desync.
+    const price = menuPrice != null ? Math.round(menuPrice) : this.listedPriceFor(typeId);
+    if (price == null || price <= 0) return;
     if (this.state.money < price) {
       this.ui.toast('Недостаточно денег');
       this.sfx.fail();
@@ -820,6 +836,7 @@ class CarDealerGame {
     this.spawnParticles(this.player.position.clone().setY(1.5), 0xffd54f, 24);
     this.shake = Math.max(this.shake, 0.25);
     this.buyers.setVipChance(0.08 + this.state.vipLevel * 0.12);
+    this.buyers.setPatienceBonus((this.state.cafeLevel || 0) >= 1 ? 8 : 0);
     this.rebuildLot();
     this.openUpgrades();
     this.queueSave();
@@ -832,7 +849,7 @@ class CarDealerGame {
 
   earn(amount, reason = '') {
     let gain = Math.round(amount);
-    if (performance.now() < this.doubleProfitUntil) gain *= 2;
+    if (this.doubleProfitLeft > 0) gain *= 2;
     this.state.money = Math.round(this.state.money + gain);
     this.state.stats.moneyEarned = (this.state.stats.moneyEarned || 0) + gain;
     this.addQuestProgress('earn_money', gain);
@@ -1178,13 +1195,15 @@ class CarDealerGame {
     this.ui.showEventBanner(ev.title, ev.desc);
 
     if (ev.id === 'gold_rush') {
-      this.doubleProfitUntil = Math.max(this.doubleProfitUntil, performance.now() + 20000);
+      this.doubleProfitLeft = Math.max(this.doubleProfitLeft, 20);
       this.shake = Math.max(this.shake, 0.2);
       return;
     }
     if (ev.id === 'flash_sale') {
-      this.flashSaleUntil = performance.now() + 25000;
+      this.flashSaleLeft = Math.max(this.flashSaleLeft, 25);
+      this._flashSaleWasActive = true;
       this.ui.toast('Закупка −25% на 25 сек!');
+      this.refreshBuyMenuIfOpen();
       return;
     }
     if (ev.id === 'golden_crate') {
@@ -1248,7 +1267,7 @@ class CarDealerGame {
       return;
     }
     if (kind === 'double') {
-      this.doubleProfitUntil = performance.now() + 60000;
+      this.doubleProfitLeft = Math.max(this.doubleProfitLeft, 60);
       this.ui.toast('x2 прибыль на 60 секунд!');
       this.sfx.success();
       this.ui.closeMenu();
@@ -1455,9 +1474,19 @@ class CarDealerGame {
     this.particles = this.particles.filter((p) => updateParticleBurst(p, dt));
   }
 
-  updateBoostHud() {
-    const left = (this.doubleProfitUntil - performance.now()) / 1000;
-    this.ui.setBoost(left > 0 ? left : 0);
+  updateBoostHud(dt = 0) {
+    if (dt > 0) {
+      if (this.doubleProfitLeft > 0) this.doubleProfitLeft = Math.max(0, this.doubleProfitLeft - dt);
+      if (this.flashSaleLeft > 0) this.flashSaleLeft = Math.max(0, this.flashSaleLeft - dt);
+      const flashActive = this.flashSaleLeft > 0;
+      if (this._flashSaleWasActive && !flashActive) {
+        this._flashSaleWasActive = false;
+        this.refreshBuyMenuIfOpen();
+      } else if (flashActive) {
+        this._flashSaleWasActive = true;
+      }
+    }
+    this.ui.setBoost(this.doubleProfitLeft > 0 ? this.doubleProfitLeft : 0);
   }
 
   updateWorldVisuals(dt) {
@@ -1528,7 +1557,8 @@ class CarDealerGame {
       this.updateInteraction(dt);
       this.buyers.update(dt);
       this.updateEvents(dt);
-      this.updateBoostHud();
+      this.updateBoostHud(dt);
+      this.buyers.setPatienceBonus((this.state.cafeLevel || 0) >= 1 ? 8 : 0);
     } else if (!this.playing) {
       // idle ambience on start screen
       animateLot(this.lot, dt);
