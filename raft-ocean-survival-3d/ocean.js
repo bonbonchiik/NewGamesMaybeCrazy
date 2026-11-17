@@ -1,0 +1,445 @@
+import * as THREE from 'three';
+
+const RESOURCE_TYPES = {
+  wood: { color: 0xb07a45, size: 0.55, value: 1, weight: 0.42 },
+  plastic: { color: 0x4ec3ff, size: 0.5, value: 1, weight: 0.28 },
+  scrap: { color: 0x8a949e, size: 0.48, value: 1, weight: 0.22 },
+  crate: { color: 0xc9a06a, size: 0.6, value: 1, weight: 0.08 },
+};
+
+function pickType() {
+  const roll = Math.random();
+  let acc = 0;
+  for (const [key, cfg] of Object.entries(RESOURCE_TYPES)) {
+    acc += cfg.weight;
+    if (roll <= acc) return key;
+  }
+  return 'wood';
+}
+
+/**
+ * Ocean surface, floating debris and hook system.
+ */
+export class Ocean {
+  constructor(scene, options = {}) {
+    this.scene = scene;
+    this.cellSize = options.cellSize || 1.6;
+    this.time = 0;
+    this.resources = [];
+    this.spawnTimer = 0;
+    this.spawnInterval = 0.85;
+    this.maxResources = 42;
+    this.currentSpeed = 2.4;
+    this.magnetActiveUntil = 0;
+    this.hook = null;
+    this._disposed = false;
+
+    this._buildWater();
+    this._buildSkyBand();
+  }
+
+  _buildWater() {
+    const geo = new THREE.PlaneGeometry(120, 120, 80, 80);
+    geo.rotateX(-Math.PI / 2);
+
+    this.waterMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColorDeep: { value: new THREE.Color(0x1a7aa0) },
+        uColorShallow: { value: new THREE.Color(0x4ec4e8) },
+        uFoam: { value: new THREE.Color(0xe8f7ff) },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying float vElevation;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          float w1 = sin(pos.x * 0.18 + uTime * 1.4) * 0.28;
+          float w2 = cos(pos.z * 0.22 + uTime * 1.1) * 0.22;
+          float w3 = sin((pos.x + pos.z) * 0.12 + uTime * 0.8) * 0.14;
+          pos.y += w1 + w2 + w3;
+          vElevation = pos.y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColorDeep;
+        uniform vec3 uColorShallow;
+        uniform vec3 uFoam;
+        varying float vElevation;
+        varying vec2 vUv;
+        void main() {
+          float mixF = smoothstep(-0.3, 0.4, vElevation);
+          vec3 col = mix(uColorDeep, uColorShallow, mixF);
+          float foam = smoothstep(0.22, 0.45, vElevation);
+          col = mix(col, uFoam, foam * 0.45);
+          float dist = length(vUv - vec2(0.5));
+          col = mix(col, uColorDeep * 0.85, smoothstep(0.35, 0.7, dist) * 0.35);
+          gl_FragColor = vec4(col, 0.94);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+    });
+
+    this.water = new THREE.Mesh(geo, this.waterMaterial);
+    this.water.position.y = -0.15;
+    this.water.receiveShadow = true;
+    this.scene.add(this.water);
+
+    const under = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 140),
+      new THREE.MeshStandardMaterial({ color: 0x06364d, roughness: 0.9, metalness: 0.1 })
+    );
+    under.rotation.x = -Math.PI / 2;
+    under.position.y = -1.2;
+    this.scene.add(under);
+    this._under = under;
+  }
+
+  _buildSkyBand() {
+    const mist = new THREE.Mesh(
+      new THREE.PlaneGeometry(160, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xb8dff0,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    mist.position.set(0, 4, -55);
+    this.scene.add(mist);
+    this._mist = mist;
+  }
+
+  waveHeight(x, z, t = this.time) {
+    return (
+      Math.sin(x * 0.18 + t * 1.4) * 0.28 +
+      Math.cos(z * 0.22 + t * 1.1) * 0.22 +
+      Math.sin((x + z) * 0.12 + t * 0.8) * 0.14 -
+      0.15
+    );
+  }
+
+  activateMagnet(durationSec = 30) {
+    this.magnetActiveUntil = this.time + durationSec;
+  }
+
+  get magnetActive() {
+    return this.time < this.magnetActiveUntil;
+  }
+
+  _createResourceMesh(type) {
+    const cfg = RESOURCE_TYPES[type] || RESOURCE_TYPES.wood;
+    const group = new THREE.Group();
+    let mesh;
+
+    if (type === 'wood') {
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.size * 1.6, cfg.size * 0.28, cfg.size * 0.45),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.85 })
+      );
+    } else if (type === 'plastic') {
+      mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(cfg.size * 0.35, cfg.size * 0.35, cfg.size * 0.9, 10),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.4, metalness: 0.1 })
+      );
+      mesh.rotation.z = Math.PI / 2;
+    } else if (type === 'scrap') {
+      mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(cfg.size * 0.35, 0),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.55, metalness: 0.65 })
+      );
+    } else {
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.size, cfg.size, cfg.size),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.7 })
+      );
+      const lid = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.size * 1.05, cfg.size * 0.12, cfg.size * 1.05),
+        new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 })
+      );
+      lid.position.y = cfg.size * 0.5;
+      group.add(lid);
+    }
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    group.scale.setScalar(0.01);
+    group.userData.spawnScale = 1;
+    return group;
+  }
+
+  spawnResource(forcedType = null, nearRaft = false) {
+    if (this.resources.length >= this.maxResources) return null;
+    const type = forcedType || pickType();
+    const mesh = this._createResourceMesh(type);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = nearRaft
+      ? (Math.random() - 0.5) * 10
+      : side * (14 + Math.random() * 18);
+    const z = nearRaft
+      ? -8 - Math.random() * 10
+      : (Math.random() - 0.5) * 28;
+    mesh.position.set(x, 0, z);
+    this.scene.add(mesh);
+
+    const item = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      mesh,
+      vx: 0,
+      vz: this.currentSpeed * (0.75 + Math.random() * 0.5),
+      bobPhase: Math.random() * Math.PI * 2,
+      hooked: false,
+      collected: false,
+      spawnT: 0,
+    };
+    this.resources.push(item);
+    return item;
+  }
+
+  startHook(origin, targetPoint, onHit) {
+    if (this.hook && this.hook.active) return false;
+
+    const dir = new THREE.Vector3().subVectors(targetPoint, origin);
+    dir.y = 0;
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
+    dir.normalize();
+
+    const maxDist = 18;
+    const tip = origin.clone();
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([origin.clone(), tip.clone()]);
+    const line = new THREE.Line(
+      lineGeo,
+      new THREE.LineBasicMaterial({ color: 0xe8d9b0, linewidth: 2 })
+    );
+    this.scene.add(line);
+
+    const tipMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.12, 0.35, 6),
+      new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.35 })
+    );
+    tipMesh.rotation.x = Math.PI / 2;
+    tipMesh.position.copy(origin);
+    this.scene.add(tipMesh);
+
+    this.hook = {
+      active: true,
+      phase: 'fly',
+      origin,
+      tip,
+      dir,
+      speed: 28,
+      maxDist,
+      traveled: 0,
+      line,
+      tipMesh,
+      hookedItem: null,
+      onHit,
+      life: 2.5,
+    };
+    return true;
+  }
+
+  _updateHook(dt, playerPos) {
+    const h = this.hook;
+    if (!h || !h.active) return;
+
+    h.life -= dt;
+    if (h.life <= 0 && h.phase !== 'reel') {
+      this._clearHook();
+      return;
+    }
+
+    if (h.phase === 'fly') {
+      const step = h.speed * dt;
+      h.tip.addScaledVector(h.dir, step);
+      h.traveled += step;
+      h.tip.y = this.waveHeight(h.tip.x, h.tip.z) + 0.25;
+      h.tipMesh.position.copy(h.tip);
+
+      let nearest = null;
+      let nearestDist = 1.35;
+      for (const r of this.resources) {
+        if (r.collected || r.hooked) continue;
+        const d = r.mesh.position.distanceTo(h.tip);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = r;
+        }
+      }
+
+      if (nearest) {
+        nearest.hooked = true;
+        h.hookedItem = nearest;
+        h.phase = 'reel';
+        h.speed = 14;
+        if (h.onHit) h.onHit(nearest);
+      } else if (h.traveled >= h.maxDist) {
+        h.phase = 'reel';
+        h.speed = 18;
+      }
+    } else if (h.phase === 'reel') {
+      const toPlayer = new THREE.Vector3().subVectors(playerPos, h.tip);
+      const dist = toPlayer.length();
+      if (dist < 0.8) {
+        if (h.hookedItem && !h.hookedItem.collected) {
+          h.hookedItem.mesh.position.copy(playerPos);
+        }
+        this._clearHook();
+        return;
+      }
+      toPlayer.normalize();
+      h.tip.addScaledVector(toPlayer, h.speed * dt);
+      h.tip.y = this.waveHeight(h.tip.x, h.tip.z) + 0.25;
+      h.tipMesh.position.copy(h.tip);
+      if (h.hookedItem) {
+        h.hookedItem.mesh.position.lerp(h.tip, 0.55);
+      }
+    }
+
+    const positions = h.line.geometry.attributes.position;
+    positions.setXYZ(0, playerPos.x, playerPos.y + 0.9, playerPos.z);
+    positions.setXYZ(1, h.tip.x, h.tip.y, h.tip.z);
+    positions.needsUpdate = true;
+  }
+
+  _clearHook() {
+    if (!this.hook) return;
+    if (this.hook.line) {
+      this.scene.remove(this.hook.line);
+      this.hook.line.geometry.dispose();
+      this.hook.line.material.dispose();
+    }
+    if (this.hook.tipMesh) {
+      this.scene.remove(this.hook.tipMesh);
+      this.hook.tipMesh.geometry.dispose();
+      this.hook.tipMesh.material.dispose();
+    }
+    this.hook = null;
+  }
+
+  pullTowardsCollectors(collectors, dt) {
+    if (!collectors.length) return;
+    for (const r of this.resources) {
+      if (r.collected || r.hooked) continue;
+      for (const c of collectors) {
+        const dx = c.x - r.mesh.position.x;
+        const dz = c.z - r.mesh.position.z;
+        const d2 = dx * dx + dz * dz;
+        const range = c.range || 5.5;
+        if (d2 < range * range) {
+          const d = Math.sqrt(d2) || 0.001;
+          const pull = (1 - d / range) * 3.2 * dt;
+          r.mesh.position.x += (dx / d) * pull;
+          r.mesh.position.z += (dz / d) * pull;
+        }
+      }
+    }
+  }
+
+  update(dt, ctx) {
+    if (this._disposed) return [];
+    this.time += dt;
+    this.waterMaterial.uniforms.uTime.value = this.time;
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = this.spawnInterval * (0.7 + Math.random() * 0.6);
+      this.spawnResource();
+      if (Math.random() < 0.35) this.spawnResource();
+    }
+
+    const playerPos = ctx.playerPos;
+    const collected = [];
+    const magnet = this.magnetActive;
+
+    for (let i = this.resources.length - 1; i >= 0; i--) {
+      const r = this.resources[i];
+      if (r.collected) {
+        this._disposeResource(r);
+        this.resources.splice(i, 1);
+        continue;
+      }
+
+      r.spawnT += dt;
+      const s = Math.min(1, r.spawnT * 4);
+      const ease = 1 - Math.pow(1 - s, 3);
+      r.mesh.scale.setScalar(ease);
+
+      if (!r.hooked) {
+        r.mesh.position.z += r.vz * dt;
+        if (magnet) {
+          const dx = playerPos.x - r.mesh.position.x;
+          const dz = playerPos.z - r.mesh.position.z;
+          const d = Math.hypot(dx, dz) || 1;
+          r.mesh.position.x += (dx / d) * 9 * dt;
+          r.mesh.position.z += (dz / d) * 9 * dt;
+        }
+      }
+
+      const y = this.waveHeight(r.mesh.position.x, r.mesh.position.z) + 0.2;
+      r.mesh.position.y = y + Math.sin(this.time * 2.2 + r.bobPhase) * 0.08;
+      r.mesh.rotation.y += dt * 0.6;
+      r.mesh.rotation.z = Math.sin(this.time * 1.5 + r.bobPhase) * 0.15;
+
+      if (!r.hooked && r.mesh.position.z > 22) {
+        this._disposeResource(r);
+        this.resources.splice(i, 1);
+        continue;
+      }
+
+      const distToPlayer = r.mesh.position.distanceTo(playerPos);
+      if (distToPlayer < 1.35 || (r.hooked && distToPlayer < 1.6)) {
+        r.collected = true;
+        collected.push(r);
+      }
+    }
+
+    if (ctx.collectors) this.pullTowardsCollectors(ctx.collectors, dt);
+    this._updateHook(dt, playerPos);
+
+    return collected;
+  }
+
+  _disposeResource(r) {
+    if (!r.mesh) return;
+    this.scene.remove(r.mesh);
+    r.mesh.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material.dispose();
+      }
+    });
+  }
+
+  dispose() {
+    this._disposed = true;
+    this._clearHook();
+    for (const r of this.resources) this._disposeResource(r);
+    this.resources.length = 0;
+    if (this.water) {
+      this.scene.remove(this.water);
+      this.water.geometry.dispose();
+      this.waterMaterial.dispose();
+    }
+    if (this._under) {
+      this.scene.remove(this._under);
+      this._under.geometry.dispose();
+      this._under.material.dispose();
+    }
+    if (this._mist) {
+      this.scene.remove(this._mist);
+      this._mist.geometry.dispose();
+      this._mist.material.dispose();
+    }
+  }
+}
+
+export { RESOURCE_TYPES };

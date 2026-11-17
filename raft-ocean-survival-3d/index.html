@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Raft Ocean Survival 3D</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud">
+      <div id="top-bar">
+        <div id="resources" class="panel">
+          <div class="res" data-res="wood" title="Дерево"><span class="ico">🪵</span><span class="val" id="res-wood">0</span></div>
+          <div class="res" data-res="plastic" title="Пластик"><span class="ico">🧴</span><span class="val" id="res-plastic">0</span></div>
+          <div class="res" data-res="scrap" title="Металлолом"><span class="ico">⚙️</span><span class="val" id="res-scrap">0</span></div>
+          <div class="res" data-res="metal" title="Металл"><span class="ico">🔩</span><span class="val" id="res-metal">0</span></div>
+        </div>
+        <div id="top-actions">
+          <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук" title="Звук">🔊</button>
+          <button type="button" id="btn-pause" class="icon-btn" aria-label="Пауза" title="Пауза">⏸</button>
+        </div>
+      </div>
+
+      <div id="alert-banner" class="hidden" role="alert">
+        <span class="alert-pulse"></span>
+        <span id="alert-text">Акула атакует плот!</span>
+      </div>
+
+      <div id="floating-texts"></div>
+      <div id="onboarding" class="hidden">
+        <div class="hint-card">
+          <div class="hint-arrow">↓</div>
+          <p id="hint-text">Брось крюк по мусору — зажми ЛКМ / кнопку Крюк</p>
+        </div>
+      </div>
+
+      <div id="build-bar" class="panel">
+        <button type="button" class="build-btn" data-build="platform" title="Платформа">
+          <span class="b-ico">▦</span>
+          <span class="b-name">Платформа</span>
+          <span class="b-cost" id="cost-platform">6🪵</span>
+        </button>
+        <button type="button" class="build-btn" data-build="barrel" title="Бочка-сборщик">
+          <span class="b-ico">🛢️</span>
+          <span class="b-name">Сборщик</span>
+          <span class="b-cost" id="cost-barrel">4🪵 3🧴</span>
+        </button>
+        <button type="button" class="build-btn" data-build="turret" title="Турель">
+          <span class="b-ico">🔫</span>
+          <span class="b-name">Турель</span>
+          <span class="b-cost" id="cost-turret">3🪵 5⚙️</span>
+        </button>
+        <button type="button" class="build-btn" data-build="chest" title="Сундук">
+          <span class="b-ico">📦</span>
+          <span class="b-name">Сундук</span>
+          <span class="b-cost" id="cost-chest">3🪵 2⚙️</span>
+        </button>
+      </div>
+
+      <div id="mobile-controls" class="hidden">
+        <div id="joystick-zone">
+          <div id="joystick-base"><div id="joystick-knob"></div></div>
+        </div>
+        <div id="action-btns">
+          <button type="button" id="btn-hook" class="action-btn">🎣 Крюк</button>
+          <button type="button" id="btn-spear" class="action-btn alt">🗡️ Копьё</button>
+        </div>
+      </div>
+
+      <div id="ad-bar" class="panel">
+        <button type="button" id="btn-magnet" class="ad-btn">
+          <span class="ad-badge">AD</span>
+          Магнит 30с
+        </button>
+        <button type="button" id="btn-free-chest" class="ad-btn">
+          <span class="ad-badge">AD</span>
+          Бесплатный сундук
+        </button>
+      </div>
+    </div>
+
+    <div id="modal-overlay" class="hidden">
+      <div id="modal" class="panel modal-card">
+        <h2 id="modal-title">Заголовок</h2>
+        <p id="modal-body">Текст</p>
+        <div id="modal-rewards" class="reward-row hidden"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+    <div id="crosshair"></div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
