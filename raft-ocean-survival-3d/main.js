@@ -16,7 +16,6 @@ export const PlatformSDK = {
   _ready: false,
   /** In-memory mirror so Yandex/localStorage never diverge mid-session. */
   _cache: null,
-  _saveGen: 0,
   _cloudWriteChain: Promise.resolve(),
 
   async init() {
@@ -108,11 +107,21 @@ export const PlatformSDK = {
     } catch (_) {}
   },
 
+  _readLocal() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
   /** Cache + localStorage only — never touches cloud (safe during hydrate). */
   hydrateLocal(data) {
-    this._cache = { ...data };
+    this._cache = data == null ? null : { ...data };
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this._cache));
+      if (this._cache == null) localStorage.removeItem(SAVE_KEY);
+      else localStorage.setItem(SAVE_KEY, JSON.stringify(this._cache));
       return true;
     } catch (err) {
       console.warn('[PlatformSDK] local hydrate failed', err);
@@ -121,77 +130,67 @@ export const PlatformSDK = {
   },
 
   save(data) {
-    this.hydrateLocal(data);
+    const stamped = { ...data, savedAt: Date.now() };
+    this.hydrateLocal(stamped);
     this._enqueueCloudWrite();
     return this._cache != null;
   },
 
+  /**
+   * Serialized cloud flush. Always writes the latest `_cache` at execution time
+   * (null cache => remove). No gen-skipping — that caused restart races.
+   */
   _enqueueCloudWrite() {
     if (this.platform !== 'yandex' || !this._ysdk?.getStorage) return;
-    const gen = ++this._saveGen;
     this._cloudWriteChain = this._cloudWriteChain
       .catch(() => {})
       .then(async () => {
-        // Skip if a newer save already queued after us.
-        if (gen !== this._saveGen) return;
         const storage = await this._ysdk.getStorage();
-        if (gen !== this._saveGen) return;
-        // Always flush the latest cache, never a stale closure snapshot.
-        const payload = JSON.stringify(this._cache || {});
-        await storage.setItem(SAVE_KEY, payload);
+        if (this._cache == null) {
+          if (storage.removeItem) await storage.removeItem(SAVE_KEY);
+          else await storage.setItem(SAVE_KEY, '');
+          return;
+        }
+        await storage.setItem(SAVE_KEY, JSON.stringify(this._cache));
       })
       .catch((err) => console.warn('[PlatformSDK] yandex save failed', err));
   },
 
   load() {
     if (this._cache) return { ...this._cache };
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      this._cache = JSON.parse(raw);
-      return { ...this._cache };
-    } catch (err) {
-      console.warn('[PlatformSDK] load failed', err);
-      return null;
-    }
+    const local = this._readLocal();
+    if (!local) return null;
+    this._cache = local;
+    return { ...this._cache };
   },
 
   async loadAsync() {
+    const local = this._cache || this._readLocal();
+    let cloud = null;
     if (this.platform === 'yandex' && this._ysdk?.getStorage) {
       try {
         const storage = await this._ysdk.getStorage();
         const raw = await storage.getItem(SAVE_KEY);
-        if (raw) {
-          const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          this.hydrateLocal(data);
-          return { ...this._cache };
-        }
+        if (raw) cloud = typeof raw === 'string' ? JSON.parse(raw) : raw;
       } catch (err) {
         console.warn('[PlatformSDK] yandex load failed', err);
       }
     }
-    return this.load();
+
+    // Prefer the newer blob so a stale cloud write cannot clobber a fresh restart.
+    const localAt = local?.savedAt || local?.lastLogin || 0;
+    const cloudAt = cloud?.savedAt || cloud?.lastLogin || 0;
+    const chosen = !cloud ? local : !local ? cloud : cloudAt >= localAt ? cloud : local;
+    if (!chosen) return null;
+    this.hydrateLocal(chosen);
+    // If local won, push it to cloud so the next boot stays consistent.
+    if (chosen === local && cloud && localAt > cloudAt) this._enqueueCloudWrite();
+    return { ...this._cache };
   },
 
   clearSave() {
-    this._cache = null;
-    this._saveGen += 1;
-    try {
-      localStorage.removeItem(SAVE_KEY);
-    } catch (_) {}
-    if (this.platform === 'yandex' && this._ysdk?.getStorage) {
-      const gen = this._saveGen;
-      this._cloudWriteChain = this._cloudWriteChain
-        .catch(() => {})
-        .then(async () => {
-          if (gen !== this._saveGen) return;
-          const s = await this._ysdk.getStorage();
-          if (gen !== this._saveGen) return;
-          if (s.removeItem) await s.removeItem(SAVE_KEY);
-          else await s.setItem(SAVE_KEY, '');
-        })
-        .catch(() => {});
-    }
+    this.hydrateLocal(null);
+    this._enqueueCloudWrite();
   },
 };
 
