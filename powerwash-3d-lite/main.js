@@ -68,6 +68,7 @@ class PowerWashGame {
     this._claimingQuest = false;
     this._retentionOffer = null;
     this._retentionShown = false;
+    this._retentionAwaitingResume = false;
 
     this.playing = false;
     this.paused = false;
@@ -368,6 +369,7 @@ class PowerWashGame {
     this.paused = true;
     this._setSpray(false);
     this.ui.closeShop();
+    this.ui.hideLevelUp();
     this.ui.showPause();
     this.audio.playClick();
   }
@@ -377,8 +379,11 @@ class PowerWashGame {
     this.paused = false;
     this.ui.hidePause();
     this.audio.playClick();
-    // Re-offer retention if the delayed show was aborted by pause.
-    this._maybeShowRetention();
+    // Only reschedule if pause aborted the delayed show — not after a soft dismiss.
+    if (this._retentionAwaitingResume) {
+      this._retentionAwaitingResume = false;
+      this._maybeShowRetention();
+    }
   }
 
   returnToMenu() {
@@ -388,7 +393,9 @@ class PowerWashGame {
     this._setSpray(false);
     this._clearCrate();
     this.goldMulUntil = 0;
+    this._retentionAwaitingResume = false;
     this.ui.hidePause();
+    this.ui.hideLevelUp();
     // Soft-close bonus UI without burning lastDailyClaim (start overlay is click-through).
     this.ui.hideBonus(false);
     if (this._retentionOffer) {
@@ -629,12 +636,18 @@ class PowerWashGame {
   _maybeShowRetention() {
     if (this._retentionShown || !this._retentionOffer) return;
     this._retentionShown = true;
+    this._retentionAwaitingResume = false;
     const bonus = this._retentionOffer;
     this._delay(500, () => {
       if (this._disposed) return;
-      // Never open over the start screen; if paused, resumeGame will re-call.
-      if (!this.playing || this.paused) {
+      // Never open over the start screen; if paused, flag resume to retry once.
+      if (!this.playing) {
         this._retentionShown = false;
+        return;
+      }
+      if (this.paused) {
+        this._retentionShown = false;
+        this._retentionAwaitingResume = true;
         return;
       }
       this._pendingRetentionMark = () => {
@@ -650,6 +663,7 @@ class PowerWashGame {
   }
 
   claimBonus(amount) {
+    this._retentionAwaitingResume = false;
     if (this._pendingRetentionMark) {
       this._pendingRetentionMark();
       this._pendingRetentionMark = null;
@@ -666,13 +680,14 @@ class PowerWashGame {
   }
 
   dismissBonus() {
-    // Soft dismiss: do NOT burn lastDailyClaim. Player can claim on the next Play.
+    // Soft dismiss: keep daily claimable after Menu→Play, but not on Pause→Resume.
     this._pendingRetentionMark = null;
+    this._retentionAwaitingResume = false;
+    this._retentionShown = true;
     this.save.lastVisit = Date.now();
     if (this._retentionOffer?.type === 'offline') {
       this._retentionOffer = null;
     }
-    this._retentionShown = false;
     this.persist(false);
   }
 
