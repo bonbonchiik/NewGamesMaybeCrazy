@@ -325,7 +325,8 @@ button, input, textarea {
   background: rgba(3, 12, 18, 0.42);
   display: grid;
   place-items: center;
-  z-index: 50;
+  /* Below start/pause overlays (z-index 40) so Esc pause stays reachable. */
+  z-index: 30;
   padding: 16px;
   animation: fadeIn 180ms ease;
 }

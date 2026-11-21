@@ -367,6 +367,7 @@ class PowerWashGame {
     if (!this.playing || this.paused) return;
     this.paused = true;
     this._setSpray(false);
+    this.ui.closeShop();
     this.ui.showPause();
     this.audio.playClick();
   }
@@ -376,6 +377,8 @@ class PowerWashGame {
     this.paused = false;
     this.ui.hidePause();
     this.audio.playClick();
+    // Re-offer retention if the delayed show was aborted by pause.
+    this._maybeShowRetention();
   }
 
   returnToMenu() {
@@ -627,18 +630,17 @@ class PowerWashGame {
     if (this._retentionShown || !this._retentionOffer) return;
     this._retentionShown = true;
     const bonus = this._retentionOffer;
-    this._pendingRetentionMark = () => {
-      bonus.mark();
-      this._retentionOffer = null;
-    };
     this._delay(500, () => {
       if (this._disposed) return;
-      // Never open the modal over the start screen (click-through backdrop would steal taps).
+      // Never open over the start screen; if paused, resumeGame will re-call.
       if (!this.playing || this.paused) {
         this._retentionShown = false;
-        this._pendingRetentionMark = null;
         return;
       }
+      this._pendingRetentionMark = () => {
+        bonus.mark();
+        this._retentionOffer = null;
+      };
       this.ui.showBonus({
         title: bonus.title,
         sub: bonus.sub,
