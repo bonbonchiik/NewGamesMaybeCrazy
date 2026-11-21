@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1c24" />
+  <title>PowerWash 3D Lite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="start-screen" class="overlay-screen">
+      <div class="start-card">
+        <div class="start-brand">PowerWash 3D Lite</div>
+        <p class="start-tag">Медитативная мойка · 16 объектов · квесты и события</p>
+        <button id="play-btn" type="button" class="play-btn">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество">
+            <button type="button" class="q-btn" data-q="low">Низкое</button>
+            <button type="button" class="q-btn active" data-q="high">Высокое</button>
+          </div>
+        </div>
+        <div class="controls-hint">
+          <div>ЛКМ / 💦 — струя</div>
+          <div>ПКМ / Shift — камера</div>
+          <div>Выполняй задания справа и лови бонусы</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="overlay-screen hidden" aria-hidden="true">
+      <div class="start-card pause-card">
+        <div class="start-brand">Пауза</div>
+        <button id="resume-btn" type="button" class="play-btn play-btn-sm">Продолжить</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество">
+            <button type="button" class="q-btn pause-q" data-q="low">Низкое</button>
+            <button type="button" class="q-btn pause-q active" data-q="high">Высокое</button>
+          </div>
+        </div>
+        <button id="to-menu-btn" type="button" class="panel-btn menu-return">В меню</button>
+      </div>
+    </div>
+
+    <div id="hud" class="hud-hidden" aria-live="polite">
+      <div class="hud-top">
+        <div class="brand-block">
+          <div class="brand">PowerWash 3D Lite</div>
+          <div class="xp-wrap">
+            <div class="xp-label">Ур. <span id="level-value">1</span></div>
+            <div class="xp-bar" id="xp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="xp-fill" id="xp-fill"></div>
+            </div>
+          </div>
+          <div class="object-chip" id="object-stat"><span id="object-name">—</span></div>
+        </div>
+        <div class="hud-stats">
+          <div class="stat money-stat" id="money-stat">$ <span id="money-value">0</span></div>
+          <button id="pause-btn" type="button" class="icon-round" aria-label="Пауза" title="Пауза">⏸</button>
+          <button id="mute-btn" type="button" class="icon-round" aria-label="Звук" title="Звук">🔊</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-label">Очистка <span id="clean-percent">0</span>%</div>
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="event-banner" class="event-banner hidden" aria-hidden="true">
+      <span id="event-banner-text">Событие!</span>
+    </div>
+
+    <div id="quest-card" class="quest-card hud-hidden" aria-live="polite">
+      <div class="quest-eyebrow">Задание</div>
+      <div class="quest-text" id="quest-text">—</div>
+      <div class="quest-progress" id="quest-progress">0 / 1</div>
+      <div class="quest-reward hidden" id="quest-reward">
+        <button type="button" id="quest-claim" class="quest-claim-btn">Забрать</button>
+        <button type="button" id="quest-claim-x2" class="quest-claim-btn quest-x2">🎬 x2</button>
+      </div>
+    </div>
+
+    <div id="onboarding" class="onboarding hidden" aria-hidden="true">
+      <div class="onboard-card">
+        <div class="onboard-arrow">⬇</div>
+        <div class="onboard-text">Зажми кнопку мойки и води по грязи</div>
+      </div>
+    </div>
+
+    <button id="spray-btn" type="button" class="hud-hidden" aria-label="Мойка">💦</button>
+
+    <div class="side-panel hud-hidden" id="side-panel">
+      <button id="shop-btn" type="button" class="panel-btn">🛒 Магазин</button>
+      <button id="turbo-btn" type="button" class="panel-btn ad-btn">🎬 Турбо 60с</button>
+      <button id="finish-btn" type="button" class="panel-btn ad-btn">🎬 Дочистка 10%</button>
+    </div>
+
+    <div id="float-layer" class="float-layer" aria-hidden="true"></div>
+    <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+    <div id="shop-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Магазин</h2>
+          <button id="shop-close" type="button" class="icon-btn" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="modal-sub">Улучшай керхер за заработанные деньги</p>
+        <div class="shop-list" id="shop-list"></div>
+      </div>
+    </div>
+
+    <div id="bonus-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card bonus-card">
+        <div class="modal-head">
+          <h2 id="bonus-title">Ежедневный бонус</h2>
+          <button id="bonus-close" type="button" class="icon-btn" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="modal-sub" id="bonus-sub">С возвращением! Забери награду за вход.</p>
+        <div class="bonus-amount" id="bonus-amount">+$50</div>
+        <div class="bonus-actions">
+          <button id="bonus-claim" type="button" class="buy-btn">Забрать</button>
+          <button id="bonus-claim-x2" type="button" class="buy-btn ad-claim">🎬 Забрать x2</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="levelup-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card bonus-card">
+        <div class="complete-title">Новый уровень!</div>
+        <div class="bonus-amount" id="levelup-amount">+$40</div>
+        <p class="modal-sub" id="levelup-sub">Открыт новый тир объектов</p>
+        <button id="levelup-ok" type="button" class="buy-btn">Отлично</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div id="complete-banner" class="complete-banner hidden" aria-hidden="true">
+      <div class="complete-title">Объект чист!</div>
+      <div class="complete-sub" id="complete-sub">Следующий объект через мгновение…</div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
