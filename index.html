@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Container Auction & Unbox 3D — симулятор открытия контейнеров и аукционов" />
+  <title>Container Auction & Unbox 3D</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Exo+2:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body class="no-select">
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <div class="start-overlay" id="start-overlay">
+      <div class="start-panel">
+        <div class="start-brand">
+          <span class="brand-mark brand-mark-lg">CA</span>
+          <h1>Container Auction</h1>
+          <p>Unbox 3D · Storage Sim</p>
+        </div>
+        <button class="btn btn-play" id="btn-play" type="button">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" id="quality-toggle">
+            <button type="button" data-q="low" class="btn btn-secondary btn-mini">Низкое</button>
+            <button type="button" data-q="high" class="btn btn-primary btn-mini active">Высокое</button>
+          </div>
+        </div>
+        <div class="start-help">
+          <p><strong>Как играть</strong></p>
+          <p>1. Купи контейнер слева · 2. Забери лут · 3. Ставь на полки для дохода · 4. Качай удачу и склад</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="pause-overlay" id="pause-overlay" hidden>
+      <div class="start-panel pause-panel">
+        <h2>Пауза</h2>
+        <button class="btn btn-play" id="btn-resume" type="button">Продолжить</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" id="quality-toggle-pause">
+            <button type="button" data-q="low" class="btn btn-secondary btn-mini">Низкое</button>
+            <button type="button" data-q="high" class="btn btn-primary btn-mini">Высокое</button>
+          </div>
+        </div>
+        <button class="btn btn-ghost" id="btn-to-menu" type="button">В меню</button>
+      </div>
+    </div>
+
+    <header class="hud-top hud-game" id="hud-game" hidden>
+      <div class="brand">
+        <span class="brand-mark">CA</span>
+        <div>
+          <h1>Container Auction</h1>
+          <p>Unbox 3D · Storage Sim</p>
+        </div>
+      </div>
+      <div class="xp-block" id="xp-block" title="Опыт">
+        <div class="xp-meta">
+          <span>Ур. <strong id="level-value">1</strong></span>
+          <span id="xp-label">0 / 80</span>
+        </div>
+        <div class="xp-bar"><div class="xp-fill" id="xp-fill"></div></div>
+      </div>
+      <div class="stats">
+        <div class="stat" id="stat-money" title="Баланс">
+          <span class="stat-label">Баланс</span>
+          <span class="stat-value" id="money-value">$320</span>
+        </div>
+        <div class="stat" id="stat-income" title="Пассивный доход">
+          <span class="stat-label">Доход / сек</span>
+          <span class="stat-value" id="income-value">$0.00</span>
+        </div>
+        <div class="stat" id="stat-luck" title="Удача">
+          <span class="stat-label">Удача</span>
+          <span class="stat-value" id="luck-value">0</span>
+        </div>
+        <div class="stat" id="stat-storage" title="Склад">
+          <span class="stat-label">Склад</span>
+          <span class="stat-value" id="storage-value">0/8</span>
+        </div>
+      </div>
+      <button class="btn-mute" id="btn-mute" type="button" title="Звук" aria-pressed="false">♪</button>
+      <button class="btn-pause" id="btn-pause" type="button" title="Пауза">Ⅱ</button>
+    </header>
+
+    <div class="event-banner" id="event-banner" hidden></div>
+
+    <div class="onboard-tip" id="onboard-tip" hidden>
+      <div class="onboard-arrow" aria-hidden="true">👈</div>
+      <p>Нажми на <strong>Ржавый контейнер</strong>, чтобы открыть первый лут</p>
+    </div>
+
+    <button class="quest-card" id="quest-card" type="button" hidden>
+      <span class="quest-label">Задание</span>
+      <span class="quest-text" id="quest-text">—</span>
+      <span class="quest-progress" id="quest-progress">0 / 1</span>
+      <span class="quest-reward" id="quest-reward"></span>
+    </button>
+
+    <aside class="panel panel-left hud-game" id="shop-panel" hidden>
+      <h2>Контейнеры</h2>
+      <p class="hint" id="hangar-label">Локация: Док №1</p>
+      <div class="container-list" id="container-list"></div>
+      <div class="panel-section">
+        <h3>Награды</h3>
+        <button class="btn btn-ad" id="btn-free-epic" type="button">
+          ▶ Реклама · Бесплатный Эпик
+        </button>
+        <button class="btn btn-ad" id="btn-double-sell" type="button">
+          ▶ Реклама · x2 к продаже
+        </button>
+      </div>
+    </aside>
+
+    <aside class="panel panel-right hud-game" id="inventory-panel" hidden>
+      <h2>Инвентарь</h2>
+      <div class="inv-actions">
+        <button class="btn btn-secondary" id="btn-sell-dupes" type="button">Продать дубликаты</button>
+        <button class="btn btn-danger" id="btn-sell-all" type="button">Продать всё</button>
+      </div>
+      <div class="inventory-grid" id="inventory-grid"></div>
+      <div class="panel-section">
+        <h3>Прокачка</h3>
+        <button class="btn btn-upgrade" id="btn-upgrade-luck" type="button">
+          Удача <span id="luck-cost">$160</span>
+        </button>
+        <button class="btn btn-upgrade" id="btn-upgrade-capacity" type="button">
+          Вместимость <span id="capacity-cost">$140</span>
+        </button>
+      </div>
+      <div class="panel-section">
+        <h3>Колесо фортуны</h3>
+        <button class="btn btn-wheel" id="btn-wheel" type="button">Крутить · $150</button>
+        <p class="hint" id="wheel-hint">Раз в 30 сек бесплатный спин</p>
+      </div>
+    </aside>
+
+    <div class="reveal-overlay" id="reveal-overlay" hidden>
+      <div class="reveal-card" id="reveal-card">
+        <p class="reveal-rarity" id="reveal-rarity">RARE</p>
+        <h2 id="reveal-name">Item</h2>
+        <p class="reveal-value" id="reveal-value">$0</p>
+        <div class="reveal-actions">
+          <button class="btn btn-primary" id="btn-keep" type="button">На полку</button>
+          <button class="btn btn-secondary" id="btn-sell-one" type="button">Продать</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wheel-overlay" id="wheel-overlay" hidden>
+      <div class="wheel-modal">
+        <h2>Колесо фортуны</h2>
+        <canvas id="wheel-canvas" width="320" height="320"></canvas>
+        <p id="wheel-result"></p>
+        <button class="btn btn-primary" id="btn-wheel-close" type="button">Закрыть</button>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="offline-overlay" hidden>
+      <div class="modal-card">
+        <h2>Оффлайн-доход</h2>
+        <p class="modal-lead">Пока вас не было, склад заработал</p>
+        <p class="modal-amount" id="offline-amount">$0</p>
+        <div class="reveal-actions">
+          <button class="btn btn-primary" id="btn-offline-claim" type="button">Забрать</button>
+          <button class="btn btn-ad" id="btn-offline-x2" type="button">Забрать x2 ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="daily-overlay" hidden>
+      <div class="modal-card">
+        <h2>Ежедневный бонус</h2>
+        <p class="modal-lead">С возвращением! Заберите награду дня</p>
+        <p class="modal-amount" id="daily-amount">$180</p>
+        <div class="reveal-actions">
+          <button class="btn btn-primary" id="btn-daily-claim" type="button">Забрать</button>
+          <button class="btn btn-ad" id="btn-daily-x2" type="button">Забрать x2 ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="levelup-overlay" hidden>
+      <div class="modal-card">
+        <h2>Новый уровень!</h2>
+        <p class="modal-lead" id="levelup-text">Уровень 2</p>
+        <p class="modal-amount" id="levelup-reward">+$0</p>
+        <button class="btn btn-primary" id="btn-levelup-ok" type="button">Круто!</button>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack"></div>
+
+    <footer class="hud-bottom hud-game" id="hud-bottom" hidden>
+      <p id="status-line">Выбери контейнер и открой лут</p>
+      <button class="btn btn-ghost" id="btn-reset" type="button">Сброс сейва</button>
+    </footer>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
