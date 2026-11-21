@@ -500,16 +500,16 @@ export class PlaneController {
     const root = new THREE.Group();
     const bodyMat = new THREE.MeshStandardMaterial({
       color: def.color,
-      roughness: 0.45,
-      metalness: 0.25,
+      roughness: 0.38,
+      metalness: 0.22,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accent,
-      roughness: 0.4,
-      metalness: 0.3,
+      roughness: 0.32,
+      metalness: 0.35,
     });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x222830, roughness: 0.55, metalness: 0.4 });
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xc0c8d0, roughness: 0.25, metalness: 0.85 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c222c, roughness: 0.5, metalness: 0.45 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d6de, roughness: 0.22, metalness: 0.9 });
 
     const fuselage = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 2.2, 4, 10), bodyMat);
     fuselage.rotation.x = Math.PI / 2;

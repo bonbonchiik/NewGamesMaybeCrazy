@@ -106,9 +106,11 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
 let world = null;
 let plane = null;
@@ -193,9 +195,12 @@ async function boot() {
   eventTimer = nextEventDelay();
 
   bindInput();
-  maybeShowRetention();
-  // Persist after retention read so lastVisit from the previous session is intact.
-  persist({ updateVisit: true });
+  // Keep splash clean: retention modal waits until Play.
+  // Snapshot lastVisit before any later persist stamps "now".
+  save._bootLastVisit = save.lastVisit || Date.now();
+  persist({ updateVisit: false });
+
+  document.getElementById('game-root')?.classList.add('boot-splash');
 
   lastT = performance.now();
   raf = requestAnimationFrame(frame);
@@ -229,7 +234,7 @@ function maybeShowRetention() {
   const now = Date.now();
   const dayMs = 86400000;
   const lastDaily = save.lastDaily || 0;
-  const lastVisit = save.lastVisit || now;
+  const lastVisit = save._bootLastVisit || save.lastVisit || now;
   const awayMs = Math.max(0, now - lastVisit);
 
   // Daily bonus once per calendar-ish day
@@ -266,6 +271,9 @@ function beginGameplay() {
   paused = false;
   userPaused = false;
   menuOrbit = false;
+  camera.fov = 55;
+  camera.updateProjectionMatrix();
+  document.getElementById('game-root')?.classList.remove('boot-splash');
   PlatformSDK.gameplayStart();
   audio.unlock();
 
@@ -285,10 +293,13 @@ function beginGameplay() {
 
 function startGame() {
   audio.unlock();
-  // If a retention modal is up, wait until it is claimed before sim starts.
-  if (ui.isBonusOpen()) {
+  document.getElementById('game-root')?.classList.remove('boot-splash');
+  // Show daily/offline after splash dismiss, then wait for claim if needed.
+  const hasBonus = maybeShowRetention();
+  if (hasBonus || ui.isBonusOpen()) {
     pendingStart = true;
     paused = true;
+    menuOrbit = true; // keep scenic orbit under the bonus card
     return;
   }
   beginGameplay();
@@ -308,12 +319,23 @@ function createArrow() {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffc14a,
     emissive: 0xff8a00,
-    emissiveIntensity: 0.55,
-    roughness: 0.4,
+    emissiveIntensity: 0.75,
+    roughness: 0.3,
+    metalness: 0.2,
   });
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.4, 5), mat);
-  body.rotation.x = Math.PI / 2;
-  g.add(body);
+  // Flat chevron pointer — reads as a direction, not an "!"
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 3), mat);
+  tip.rotation.x = Math.PI / 2;
+  tip.position.z = -0.35;
+  g.add(tip);
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.18), mat);
+  wingL.position.set(-0.28, 0, 0.15);
+  wingL.rotation.y = 0.55;
+  g.add(wingL);
+  const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.18), mat);
+  wingR.position.set(0.28, 0, 0.15);
+  wingR.rotation.y = -0.55;
+  g.add(wingR);
   g.visible = false;
   return g;
 }
@@ -801,12 +823,14 @@ function updateEvents(dt) {
 }
 
 function updateMenuCamera(dt) {
-  menuAngle += dt * 0.18;
+  menuAngle += dt * 0.12;
   const r = 95;
   const focus = world?.islands?.[0]?.position || new THREE.Vector3();
+  camera.fov += (48 - camera.fov) * Math.min(1, dt * 3);
+  camera.updateProjectionMatrix();
   camera.position.set(
     focus.x + Math.cos(menuAngle) * r,
-    38 + Math.sin(menuAngle * 0.7) * 8,
+    34 + Math.sin(menuAngle * 0.55) * 6,
     focus.z + Math.sin(menuAngle) * r,
   );
   camera.lookAt(focus.x, 6, focus.z);
@@ -993,9 +1017,10 @@ function updateArrow() {
   const target = world.getPadWorld(targetIsland);
   arrow.visible = true;
   arrow.position.copy(plane.group.position);
-  arrow.position.y += 3.2;
-  arrow.lookAt(target);
-  arrow.rotateX(Math.PI / 2);
+  arrow.position.y += 3.4;
+  const flat = target.clone();
+  flat.y = arrow.position.y;
+  arrow.lookAt(flat);
 }
 
 function frame(now) {
