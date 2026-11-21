@@ -565,15 +565,12 @@ body {
 }
 
 #btn-mute.muted::after {
-  content: "";
-  position: absolute;
+  /* Replace wave arc with a slash; keep all inset edges so the glyph has size */
   inset: 10px;
   width: auto;
   height: auto;
   border: none;
   border-radius: 0;
-  right: auto;
-  top: auto;
   background: linear-gradient(
     135deg,
     transparent 46%,
