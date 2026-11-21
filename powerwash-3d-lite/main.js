@@ -386,6 +386,12 @@ class PowerWashGame {
     this._clearCrate();
     this.goldMulUntil = 0;
     this.ui.hidePause();
+    // Soft-close bonus UI without burning lastDailyClaim (start overlay is click-through).
+    this.ui.hideBonus(false);
+    if (this._retentionOffer) {
+      this._retentionShown = false;
+      this._pendingRetentionMark = null;
+    }
     this.ui.setPlaying(false);
     this.audio.playClick();
     this.persist(false);
@@ -627,6 +633,12 @@ class PowerWashGame {
     };
     this._delay(500, () => {
       if (this._disposed) return;
+      // Never open the modal over the start screen (click-through backdrop would steal taps).
+      if (!this.playing || this.paused) {
+        this._retentionShown = false;
+        this._pendingRetentionMark = null;
+        return;
+      }
       this.ui.showBonus({
         title: bonus.title,
         sub: bonus.sub,
@@ -652,17 +664,13 @@ class PowerWashGame {
   }
 
   dismissBonus() {
-    // Acknowledge the offer so daily/offline does not reappear on the next Play.
-    if (this._pendingRetentionMark) {
-      this._pendingRetentionMark();
-      this._pendingRetentionMark = null;
-    } else {
-      this.save.lastVisit = Date.now();
-      if (this._retentionOffer?.type === 'daily') {
-        this.save.lastDailyClaim = Date.now();
-      }
+    // Soft dismiss: do NOT burn lastDailyClaim. Player can claim on the next Play.
+    this._pendingRetentionMark = null;
+    this.save.lastVisit = Date.now();
+    if (this._retentionOffer?.type === 'offline') {
       this._retentionOffer = null;
     }
+    this._retentionShown = false;
     this.persist(false);
   }
 

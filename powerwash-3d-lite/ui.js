@@ -405,9 +405,7 @@ export class GameUI {
     add(this.els.bonusClaim, 'click', () => this._claimBonus(1));
     add(this.els.bonusClaimX2, 'click', () => this._claimBonus(2));
     add(this.els.bonusClose, 'click', () => this.hideBonus(true));
-    add(this.els.bonusModal, 'click', (e) => {
-      if (e.target === this.els.bonusModal) this.hideBonus(true);
-    });
+    // No backdrop-dismiss: start overlay is click-through and must not eat the daily claim.
     add(this.els.questClaim, 'click', () => {
       if (this.state?.questReady) this.onQuestClaim?.(1);
     });
