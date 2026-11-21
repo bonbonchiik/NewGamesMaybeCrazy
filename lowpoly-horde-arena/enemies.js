@@ -86,12 +86,12 @@ function makeEnemyMesh(type) {
   head.position.y = 1.35;
   head.castShadow = true;
 
-  // eyes
-  const eyeMat = new THREE.MeshBasicMaterial({ color: type.rare ? 0xffe066 : 0xff3333 });
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.06), eyeMat);
+  // eyes — bright read against dusk arena
+  const eyeMat = new THREE.MeshBasicMaterial({ color: type.rare ? 0xffe066 : 0xff4a4a });
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.07), eyeMat);
   const eyeR = eyeL.clone();
-  eyeL.position.set(-0.1, 1.4, 0.2);
-  eyeR.position.set(0.1, 1.4, 0.2);
+  eyeL.position.set(-0.11, 1.4, 0.22);
+  eyeR.position.set(0.11, 1.4, 0.22);
 
   // arms
   const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.18), bodyMat.clone());

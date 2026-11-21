@@ -216,8 +216,8 @@ export class UI {
 
   _updateMuteBtn() {
     if (!this.els.muteBtn) return;
-    this.els.muteBtn.textContent = audio.muted ? 'MUTE' : 'SND';
     this.els.muteBtn.setAttribute('aria-label', audio.muted ? 'Включить звук' : 'Выключить звук');
+    this.els.muteBtn.setAttribute('title', audio.muted ? 'Звук выкл' : 'Звук');
     this.els.muteBtn.classList.toggle('muted', audio.muted);
   }
 
@@ -281,6 +281,7 @@ export class UI {
   }
 
   setFps(n) {
+    if (!this.els.fps || this.els.fps.hidden) return;
     this.els.fps.textContent = `${n} FPS`;
     this.els.fps.classList.toggle('low', n < 50);
   }
