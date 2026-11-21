@@ -421,74 +421,81 @@ class FX {
 class Player {
   constructor(scene) {
     this.group = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe8c39e, roughness: 0.65 });
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x2f9e6a, roughness: 0.7 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe6bf96, roughness: 0.72, metalness: 0.02 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x2a8f68, roughness: 0.78 });
+    const pants = new THREE.MeshStandardMaterial({ color: 0x3a4a58, roughness: 0.88 });
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0xd8a820, roughness: 0.82 });
 
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 4, 8), skin);
-    body.position.y = 0.85;
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.55, 8), pants);
+    legs.position.y = 0.4;
+    legs.castShadow = true;
+    this.group.add(legs);
+
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.48, 4, 10), skin);
+    body.position.y = 0.92;
     body.castShadow = true;
     this.group.add(body);
 
-    const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.4, 8), cloth);
-    shirt.position.y = 0.95;
+    const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.27, 0.42, 10), cloth);
+    shirt.position.y = 0.98;
+    shirt.castShadow = true;
     this.group.add(shirt);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), skin);
-    head.position.y = 1.45;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 12), skin);
+    head.position.y = 1.42;
+    head.castShadow = true;
     this.group.add(head);
 
-    const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.3, 0.14, 10),
-      new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.8 })
-    );
-    hat.position.y = 1.6;
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.13, 12), hatMat);
+    hat.position.y = 1.58;
+    hat.castShadow = true;
     this.group.add(hat);
     const brim = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.38, 0.04, 12),
-      new THREE.MeshStandardMaterial({ color: 0xc4890e })
+      new THREE.CylinderGeometry(0.36, 0.36, 0.035, 14),
+      new THREE.MeshStandardMaterial({ color: 0xc08010, roughness: 0.85 })
     );
-    brim.position.y = 1.54;
+    brim.position.y = 1.52;
     this.group.add(brim);
 
     const pack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.35, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0x6b4f2a, roughness: 0.85 })
+      new THREE.BoxGeometry(0.26, 0.32, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x5a4022, roughness: 0.9 })
     );
-    pack.position.set(0, 1.0, 0.28);
+    pack.position.set(0, 1.0, 0.26);
+    pack.castShadow = true;
     this.group.add(pack);
 
     for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.08, 0.28, 3, 6),
-        skin
-      );
-      arm.position.set(side * 0.38, 1.0, 0);
-      arm.rotation.z = side * 0.25;
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 3, 6), skin);
+      arm.position.set(side * 0.36, 1.02, 0);
+      arm.rotation.z = side * 0.22;
+      arm.castShadow = true;
       this.group.add(arm);
     }
 
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.35, 12),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })
+      new THREE.CircleGeometry(0.32, 16),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
     this.group.add(shadow);
 
     const spear = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.035, 1.4, 6),
-      new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 })
+      new THREE.CylinderGeometry(0.032, 0.032, 1.35, 6),
+      new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.85 })
     );
-    spear.position.set(0.35, 1.0, 0);
+    spear.position.set(0.34, 1.0, 0);
     spear.rotation.z = -0.35;
+    spear.castShadow = true;
     this.group.add(spear);
     this.spear = spear;
 
     const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.07, 0.18, 6),
-      new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.3 })
+      new THREE.ConeGeometry(0.065, 0.16, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd0d6dc, metalness: 0.85, roughness: 0.28 })
     );
-    tip.position.y = 0.75;
+    tip.position.y = 0.72;
     spear.add(tip);
 
     this.group.position.set(0.8, 0, 0.8);
@@ -798,21 +805,21 @@ class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9ad4ef);
-    this.scene.fog = new THREE.Fog(0x9ad4ef, 32, 85);
+    this.scene.background = new THREE.Color(0x8ecae6);
+    this.scene.fog = new THREE.Fog(0x8ecae6, 28, 95);
 
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
     this.camera.position.set(0, 11, 14);
 
-    const hemi = new THREE.HemisphereLight(0xd7f0ff, 0x1a5a6e, 1.05);
+    const hemi = new THREE.HemisphereLight(0xe8f6ff, 0x0d4a5c, 0.95);
     this.scene.add(hemi);
     this._hemi = hemi;
 
-    const sun = new THREE.DirectionalLight(0xfff2d4, 1.35);
-    sun.position.set(18, 28, 10);
+    const sun = new THREE.DirectionalLight(0xfff0c8, 1.55);
+    sun.position.set(16, 26, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 1;
@@ -822,13 +829,19 @@ class Game {
     sun.shadow.camera.top = 25;
     sun.shadow.camera.bottom = -25;
     sun.shadow.bias = -0.00025;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
     this._sun = sun;
 
-    const fill = new THREE.DirectionalLight(0x8ecfff, 0.25);
-    fill.position.set(-12, 8, -10);
+    const fill = new THREE.DirectionalLight(0x7ab8d8, 0.35);
+    fill.position.set(-14, 10, -12);
     this.scene.add(fill);
     this._fill = fill;
+
+    const rim = new THREE.DirectionalLight(0xffd9a0, 0.18);
+    rim.position.set(4, 6, -18);
+    this.scene.add(rim);
+    this._rim = rim;
 
     this.ocean = new Ocean(this.scene, { cellSize: CELL });
     this.raft = new Raft(this.scene, { cellSize: CELL });
@@ -936,7 +949,11 @@ class Game {
       const segs = high ? 80 : 40;
       // keep existing mesh; just tone exposure
     }
-    this.renderer.toneMappingExposure = high ? 1.05 : 0.95;
+    this.renderer.toneMappingExposure = high ? 1.12 : 0.98;
+    if (this.scene?.fog && this.scene.fog.isFog) {
+      this.scene.fog.near = high ? 28 : 22;
+      this.scene.fog.far = high ? 95 : 70;
+    }
   }
 
   _beginPlay() {
