@@ -32,9 +32,31 @@ import {
 } from './meta.js';
 
 const SAVE_KEY = 'carDealerTycoon_v1';
-const SKY = 0x87b7e0;
-const FOG = 0x9ec5e8;
+const SKY = 0xa8d4f0;
+const FOG = 0xc2dcec;
 const UPGRADE_DEFS = buildUpgradeDefs();
+
+function createSkyDome() {
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#3d8fd4');
+  g.addColorStop(0.35, '#7eb8e4');
+  g.addColorStop(0.65, '#b7d8ef');
+  g.addColorStop(1, '#dceaf4');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 8, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(90, 24, 16),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false })
+  );
+  dome.name = 'sky-dome';
+  return dome;
+}
 
 /* -------------------------------------------------------------------------- */
 /* PlatformSDK — single place for ads + persistence (CrazyGames / Yandex)     */
@@ -432,47 +454,55 @@ class CarDealerGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.28;
     this.canvas = canvas;
   }
 
   setupScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(FOG, 28, 72);
+    this.scene.fog = new THREE.Fog(FOG, 38, 95);
+    this.scene.add(createSkyDome());
 
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 120);
-    this.camera.position.set(0, 8, 14);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 160);
+    this.camera.position.set(0, 10, 17);
 
-    this.camOffset = new THREE.Vector3(0, 7.5, 9.5);
+    this.camOffset = new THREE.Vector3(0, 7.6, 11.8);
     this.camLook = new THREE.Vector3();
     this.camShakeOffset = new THREE.Vector3();
   }
 
   setupLights() {
-    const hemi = new THREE.HemisphereLight(0xd7ecff, 0x4a5c38, 1.05);
+    const hemi = new THREE.HemisphereLight(0xe8f4ff, 0x5a7a48, 0.95);
     this.scene.add(hemi);
 
-    const amb = new THREE.AmbientLight(0xffffff, 0.38);
+    const amb = new THREE.AmbientLight(0xffffff, 0.42);
     this.scene.add(amb);
 
-    const sun = new THREE.DirectionalLight(0xfff2d6, 1.35);
-    sun.position.set(12, 22, 8);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 1.25);
+    sun.position.set(16, 28, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 60;
-    sun.shadow.camera.left = -22;
-    sun.shadow.camera.right = 22;
-    sun.shadow.camera.top = 22;
-    sun.shadow.camera.bottom = -22;
-    sun.shadow.bias = -0.00025;
-    sun.shadow.normalBias = 0.03;
+    sun.shadow.camera.far = 70;
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.04;
+    sun.shadow.radius = 3.5;
     this.scene.add(sun);
     this.sun = sun;
 
-    const fill = new THREE.DirectionalLight(0x89b4ff, 0.25);
-    fill.position.set(-10, 8, -12);
+    const fill = new THREE.DirectionalLight(0xb8d4ff, 0.45);
+    fill.position.set(-14, 12, -16);
     this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffe0b8, 0.22);
+    rim.position.set(0, 8, 20);
+    this.scene.add(rim);
   }
 
   setupPlayer() {
