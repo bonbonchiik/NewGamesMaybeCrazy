@@ -49,45 +49,65 @@ export class Ocean {
   }
 
   _buildWater() {
-    const geo = new THREE.PlaneGeometry(120, 120, 80, 80);
+    const geo = new THREE.PlaneGeometry(140, 140, 96, 96);
     geo.rotateX(-Math.PI / 2);
 
     this.waterMaterial = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uColorDeep: { value: new THREE.Color(0x1a7aa0) },
-        uColorShallow: { value: new THREE.Color(0x4ec4e8) },
-        uFoam: { value: new THREE.Color(0xe8f7ff) },
+        uColorDeep: { value: new THREE.Color(0x0d5a78) },
+        uColorMid: { value: new THREE.Color(0x1a8fb0) },
+        uColorShallow: { value: new THREE.Color(0x5ec8e0) },
+        uFoam: { value: new THREE.Color(0xf2fbff) },
+        uSpecular: { value: new THREE.Color(0xffffff) },
       },
       vertexShader: `
         uniform float uTime;
         varying float vElevation;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float w1 = sin(pos.x * 0.18 + uTime * 1.4) * 0.28;
-          float w2 = cos(pos.z * 0.22 + uTime * 1.1) * 0.22;
-          float w3 = sin((pos.x + pos.z) * 0.12 + uTime * 0.8) * 0.14;
-          pos.y += w1 + w2 + w3;
+          float w1 = sin(pos.x * 0.16 + uTime * 1.25) * 0.26;
+          float w2 = cos(pos.z * 0.2 + uTime * 0.95) * 0.2;
+          float w3 = sin((pos.x + pos.z) * 0.11 + uTime * 0.72) * 0.14;
+          float w4 = sin(pos.x * 0.42 - pos.z * 0.28 + uTime * 1.8) * 0.06;
+          pos.y += w1 + w2 + w3 + w4;
           vElevation = pos.y;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+          vec4 world = modelMatrix * vec4(pos, 1.0);
+          vWorldPos = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
         }
       `,
       fragmentShader: `
         uniform vec3 uColorDeep;
+        uniform vec3 uColorMid;
         uniform vec3 uColorShallow;
         uniform vec3 uFoam;
+        uniform vec3 uSpecular;
+        uniform float uTime;
         varying float vElevation;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
         void main() {
-          float mixF = smoothstep(-0.3, 0.4, vElevation);
-          vec3 col = mix(uColorDeep, uColorShallow, mixF);
-          float foam = smoothstep(0.22, 0.45, vElevation);
-          col = mix(col, uFoam, foam * 0.45);
+          float h = vElevation;
+          float mixA = smoothstep(-0.35, 0.08, h);
+          float mixB = smoothstep(0.08, 0.36, h);
+          vec3 col = mix(uColorDeep, uColorMid, mixA);
+          col = mix(col, uColorShallow, mixB);
+          // Soft crest foam from elevation only (no high-freq grid)
+          float foam = smoothstep(0.18, 0.4, h);
+          col = mix(col, uFoam, foam * 0.38);
+          // Gentle distance darkening toward horizon
           float dist = length(vUv - vec2(0.5));
-          col = mix(col, uColorDeep * 0.85, smoothstep(0.35, 0.7, dist) * 0.35);
-          gl_FragColor = vec4(col, 0.94);
+          col = mix(col, uColorDeep * 0.82, smoothstep(0.28, 0.7, dist) * 0.38);
+          // Broad, low-frequency sheen (not speckled)
+          float sheen = sin(vWorldPos.x * 0.08 + vWorldPos.z * 0.06 + uTime * 0.35) * 0.5 + 0.5;
+          sheen = smoothstep(0.55, 0.95, sheen) * (1.0 - dist);
+          col += uSpecular * sheen * 0.06;
+          float alpha = mix(0.93, 0.98, mixB);
+          gl_FragColor = vec4(col, alpha);
         }
       `,
       transparent: true,
@@ -100,36 +120,52 @@ export class Ocean {
     this.scene.add(this.water);
 
     const under = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140),
-      new THREE.MeshStandardMaterial({ color: 0x06364d, roughness: 0.9, metalness: 0.1 })
+      new THREE.PlaneGeometry(160, 160),
+      new THREE.MeshStandardMaterial({ color: 0x042838, roughness: 0.95, metalness: 0.05 })
     );
     under.rotation.x = -Math.PI / 2;
-    under.position.y = -1.2;
+    under.position.y = -1.35;
     this.scene.add(under);
     this._under = under;
   }
 
   _buildSkyBand() {
     const mist = new THREE.Mesh(
-      new THREE.PlaneGeometry(160, 28),
+      new THREE.PlaneGeometry(180, 36),
       new THREE.MeshBasicMaterial({
-        color: 0xb8dff0,
+        color: 0xc5e8f6,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    mist.position.set(0, 4, -55);
+    mist.position.set(0, 5, -62);
     this.scene.add(mist);
     this._mist = mist;
+
+    // Soft horizon glow disc
+    const glow = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe2a8,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    glow.position.set(-22, 10, -70);
+    this.scene.add(glow);
+    this._sunGlow = glow;
   }
 
   waveHeight(x, z, t = this.time) {
     return (
-      Math.sin(x * 0.18 + t * 1.4) * 0.28 +
-      Math.cos(z * 0.22 + t * 1.1) * 0.22 +
-      Math.sin((x + z) * 0.12 + t * 0.8) * 0.14 -
+      Math.sin(x * 0.16 + t * 1.25) * 0.26 +
+      Math.cos(z * 0.2 + t * 0.95) * 0.2 +
+      Math.sin((x + z) * 0.11 + t * 0.72) * 0.14 +
+      Math.sin(x * 0.42 - z * 0.28 + t * 1.8) * 0.06 -
       0.15
     );
   }
@@ -546,6 +582,11 @@ export class Ocean {
       this.scene.remove(this._mist);
       this._mist.geometry.dispose();
       this._mist.material.dispose();
+    }
+    if (this._sunGlow) {
+      this.scene.remove(this._sunGlow);
+      this._sunGlow.geometry.dispose();
+      this._sunGlow.material.dispose();
     }
   }
 }

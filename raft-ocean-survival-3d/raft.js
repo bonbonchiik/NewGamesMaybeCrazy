@@ -20,23 +20,23 @@ export class Raft {
     this._animT = 0;
 
     this._matWood = new THREE.MeshStandardMaterial({
-      color: 0xc4a574,
-      roughness: 0.82,
-      metalness: 0.05,
+      color: 0xc9aa72,
+      roughness: 0.78,
+      metalness: 0.04,
     });
     this._matWoodDark = new THREE.MeshStandardMaterial({
-      color: 0x8b6914,
-      roughness: 0.9,
+      color: 0x7a5820,
+      roughness: 0.88,
     });
     this._matDamaged = new THREE.MeshStandardMaterial({
-      color: 0x6b3a2a,
+      color: 0x5a3224,
       roughness: 0.95,
     });
-    this._matRope = new THREE.MeshStandardMaterial({ color: 0x6b4f2a, roughness: 0.95 });
+    this._matRope = new THREE.MeshStandardMaterial({ color: 0x624820, roughness: 0.95 });
     this._matMetal = new THREE.MeshStandardMaterial({
-      color: 0x7a8490,
-      metalness: 0.7,
-      roughness: 0.35,
+      color: 0x8a949e,
+      metalness: 0.72,
+      roughness: 0.32,
     });
 
     this._initStarter();

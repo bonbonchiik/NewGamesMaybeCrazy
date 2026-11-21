@@ -7,6 +7,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Raft Ocean Survival 3D</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -53,15 +55,15 @@
             </div>
           </div>
           <div id="resources" class="panel">
-            <div class="res" data-res="wood" title="Дерево"><span class="ico">🪵</span><span class="val" id="res-wood">0</span></div>
-            <div class="res" data-res="plastic" title="Пластик"><span class="ico">🧴</span><span class="val" id="res-plastic">0</span></div>
-            <div class="res" data-res="scrap" title="Металлолом"><span class="ico">⚙️</span><span class="val" id="res-scrap">0</span></div>
-            <div class="res" data-res="metal" title="Металл"><span class="ico">🔩</span><span class="val" id="res-metal">0</span></div>
+            <div class="res" data-res="wood" title="Дерево"><span class="ico ico-wood"></span><span class="val" id="res-wood">0</span></div>
+            <div class="res" data-res="plastic" title="Пластик"><span class="ico ico-plastic"></span><span class="val" id="res-plastic">0</span></div>
+            <div class="res" data-res="scrap" title="Металлолом"><span class="ico ico-scrap"></span><span class="val" id="res-scrap">0</span></div>
+            <div class="res" data-res="metal" title="Металл"><span class="ico ico-metal"></span><span class="val" id="res-metal">0</span></div>
           </div>
         </div>
         <div id="top-actions">
-          <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук" title="Звук">🔊</button>
-          <button type="button" id="btn-pause" class="icon-btn" aria-label="Пауза" title="Пауза">⏸</button>
+          <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук" title="Звук"></button>
+          <button type="button" id="btn-pause" class="icon-btn" aria-label="Пауза" title="Пауза"></button>
         </div>
       </div>
 
@@ -88,7 +90,7 @@
       <div id="onboarding" class="hidden">
         <div class="hint-card">
           <div class="hint-arrow">↓</div>
-          <p id="hint-text">Брось крюк по мусору — зажми ЛКМ / кнопку Крюк</p>
+          <p id="hint-text">Брось крюк по мусору — ЛКМ или кнопку Крюк</p>
         </div>
       </div>
 
@@ -99,8 +101,8 @@
           <div id="joystick-base"><div id="joystick-knob"></div></div>
         </div>
         <div id="action-btns">
-          <button type="button" id="btn-hook" class="action-btn">🎣 Крюк</button>
-          <button type="button" id="btn-spear" class="action-btn alt">🗡️ Копьё</button>
+          <button type="button" id="btn-hook" class="action-btn">Крюк</button>
+          <button type="button" id="btn-spear" class="action-btn alt">Копьё</button>
         </div>
       </div>
 

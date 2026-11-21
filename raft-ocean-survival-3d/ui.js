@@ -1,6 +1,17 @@
 import { BUILD_DEFS, BUILD_COSTS } from './meta.js';
 
-const RES_ICONS = { wood: '🪵', plastic: '🧴', scrap: '⚙️', metal: '🔩' };
+const RES_ICO_CLASS = {
+  wood: 'ico-wood',
+  plastic: 'ico-plastic',
+  scrap: 'ico-scrap',
+  metal: 'ico-metal',
+};
+
+function resChip(type, amount, label = '') {
+  const cls = RES_ICO_CLASS[type] || 'ico-scrap';
+  const text = label ? ` ${label}` : '';
+  return `<span class="res-chip"><span class="ico ${cls}"></span><span>${amount}${text}</span></span>`;
+}
 
 /**
  * HUD, modals, joystick, onboarding, start menu, quests.
@@ -101,7 +112,7 @@ export class UI {
       btn.dataset.build = type;
       btn.title = def.label;
       btn.innerHTML = `
-        <span class="b-ico">${def.icon}</span>
+        <span class="b-ico ${def.iconClass || ''}"></span>
         <span class="b-name">${def.label}</span>
         <span class="b-cost" id="cost-${type}"></span>
         <span class="b-lock hidden">Ур.${def.unlockLevel}</span>
@@ -266,8 +277,8 @@ export class UI {
   updateBuildUnlocks(level) {
     const format = (cost) =>
       Object.entries(cost)
-        .map(([k, v]) => `${v}${RES_ICONS[k] || k}`)
-        .join(' ');
+        .map(([k, v]) => resChip(k, v))
+        .join('');
     this.root.querySelectorAll('.build-btn').forEach((btn) => {
       const type = btn.dataset.build;
       const def = BUILD_DEFS[type];
@@ -275,7 +286,7 @@ export class UI {
       btn.classList.toggle('locked', !unlocked);
       const costEl = btn.querySelector('.b-cost');
       const lockEl = btn.querySelector('.b-lock');
-      if (costEl) costEl.textContent = format(BUILD_COSTS[type]);
+      if (costEl) costEl.innerHTML = format(BUILD_COSTS[type]);
       if (lockEl) {
         lockEl.classList.toggle('hidden', unlocked);
         lockEl.textContent = `Ур.${def.unlockLevel}`;
@@ -343,7 +354,10 @@ export class UI {
   }
 
   setMute(muted) {
-    if (this.els.btnMute) this.els.btnMute.textContent = muted ? '🔇' : '🔊';
+    if (this.els.btnMute) {
+      this.els.btnMute.classList.toggle('muted', !!muted);
+      this.els.btnMute.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+    }
   }
 
   setAlert(show, text = 'Акула атакует плот!') {
@@ -394,7 +408,7 @@ export class UI {
       for (const r of rewards) {
         const chip = document.createElement('div');
         chip.className = 'reward-chip';
-        chip.textContent = `${r.amount}${RES_ICONS[r.type] || ''} ${r.label || r.type}`;
+        chip.innerHTML = resChip(r.type, r.amount, r.label || r.type);
         this.els.modalRewards.appendChild(chip);
       }
     } else {
