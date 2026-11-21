@@ -632,6 +632,8 @@ button, input, textarea {
 #pause-screen {
   place-items: center;
   background: rgba(4, 14, 20, 0.58);
+  /* Block HUD/shop/turbo while paused (start screen keeps pointer-events: none). */
+  pointer-events: auto;
 }
 
 .overlay-screen.hidden {

@@ -66,6 +66,8 @@ class PowerWashGame {
     this._turboUiTimer = null;
     this._pendingRetentionMark = null;
     this._claimingQuest = false;
+    this._retentionOffer = null;
+    this._retentionShown = false;
 
     this.playing = false;
     this.paused = false;
@@ -115,6 +117,9 @@ class PowerWashGame {
     this._bindInput();
     this._preventBrowserChrome();
 
+    // Evaluate retention before any persist() so menu idle / quality save cannot wipe away-time.
+    this._retentionOffer = computeRetentionBonus(this.save);
+    this._retentionShown = false;
     this.setQuality(this.save.quality || 'high');
     this.spawnObject(this._clampObjectIndex(this.save.objectIndex), true);
     this._syncUI();
@@ -613,12 +618,13 @@ class PowerWashGame {
   }
 
   _maybeShowRetention() {
-    const bonus = computeRetentionBonus(this.save);
-    if (!bonus) {
-      PlatformSDK.save(this.save);
-      return;
-    }
-    this._pendingRetentionMark = bonus.mark.bind(bonus);
+    if (this._retentionShown || !this._retentionOffer) return;
+    this._retentionShown = true;
+    const bonus = this._retentionOffer;
+    this._pendingRetentionMark = () => {
+      bonus.mark();
+      this._retentionOffer = null;
+    };
     this._delay(500, () => {
       if (this._disposed) return;
       this.ui.showBonus({
@@ -635,6 +641,7 @@ class PowerWashGame {
       this._pendingRetentionMark = null;
     } else {
       this.save.lastVisit = Date.now();
+      this._retentionOffer = null;
     }
     this._grantMoney(amount, false);
     this.audio.playCoin();
@@ -645,8 +652,17 @@ class PowerWashGame {
   }
 
   dismissBonus() {
-    this._pendingRetentionMark = null;
-    this.save.lastVisit = Date.now();
+    // Acknowledge the offer so daily/offline does not reappear on the next Play.
+    if (this._pendingRetentionMark) {
+      this._pendingRetentionMark();
+      this._pendingRetentionMark = null;
+    } else {
+      this.save.lastVisit = Date.now();
+      if (this._retentionOffer?.type === 'daily') {
+        this.save.lastDailyClaim = Date.now();
+      }
+      this._retentionOffer = null;
+    }
     this.persist(false);
   }
 
@@ -692,6 +708,7 @@ class PowerWashGame {
   }
 
   buyUpgrade(id, price) {
+    if (!this.playing || this.paused) return;
     const item = SHOP_ITEMS.find((x) => x.id === id);
     if (!item) return;
 
@@ -733,6 +750,7 @@ class PowerWashGame {
   }
 
   async claimTurbo() {
+    if (!this.playing || this.paused) return;
     this.audio.playClick();
     const ok = await PlatformSDK.showRewarded('turbo_nozzle');
     if (!ok) {
@@ -761,6 +779,7 @@ class PowerWashGame {
   }
 
   async claimFinish() {
+    if (!this.playing || this.paused) return;
     this.audio.playClick();
     if (this.wash.cleanPercent >= 100) return;
     if (this.wash.cleanPercent < 90) {
@@ -837,6 +856,7 @@ class PowerWashGame {
   }
 
   async claimQuest(mult = 1) {
+    if (!this.playing || this.paused) return;
     if (!this.save.questReady || this._claimingQuest) return;
     const quest = getQuest(this.save.questIndex || 0);
     if (!quest) return;
@@ -991,7 +1011,9 @@ class PowerWashGame {
   }
 
   persist(force) {
-    if (!this._pendingRetentionMark) {
+    // Keep lastVisit frozen while a boot retention offer is still unpaid/dismissed,
+    // otherwise idling on the live menu for 3+ minutes pays offline income on Play.
+    if (!this._pendingRetentionMark && !this._retentionOffer) {
       this.save.lastVisit = Date.now();
     }
     PlatformSDK.save(this.save);
