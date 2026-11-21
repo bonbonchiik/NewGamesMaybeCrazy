@@ -369,7 +369,7 @@ class PowerWashGame {
     this.paused = true;
     this._setSpray(false);
     this.ui.closeShop();
-    this.ui.hideLevelUp();
+    // Leave level-up under the pause overlay; resume reveals it again.
     this.ui.showPause();
     this.audio.playClick();
   }
