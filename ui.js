@@ -243,7 +243,7 @@ export function createUI(game) {
 
   function updateMuteButton() {
     if (!els.btnMute) return;
-    els.btnMute.textContent = audio.muted ? '🔇' : '🔊';
+    els.btnMute.textContent = audio.muted ? '✕' : '♪';
     els.btnMute.setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
     els.btnMute.title = audio.muted ? 'Включить звук' : 'Выключить звук';
   }

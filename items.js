@@ -1054,8 +1054,8 @@ export const CONTAINER_TIERS = [
     blurb: 'Дешёвый старт · чаще Common',
     minRarityIndex: 0,
     luckBonus: 0,
-    color: '#8a6a4a',
-    accent: '#5c4030',
+    color: '#6e7a6a',
+    accent: '#c9a227',
     unlockLevel: 1,
   },
   {

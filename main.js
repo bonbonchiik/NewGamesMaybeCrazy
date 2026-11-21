@@ -100,7 +100,7 @@ class Game {
     this.podiumItem = null;
     this.containerRig = null;
     this.disposed = false;
-    this.camBase = new THREE.Vector3(0, 4.2, 9.5);
+    this.camBase = new THREE.Vector3(0, 3.85, 8.6);
     this.floatLayer = null;
     this.incomeAcc = 0;
     this.playing = false;
@@ -323,16 +323,16 @@ class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.38;
 
     this.camera = new THREE.PerspectiveCamera(
-      42,
+      40,
       window.innerWidth / window.innerHeight,
       0.1,
       120
     );
     this.camera.position.copy(this.camBase);
-    this.camera.lookAt(0, 1.2, 0);
+    this.camera.lookAt(0, 1.35, 0);
 
     this._onResize = () => {
       if (!this.renderer) return;
@@ -347,15 +347,18 @@ class Game {
 
   setupScene() {
     this.scene = new THREE.Scene();
-    const sky = new THREE.Color('#243848');
+    const sky = new THREE.Color('#3a5164');
     this.scene.background = sky;
-    this.scene.fog = new THREE.Fog('#243848', 18, 48);
+    this.scene.fog = new THREE.Fog('#3a5164', 22, 55);
 
-    const hemi = new THREE.HemisphereLight(0xd4e8f5, 0x3a2818, 0.95);
+    const hemi = new THREE.HemisphereLight(0xf4f8ff, 0x5a4838, 1.55);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffe6c8, 1.55);
-    sun.position.set(7, 16, 9);
+    const ambient = new THREE.AmbientLight(0xc8d4e0, 0.55);
+    this.scene.add(ambient);
+
+    const sun = new THREE.DirectionalLight(0xfff2dc, 2.05);
+    sun.position.set(6, 14, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 1;
@@ -369,53 +372,76 @@ class Game {
     this.scene.add(sun);
     this.sun = sun;
 
-    const fill = new THREE.PointLight(0x5eead4, 0.85, 32);
-    fill.position.set(-5, 4, 4);
+    const fill = new THREE.PointLight(0x7ef0df, 1.15, 36);
+    fill.position.set(-4.5, 4.5, 4.5);
     this.scene.add(fill);
 
-    const rim = new THREE.PointLight(0xf0a54a, 0.45, 24);
-    rim.position.set(5, 3, -2);
+    const rim = new THREE.PointLight(0xffb86a, 0.7, 28);
+    rim.position.set(5.5, 3.2, -1.5);
     this.scene.add(rim);
+
+    const keyFront = new THREE.SpotLight(0xffffff, 1.1, 28, Math.PI / 5, 0.45, 1);
+    keyFront.position.set(0, 7.5, 8);
+    keyFront.target.position.set(0, 1.2, -1);
+    this.scene.add(keyFront);
+    this.scene.add(keyFront.target);
 
     this.flash = new THREE.PointLight(0xffffff, 0, 18);
     this.flash.position.set(0, 2.5, 2);
     this.scene.add(this.flash);
 
     this.podium = new THREE.Group();
-    this.podium.position.set(0, 0, 2.2);
+    this.podium.position.set(0, 0, 2.15);
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.25, 0.25, 28),
-      new THREE.MeshStandardMaterial({ color: '#2a3540', metalness: 0.4, roughness: 0.45 })
+      new THREE.CylinderGeometry(1.05, 1.2, 0.22, 32),
+      new THREE.MeshStandardMaterial({ color: '#3a4654', metalness: 0.55, roughness: 0.38 })
     );
     base.receiveShadow = true;
     base.castShadow = true;
     this.podium.add(base);
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.05, 0.04, 8, 40),
+      new THREE.TorusGeometry(1.0, 0.045, 10, 48),
       new THREE.MeshStandardMaterial({
         color: '#3dd6c3',
         emissive: '#3dd6c3',
-        emissiveIntensity: 0.35,
-        metalness: 0.6,
-        roughness: 0.3,
+        emissiveIntensity: 0.55,
+        metalness: 0.65,
+        roughness: 0.28,
       })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.14;
+    ring.position.y = 0.13;
     this.podium.add(ring);
+    const glow = new THREE.PointLight(0x3dd6c3, 0.55, 6);
+    glow.position.set(0, 0.6, 0);
+    this.podium.add(glow);
     this.scene.add(this.podium);
   }
 
   buildHangar() {
     const floorMat = new THREE.MeshStandardMaterial({
-      color: '#2a3542',
-      roughness: 0.82,
-      metalness: 0.18,
+      color: '#4a5a6a',
+      roughness: 0.72,
+      metalness: 0.22,
     });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
+
+    // Concrete bay plate under container
+    const bay = new THREE.Mesh(
+      new THREE.CircleGeometry(4.2, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#556677',
+        roughness: 0.55,
+        metalness: 0.35,
+      })
+    );
+    bay.rotation.x = -Math.PI / 2;
+    bay.position.y = 0.012;
+    bay.receiveShadow = true;
+    this.scene.add(bay);
 
     this.hangarMats = { floor: floorMat, wall: null, accent: [] };
 
@@ -424,20 +450,20 @@ class Game {
       const stripeMat = new THREE.MeshStandardMaterial({
         color: i === 0 ? '#f0a54a' : '#3dd6c3',
         emissive: i === 0 ? '#f0a54a' : '#3dd6c3',
-        emissiveIntensity: 0.15,
-        roughness: 0.5,
+        emissiveIntensity: 0.28,
+        roughness: 0.45,
       });
-      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 20), stripeMat);
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 18), stripeMat);
       stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set(i * 2.2, 0.01, 0);
+      stripe.position.set(i * 2.2, 0.018, 0);
       this.scene.add(stripe);
       this.hangarMats.accent.push(stripeMat);
     }
 
     const wallMat = new THREE.MeshStandardMaterial({
-      color: '#334450',
-      roughness: 0.88,
-      metalness: 0.08,
+      color: '#4a5c6c',
+      roughness: 0.78,
+      metalness: 0.12,
     });
     this.hangarMats.wall = wallMat;
     const back = new THREE.Mesh(new THREE.BoxGeometry(30, 10, 0.4), wallMat);
@@ -449,34 +475,50 @@ class Game {
     for (let x = -10; x <= 10; x += 4) {
       const panel = new THREE.Mesh(
         new THREE.BoxGeometry(3.2, 2.4, 0.08),
-        new THREE.MeshStandardMaterial({ color: '#3a4a56', metalness: 0.35, roughness: 0.55 })
+        new THREE.MeshStandardMaterial({ color: '#5a6c7c', metalness: 0.4, roughness: 0.48 })
       );
       panel.position.set(x, 3.2, -9.7);
       this.scene.add(panel);
+      // Rivet row
+      for (let r = -1; r <= 1; r += 1) {
+        const rivet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.05, 8, 8),
+          new THREE.MeshStandardMaterial({ color: '#c5d0d8', metalness: 0.8, roughness: 0.3 })
+        );
+        rivet.position.set(x + r * 1.1, 4.2, -9.64);
+        this.scene.add(rivet);
+      }
     }
-    // Stacked background crates
+    // Stacked background crates with banding
     for (let i = 0; i < 6; i += 1) {
-      const crate = new THREE.Mesh(
+      const crateGroup = new THREE.Group();
+      const body = new THREE.Mesh(
         new THREE.BoxGeometry(1.4, 1.1, 1.4),
         new THREE.MeshStandardMaterial({
-          color: i % 2 ? '#6b4423' : '#4a5560',
-          roughness: 0.7,
-          metalness: 0.25,
+          color: i % 2 ? '#8a5a32' : '#5a6874',
+          roughness: 0.62,
+          metalness: 0.28,
         })
       );
-      crate.position.set(-9 + (i % 3) * 1.6, 0.55 + Math.floor(i / 3) * 1.15, -7.5);
-      crate.castShadow = true;
-      crate.receiveShadow = true;
-      crate.userData.bob = Math.random() * Math.PI * 2;
-      this.scene.add(crate);
-      this.hangarProps.push(crate);
-      // contact shadow disc
+      body.castShadow = true;
+      body.receiveShadow = true;
+      crateGroup.add(body);
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(1.45, 0.08, 1.45),
+        new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.7, roughness: 0.35 })
+      );
+      band.position.y = 0.15;
+      crateGroup.add(band);
+      crateGroup.position.set(-9 + (i % 3) * 1.6, 0.55 + Math.floor(i / 3) * 1.15, -7.5);
+      crateGroup.userData.bob = Math.random() * Math.PI * 2;
+      this.scene.add(crateGroup);
+      this.hangarProps.push(crateGroup);
       const shadow = new THREE.Mesh(
-        new THREE.CircleGeometry(0.85, 16),
-        new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.28 })
+        new THREE.CircleGeometry(0.9, 16),
+        new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.32 })
       );
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(crate.position.x, 0.02, crate.position.z);
+      shadow.position.set(crateGroup.position.x, 0.02, crateGroup.position.z);
       this.scene.add(shadow);
     }
     // Rotating radar dish / fan detail
@@ -545,8 +587,8 @@ class Game {
       );
       lamp.position.set(0, 8.2, -8 + i * 3);
       this.scene.add(lamp);
-      const lampLight = new THREE.PointLight(0xffe0a8, 0.35, 12);
-      lampLight.position.set(0, 7.5, -8 + i * 3);
+      const lampLight = new THREE.PointLight(0xffe8b8, 1.05, 16);
+      lampLight.position.set(0, 7.4, -8 + i * 3);
       this.scene.add(lampLight);
     }
 
@@ -556,14 +598,14 @@ class Game {
     this.scene.add(this.shelfAnchor);
     const rack = new THREE.Mesh(
       new THREE.BoxGeometry(0.2, 4.5, 8),
-      new THREE.MeshStandardMaterial({ color: '#4a5560', metalness: 0.7, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: '#6a7884', metalness: 0.72, roughness: 0.35 })
     );
     rack.position.set(0, 2.25, 0);
     this.shelfAnchor.add(rack);
     for (let row = 0; row < 3; row += 1) {
       const plank = new THREE.Mesh(
         new THREE.BoxGeometry(1.6, 0.1, 8),
-        new THREE.MeshStandardMaterial({ color: '#5c4030', roughness: 0.8 })
+        new THREE.MeshStandardMaterial({ color: '#7a5840', roughness: 0.72, metalness: 0.15 })
       );
       plank.position.set(0.7, 0.8 + row * 1.35, 0);
       plank.receiveShadow = true;
@@ -588,20 +630,20 @@ class Game {
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color: tier.color,
-      metalness: 0.62,
-      roughness: 0.38,
+      metalness: 0.72,
+      roughness: 0.32,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: tier.accent,
-      metalness: 0.78,
-      roughness: 0.3,
-      emissive: tier.id === 'cyber' || tier.id === 'golden' ? tier.accent : '#000000',
-      emissiveIntensity: tier.id === 'cyber' ? 0.4 : tier.id === 'golden' ? 0.15 : 0,
+      metalness: 0.82,
+      roughness: 0.26,
+      emissive: tier.id === 'cyber' || tier.id === 'golden' || tier.id === 'arctic' ? tier.accent : '#111111',
+      emissiveIntensity: tier.id === 'cyber' ? 0.45 : tier.id === 'golden' ? 0.2 : tier.id === 'arctic' ? 0.18 : 0.04,
     });
     const ribMat = new THREE.MeshStandardMaterial({
       color: tier.accent,
-      metalness: 0.7,
-      roughness: 0.35,
+      metalness: 0.78,
+      roughness: 0.3,
     });
 
     // Hollow-looking shipping container: back + sides + top + bottom, open front
@@ -727,6 +769,31 @@ class Game {
       skirt.position.set(s * 1.58, 0.28, 0);
       rig.add(skirt);
     });
+
+    // ISO corner castings
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([sx, sz]) => {
+      const corner = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.18, 0.18),
+        new THREE.MeshStandardMaterial({ color: '#c8d0d6', metalness: 0.85, roughness: 0.25 })
+      );
+      corner.position.set(sx * 1.55, 0.12, sz * 1.15);
+      rig.add(corner);
+      const cornerTop = corner.clone();
+      cornerTop.position.y = 2.38;
+      rig.add(cornerTop);
+    });
+
+    // Front warning stripe
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 0.12, 0.04),
+      new THREE.MeshStandardMaterial({
+        color: '#f0a54a',
+        emissive: '#f0a54a',
+        emissiveIntensity: 0.2,
+      })
+    );
+    stripe.position.set(0, 0.45, 1.28);
+    rig.add(stripe);
 
     rig.add(leftDoor, rightDoor);
     rig.userData = { leftDoor, rightDoor, tierId: tier.id };
@@ -1561,21 +1628,23 @@ class Game {
 
     const sh = this.shake.update(dt);
     if (this.menuOrbit && !this.playing) {
-      const ang = t * 0.22;
-      const r = 11;
+      // Gentle front-quarter orbit — keep shipping container framed
+      const ang = Math.sin(t * 0.16) * 0.4;
+      const r = 7.6;
       this.camera.position.set(
         Math.sin(ang) * r + sh.x,
-        4.6 + Math.sin(t * 0.5) * 0.35 + sh.y,
-        Math.cos(ang) * r + sh.z
+        3.35 + Math.sin(t * 0.3) * 0.18 + sh.y,
+        Math.cos(ang) * r + 0.8 + sh.z
       );
+      this.camera.lookAt(0, 1.25, -1.0);
     } else {
       this.camera.position.set(
         this.camBase.x + sh.x,
         this.camBase.y + sh.y,
         this.camBase.z + sh.z
       );
+      this.camera.lookAt(0, 1.35, 0);
     }
-    this.camera.lookAt(0, 1.2, 0);
 
     this.renderer.render(this.scene, this.camera);
 
