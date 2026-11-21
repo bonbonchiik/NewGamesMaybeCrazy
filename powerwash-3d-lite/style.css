@@ -1,21 +1,21 @@
 :root {
   --bg-deep: #07141b;
   --sky: #7ec8e3;
-  --foam: #e8fbff;
+  --foam: #eef9ff;
   --water: #2ec4ff;
   --accent: #ffb347;
   --money: #6dffb0;
   --danger: #ff6b6b;
-  --panel: rgba(7, 22, 30, 0.82);
-  --panel-strong: rgba(8, 26, 36, 0.94);
-  --line: rgba(232, 251, 255, 0.22);
-  --line-strong: rgba(46, 196, 255, 0.55);
+  --panel: rgba(6, 20, 28, 0.72);
+  --panel-strong: rgba(6, 22, 32, 0.92);
+  --line: rgba(220, 245, 255, 0.16);
+  --line-strong: rgba(46, 196, 255, 0.5);
   --text: #f2fbff;
-  --muted: #a7c2d0;
-  --shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-  --radius: 16px;
-  --display: "Trebuchet MS", "Segoe UI", sans-serif;
-  --mono: "Cascadia Mono", "Consolas", monospace;
+  --muted: #9db8c8;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  --radius: 14px;
+  --display: "Outfit", "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", monospace;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -32,11 +32,13 @@ html, body {
   height: 100%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 18% 8%, rgba(46, 196, 255, 0.2), transparent 42%),
-    radial-gradient(ellipse at 85% 92%, rgba(255, 179, 71, 0.14), transparent 40%),
-    linear-gradient(160deg, #061219 0%, #0f2a36 48%, #184456 100%);
+    radial-gradient(ellipse at 20% 0%, rgba(46, 196, 255, 0.22), transparent 45%),
+    radial-gradient(ellipse at 90% 100%, rgba(255, 179, 71, 0.12), transparent 42%),
+    linear-gradient(165deg, #041018 0%, #0c2430 50%, #163848 100%);
   color: var(--text);
   font-family: var(--display);
+  font-weight: 500;
+  letter-spacing: 0.01em;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -88,11 +90,13 @@ button, input, textarea {
 }
 
 .brand {
-  font-size: clamp(1.25rem, 3.4vw, 2rem);
+  font-size: clamp(0.95rem, 2.2vw, 1.15rem);
   font-weight: 800;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   line-height: 1.1;
-  text-shadow: 0 2px 18px rgba(46, 196, 255, 0.35);
+  color: rgba(232, 251, 255, 0.72);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
 
 .object-chip,
@@ -101,12 +105,13 @@ button, input, textarea {
   align-items: center;
   gap: 6px;
   background: var(--panel);
-  border: 2px solid var(--line);
-  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   padding: 8px 12px;
   border-radius: 12px;
   font-family: var(--mono);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   width: fit-content;
   box-shadow: var(--shadow);
 }
@@ -127,14 +132,16 @@ button, input, textarea {
 }
 
 .icon-round {
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   background: var(--panel);
   color: var(--text);
   cursor: pointer;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition: transform 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
 }
 
@@ -152,13 +159,14 @@ button, input, textarea {
   left: 50%;
   bottom: calc(110px + var(--safe-bottom));
   transform: translateX(-50%);
-  width: min(420px, 78vw);
+  width: min(400px, 78vw);
   margin: 0 auto;
   background: var(--panel);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 10px 12px 12px;
-  backdrop-filter: blur(10px);
+  padding: 10px 14px 12px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow);
 }
 
@@ -232,14 +240,15 @@ button, input, textarea {
 }
 
 .panel-btn {
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   background: var(--panel);
   color: var(--text);
   border-radius: 14px;
   padding: 12px 14px;
-  font: 800 0.92rem/1.1 var(--display);
+  font: 800 0.9rem/1.15 var(--display);
   cursor: pointer;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   text-align: left;
   min-width: 156px;
   min-height: 48px;
@@ -313,7 +322,7 @@ button, input, textarea {
 .modal {
   position: absolute;
   inset: 0;
-  background: rgba(3, 10, 14, 0.66);
+  background: rgba(3, 12, 18, 0.42);
   display: grid;
   place-items: center;
   z-index: 20;
@@ -608,12 +617,21 @@ button, input, textarea {
   inset: 0;
   z-index: 40;
   display: grid;
-  place-items: center;
-  padding: 20px;
+  place-items: end center;
+  padding: 20px 20px calc(36px + var(--safe-bottom));
   background:
-    radial-gradient(ellipse at 50% 20%, rgba(46, 196, 255, 0.18), transparent 50%),
-    rgba(4, 14, 20, 0.55);
-  backdrop-filter: blur(2px);
+    linear-gradient(180deg, transparent 0%, transparent 42%, rgba(4, 14, 20, 0.35) 72%, rgba(4, 14, 20, 0.62) 100%);
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.overlay-screen .start-card {
+  pointer-events: auto;
+}
+
+#pause-screen {
+  place-items: center;
+  background: rgba(4, 14, 20, 0.58);
 }
 
 .overlay-screen.hidden {
@@ -621,41 +639,49 @@ button, input, textarea {
 }
 
 .start-card {
-  width: min(420px, 94vw);
+  width: min(440px, 94vw);
   text-align: center;
-  background: linear-gradient(180deg, rgba(24, 54, 70, 0.96), rgba(8, 24, 32, 0.98));
-  border: 2px solid var(--line);
-  border-radius: 22px;
-  padding: 22px 18px 20px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  animation: popIn 280ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  background:
+    linear-gradient(165deg, rgba(18, 48, 62, 0.92), rgba(6, 20, 28, 0.96));
+  border: 1px solid rgba(232, 251, 255, 0.18);
+  border-radius: 24px;
+  padding: 26px 20px 22px;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.5);
+  animation: popIn 320ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 
 .start-brand {
-  font-size: clamp(1.7rem, 5vw, 2.35rem);
+  font-size: clamp(2rem, 6vw, 2.75rem);
   font-weight: 900;
-  letter-spacing: 0.01em;
-  text-shadow: 0 4px 24px rgba(46, 196, 255, 0.35);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  background: linear-gradient(180deg, #ffffff 20%, #9adfff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(46, 196, 255, 0.35));
 }
 
 .start-tag {
-  margin: 8px 0 18px;
+  margin: 10px 0 20px;
   color: var(--muted);
-  font-size: 0.92rem;
-  line-height: 1.4;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  font-weight: 500;
 }
 
 .play-btn {
   border: none;
   border-radius: 18px;
-  min-width: 200px;
+  min-width: 210px;
   min-height: 64px;
   padding: 14px 28px;
   font: 900 1.35rem/1 var(--display);
+  letter-spacing: 0.04em;
   color: #041018;
   cursor: pointer;
-  background: linear-gradient(180deg, #7dffb3, #2ec4ff);
-  box-shadow: 0 12px 28px rgba(46, 196, 255, 0.35);
+  background: linear-gradient(180deg, #8dffc0, #2ec4ff);
+  box-shadow: 0 14px 32px rgba(46, 196, 255, 0.38);
   animation: pulsePlay 1.6s ease-in-out infinite;
 }
 
@@ -742,10 +768,11 @@ button, input, textarea {
   align-items: center;
   gap: 8px;
   background: var(--panel);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 6px 10px;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
   width: min(240px, 54vw);
 }
@@ -776,17 +803,19 @@ button, input, textarea {
 
 .quest-card {
   position: absolute;
-  top: calc(88px + var(--safe-top));
+  top: calc(78px + var(--safe-top));
   right: calc(12px + var(--safe-right));
   z-index: 9;
   width: min(210px, 46vw);
   text-align: left;
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   background: var(--panel-strong);
   color: var(--text);
   border-radius: 14px;
   padding: 10px 12px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   cursor: default;
   transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
 }

@@ -58,17 +58,40 @@ export class WashSystem {
     this.particleIndex = 0;
 
     const mat = new THREE.PointsMaterial({
-      color: 0xb8ecff,
-      size: 0.08,
+      color: 0xd8f6ff,
+      size: 0.1,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       depthWrite: false,
       sizeAttenuation: true,
+      blending: THREE.AdditiveBlending,
     });
     this.particles = new THREE.Points(geo, mat);
     this.particles.frustumCulled = false;
     this.particles.visible = false;
     this.scene.add(this.particles);
+
+    // Visible water jet beam from nozzle → impact
+    const jetGeo = new THREE.CylinderGeometry(0.012, 0.045, 1, 8, 1, true);
+    jetGeo.translate(0, 0.5, 0);
+    jetGeo.rotateX(Math.PI / 2);
+    this.jet = new THREE.Mesh(
+      jetGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xa8e8ff,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.jet.visible = false;
+    this.jet.frustumCulled = false;
+    this.scene.add(this.jet);
+    this._jetDir = new THREE.Vector3();
+    this._jetMid = new THREE.Vector3();
+    this._jetQuat = new THREE.Quaternion();
+    this._up = new THREE.Vector3(0, 0, 1);
   }
 
   setPointerFromEvent(clientX, clientY) {
@@ -79,7 +102,10 @@ export class WashSystem {
 
   setSpraying(on) {
     this.spraying = on;
-    if (!on) this.particles.visible = false;
+    if (!on) {
+      this.particles.visible = false;
+      if (this.jet) this.jet.visible = false;
+    }
   }
 
   setUpgrades({ radiusLevel, pressureLevel, soap }) {
@@ -188,33 +214,56 @@ export class WashSystem {
     ctx.clearRect(0, 0, size, size);
     const rnd = mulberry32(seed >>> 0);
 
-    // Base muddy wash
+    // Caked mud base with warm / cool variation
     const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, 'rgba(62, 42, 24, 0.92)');
-    grad.addColorStop(0.45, 'rgba(48, 34, 20, 0.88)');
-    grad.addColorStop(1, 'rgba(30, 22, 14, 0.9)');
+    grad.addColorStop(0, 'rgba(78, 52, 32, 0.94)');
+    grad.addColorStop(0.35, 'rgba(54, 38, 24, 0.9)');
+    grad.addColorStop(0.7, 'rgba(42, 32, 22, 0.92)');
+    grad.addColorStop(1, 'rgba(28, 22, 16, 0.93)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    for (let i = 0; i < 140; i++) {
+    // Dried streaks
+    for (let i = 0; i < 28; i++) {
       const x = rnd() * size;
       const y = rnd() * size;
-      const r = 4 + rnd() * 28;
-      const a = 0.18 + rnd() * 0.45;
+      ctx.strokeStyle = `rgba(${40 + rnd() * 35 | 0},${28 + rnd() * 22 | 0},${16 + rnd() * 14 | 0},${0.25 + rnd() * 0.35})`;
+      ctx.lineWidth = 2 + rnd() * 6;
       ctx.beginPath();
-      ctx.fillStyle = `rgba(${28 + rnd() * 40 | 0},${18 + rnd() * 28 | 0},${10 + rnd() * 18 | 0},${a})`;
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + (rnd() - 0.5) * 40, y + rnd() * 50, x + (rnd() - 0.5) * 60, y + 30 + rnd() * 70);
+      ctx.stroke();
+    }
+
+    // Blotches / algae tint
+    for (let i = 0; i < 110; i++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 5 + rnd() * 32;
+      const greenish = rnd() > 0.72;
+      const a = 0.2 + rnd() * 0.48;
+      ctx.beginPath();
+      ctx.fillStyle = greenish
+        ? `rgba(${30 + rnd() * 25 | 0},${45 + rnd() * 35 | 0},${22 + rnd() * 18 | 0},${a * 0.7})`
+        : `rgba(${32 + rnd() * 45 | 0},${20 + rnd() * 30 | 0},${12 + rnd() * 18 | 0},${a})`;
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // Speckle grit
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = `rgba(${20 + rnd() * 60 | 0},${15 + rnd() * 40 | 0},${10 + rnd() * 20 | 0},${0.3 + rnd() * 0.5})`;
+      ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+
     // Sparse clean chips so early cleaning feels rewarding
     ctx.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 16; i++) {
       const x = rnd() * size;
       const y = rnd() * size;
-      const r = 6 + rnd() * 16;
+      const r = 5 + rnd() * 14;
       ctx.beginPath();
-      ctx.fillStyle = `rgba(0,0,0,${0.35 + rnd() * 0.45})`;
+      ctx.fillStyle = `rgba(0,0,0,${0.3 + rnd() * 0.4})`;
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -286,11 +335,14 @@ export class WashSystem {
         hit = hits[0];
         cleanedDelta = this._eraseAtHit(hit, dt);
         this._emitParticles(hit.point, nozzleWorldPos, dt);
+        this._updateJet(nozzleWorldPos, hit.point, true);
         this.particles.visible = true;
       } else {
+        this._updateJet(nozzleWorldPos, null, false);
         this.particles.visible = this._anyParticleAlive();
       }
     } else {
+      this._updateJet(null, null, false);
       this.particles.visible = this._anyParticleAlive();
     }
 
@@ -369,23 +421,54 @@ export class WashSystem {
     return delta;
   }
 
+  _updateJet(from, to, on) {
+    if (!this.jet) return;
+    if (!on || !from || !to) {
+      this.jet.visible = false;
+      return;
+    }
+    const dist = from.distanceTo(to);
+    if (dist < 0.05) {
+      this.jet.visible = false;
+      return;
+    }
+    this._jetDir.copy(to).sub(from).normalize();
+    this._jetMid.copy(from);
+    this.jet.position.copy(from);
+    this.jet.scale.set(1, 1, dist);
+    this._jetQuat.setFromUnitVectors(this._up, this._jetDir);
+    this.jet.quaternion.copy(this._jetQuat);
+    this.jet.material.opacity = 0.42 + Math.sin(performance.now() * 0.04) * 0.12;
+    this.jet.visible = true;
+  }
+
   _emitParticles(hitPoint, nozzlePos, dt) {
-    const count = Math.min(6, 2 + Math.floor(this.cleanPower * 2));
+    const count = Math.min(10, 3 + Math.floor(this.cleanPower * 2.5));
     const pos = this.particles.geometry.attributes.position.array;
     for (let i = 0; i < count; i++) {
       const idx = this.particleIndex % MAX_PARTICLES;
       this.particleIndex++;
       const i3 = idx * 3;
+      const along = Math.random();
       const origin = nozzlePos || hitPoint;
-      pos[i3] = origin.x + (Math.random() - 0.5) * 0.05;
-      pos[i3 + 1] = origin.y + (Math.random() - 0.5) * 0.05;
-      pos[i3 + 2] = origin.z + (Math.random() - 0.5) * 0.05;
+      // Mix stream particles along the jet + splash at impact
+      if (along < 0.45 && nozzlePos) {
+        pos[i3] = THREE.MathUtils.lerp(origin.x, hitPoint.x, along) + (Math.random() - 0.5) * 0.04;
+        pos[i3 + 1] = THREE.MathUtils.lerp(origin.y, hitPoint.y, along) + (Math.random() - 0.5) * 0.04;
+        pos[i3 + 2] = THREE.MathUtils.lerp(origin.z, hitPoint.z, along) + (Math.random() - 0.5) * 0.04;
+      } else {
+        pos[i3] = hitPoint.x + (Math.random() - 0.5) * 0.12;
+        pos[i3 + 1] = hitPoint.y + (Math.random() - 0.5) * 0.12;
+        pos[i3 + 2] = hitPoint.z + (Math.random() - 0.5) * 0.12;
+      }
 
       const dir = this._hitPoint.copy(hitPoint).sub(origin).normalize();
-      this.particleVel[i3] = dir.x * (2.5 + Math.random() * 2) + (Math.random() - 0.5);
-      this.particleVel[i3 + 1] = dir.y * (2.5 + Math.random() * 2) + (Math.random() - 0.5) * 0.8;
-      this.particleVel[i3 + 2] = dir.z * (2.5 + Math.random() * 2) + (Math.random() - 0.5);
-      this.particleAges[idx] = 0.28 + Math.random() * 0.25;
+      const splash = along >= 0.45;
+      const speed = splash ? 1.2 + Math.random() * 2.2 : 3.2 + Math.random() * 2.5;
+      this.particleVel[i3] = dir.x * speed + (Math.random() - 0.5) * (splash ? 2.2 : 0.6);
+      this.particleVel[i3 + 1] = dir.y * speed + (splash ? 1.5 + Math.random() * 1.5 : (Math.random() - 0.5) * 0.6);
+      this.particleVel[i3 + 2] = dir.z * speed + (Math.random() - 0.5) * (splash ? 2.2 : 0.6);
+      this.particleAges[idx] = splash ? 0.35 + Math.random() * 0.3 : 0.18 + Math.random() * 0.18;
     }
     this.particles.geometry.attributes.position.needsUpdate = true;
   }
@@ -421,6 +504,12 @@ export class WashSystem {
       this.particles.geometry.dispose();
       this.particles.material.dispose();
       this.particles = null;
+    }
+    if (this.jet) {
+      this.scene.remove(this.jet);
+      this.jet.geometry.dispose();
+      this.jet.material.dispose();
+      this.jet = null;
     }
   }
 }

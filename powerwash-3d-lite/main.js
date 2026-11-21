@@ -25,6 +25,7 @@ import {
   nextEventDelayMs,
   pickEventType,
 } from './meta.js';
+import { createSkyDome, createGrassTexture, createAsphaltTexture, createClouds } from './visuals.js';
 
 const MONEY_PER_PERCENT_BASE = 1.5;
 
@@ -78,6 +79,8 @@ class PowerWashGame {
     this.hemi = null;
     this.sun = null;
     this.fill = null;
+    this.clouds = null;
+    this._cloudAngle = 0;
   }
 
   async start() {
@@ -113,7 +116,6 @@ class PowerWashGame {
     this._preventBrowserChrome();
 
     this.setQuality(this.save.quality || 'high');
-    this._maybeShowRetention();
     this.spawnObject(this._clampObjectIndex(this.save.objectIndex), true);
     this._syncUI();
     this.ui.setPlaying(false);
@@ -153,62 +155,105 @@ class PowerWashGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.22;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7ec8e3);
-    this.scene.fog = new THREE.Fog(0x9fd3e8, 12, 34);
+    this.scene.background = new THREE.Color(0x9fd4ef);
+    this.scene.fog = new THREE.Fog(0xc5e6f5, 22, 55);
 
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 80);
+    this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 100);
     this.camera.position.set(4.5, 3.2, 5.5);
 
-    this.hemi = new THREE.HemisphereLight(0xd7f0ff, 0x4a5a3a, 0.85);
+    this.scene.add(createSkyDome());
+
+    this.hemi = new THREE.HemisphereLight(0xf2fbff, 0x6a8458, 1.05);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
-    this.sun.position.set(6, 10, 4);
+    this.sun = new THREE.DirectionalLight(0xfff4e0, 1.55);
+    this.sun.position.set(7, 12, 5);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(1536, 1536);
     this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 28;
-    this.sun.shadow.camera.left = -8;
-    this.sun.shadow.camera.right = 8;
-    this.sun.shadow.camera.top = 8;
-    this.sun.shadow.camera.bottom = -8;
-    this.sun.shadow.bias = -0.00025;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.camera.far = 32;
+    this.sun.shadow.camera.left = -10;
+    this.sun.shadow.camera.right = 10;
+    this.sun.shadow.camera.top = 10;
+    this.sun.shadow.camera.bottom = -10;
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    this.fill = new THREE.DirectionalLight(0x9fdfff, 0.28);
-    this.fill.position.set(-5, 3, -4);
+    this.fill = new THREE.DirectionalLight(0xa8e0ff, 0.32);
+    this.fill.position.set(-6, 4, -5);
     this.scene.add(this.fill);
 
+    const rim = new THREE.DirectionalLight(0xffe0b8, 0.18);
+    rim.position.set(2, 2, -8);
+    this.scene.add(rim);
+
+    const grassTex = createGrassTexture();
+    if (this.renderer.capabilities) {
+      grassTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    }
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(16, 48),
-      new THREE.MeshStandardMaterial({ color: 0x6f8f55, roughness: 0.95, metalness: 0 })
+      new THREE.CircleGeometry(18, 64),
+      new THREE.MeshStandardMaterial({
+        map: grassTex,
+        color: 0xffffff,
+        roughness: 0.92,
+        metalness: 0,
+      })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
+    const asphaltTex = createAsphaltTexture();
+    if (this.renderer.capabilities) {
+      asphaltTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    }
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.2, 4.2, 0.08, 40),
-      new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.9, metalness: 0.05 })
+      new THREE.CylinderGeometry(4.4, 4.4, 0.1, 48),
+      new THREE.MeshStandardMaterial({
+        map: asphaltTex,
+        color: 0xffffff,
+        roughness: 0.88,
+        metalness: 0.08,
+      })
     );
-    pad.position.y = 0.02;
+    pad.position.y = 0.03;
     pad.receiveShadow = true;
     this.scene.add(pad);
 
-    // Painted yard stripes
-    for (let i = 0; i < 4; i++) {
-      const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.02, 2.2),
-        new THREE.MeshStandardMaterial({ color: 0xfff3e0, roughness: 0.9 })
-      );
-      stripe.position.set(-1.2 + i * 0.8, 0.05, 3.4);
-      this.scene.add(stripe);
-    }
+    const curb = new THREE.Mesh(
+      new THREE.TorusGeometry(4.45, 0.06, 8, 48),
+      new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.75, metalness: 0.05, flatShading: true })
+    );
+    curb.rotation.x = Math.PI / 2;
+    curb.position.y = 0.08;
+    curb.receiveShadow = true;
+    this.scene.add(curb);
+
+    // Soft grass ring so the pad edge isn't a hard knife-cut
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(4.5, 5.6, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x5f8a40,
+        roughness: 0.95,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.035;
+    ring.receiveShadow = true;
+    this.scene.add(ring);
+
+    this.clouds = createClouds();
+    this.scene.add(this.clouds);
 
     this.yardDecor = createYardDecor();
     this.scene.add(this.yardDecor);
@@ -216,33 +261,63 @@ class PowerWashGame {
 
   _createWasherGun() {
     this.washer = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.14, 0.35),
-      new THREE.MeshStandardMaterial({ color: 0xffb347, roughness: 0.45, metalness: 0.2, flatShading: true })
-    );
-    const grip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.18, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x37474f, flatShading: true })
-    );
-    grip.position.set(0, -0.12, 0.05);
-    const wand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.03, 0.55, 8),
-      new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.3, metalness: 0.7, flatShading: true })
-    );
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xffb347,
+      roughness: 0.42,
+      metalness: 0.18,
+      flatShading: true,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x2c3640,
+      roughness: 0.55,
+      metalness: 0.15,
+      flatShading: true,
+    });
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: 0xd6dee8,
+      roughness: 0.28,
+      metalness: 0.78,
+      flatShading: true,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: 0x1eb8e8,
+      roughness: 0.35,
+      metalness: 0.45,
+      emissive: 0x0a4a66,
+      emissiveIntensity: 0.25,
+    });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.38), bodyMat);
+    const bodyTop = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.22), darkMat);
+    bodyTop.position.set(0, 0.1, 0.02);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.14, 10), accentMat);
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(0.09, 0.02, 0.04);
+
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.09), darkMat);
+    grip.position.set(0, -0.14, 0.06);
+    grip.rotation.x = 0.18;
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.02), metalMat);
+    trigger.position.set(0, -0.08, -0.02);
+
+    const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.62, 10), metalMat);
     wand.rotation.x = Math.PI / 2;
-    wand.position.set(0, 0.02, -0.4);
-    const tip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.035, 0.08, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2ec4ff, roughness: 0.35, metalness: 0.4 })
-    );
+    wand.position.set(0, 0.03, -0.44);
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), darkMat);
+    joint.position.set(0, 0.03, -0.14);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.038, 0.1, 10), accentMat);
     tip.rotation.x = Math.PI / 2;
-    tip.position.set(0, 0.02, -0.68);
-    this.nozzle.position.set(0, 0.02, -0.72);
-    this.washer.add(body, grip, wand, tip, this.nozzle);
+    tip.position.set(0, 0.03, -0.76);
+    const tipRing = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.008, 6, 12), metalMat);
+    tipRing.position.set(0, 0.03, -0.72);
+
+    this.nozzle.position.set(0, 0.03, -0.82);
+    this.washer.add(body, bodyTop, tank, grip, trigger, wand, joint, tip, tipRing, this.nozzle);
     this.camera.add(this.washer);
     this.scene.add(this.camera);
-    this.washer.position.set(0.35, -0.28, -0.55);
-    this.washer.rotation.set(0.15, 0.15, 0.05);
+    this.washer.position.set(0.38, -0.3, -0.58);
+    this.washer.rotation.set(0.12, 0.18, 0.04);
   }
 
   setQuality(q) {
@@ -253,15 +328,17 @@ class PowerWashGame {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
       if (this.sun) this.sun.castShadow = false;
-      this.renderer.toneMappingExposure = 1.0;
+      this.renderer.toneMappingExposure = 1.15;
+      if (this.clouds) this.clouds.visible = false;
     } else {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = true;
       if (this.sun) {
         this.sun.castShadow = true;
-        this.sun.shadow.mapSize.set(1024, 1024);
+        this.sun.shadow.mapSize.set(1536, 1536);
       }
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.22;
+      if (this.clouds) this.clouds.visible = true;
     }
     this.persist(false);
     this._syncUI();
@@ -277,6 +354,8 @@ class PowerWashGame {
     this.ui.hidePause();
     if (!this.save.onboarded) this.ui.showOnboarding(true);
     this.eventDueAt = performance.now() + nextEventDelayMs();
+    // Show retention after the start card closes so the yard stays visible.
+    this._maybeShowRetention();
   }
 
   pauseGame() {
@@ -994,6 +1073,16 @@ class PowerWashGame {
         if (child.userData.sway) {
           child.rotation.z = Math.sin(now * 0.001 * child.userData.sway + child.userData.swayPhase) * 0.04;
         }
+      });
+    }
+
+    if (this.clouds && this.clouds.visible) {
+      this._cloudAngle += dt * 0.015;
+      this.clouds.children.forEach((cloud) => {
+        const ang = cloud.userData.baseAng + this._cloudAngle * cloud.userData.drift;
+        const r = cloud.userData.radius;
+        cloud.position.x = Math.cos(ang) * r;
+        cloud.position.z = Math.sin(ang) * r;
       });
     }
   }

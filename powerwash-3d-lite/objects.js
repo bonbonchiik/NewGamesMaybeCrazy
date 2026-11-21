@@ -548,77 +548,192 @@ function createRocket() {
 }
 
 /** Soft ambient props for richer yard. */
+function _makeTree(kind, scale = 1) {
+  const tree = new THREE.Group();
+  const trunkH = (kind === 'pine' ? 1.1 : 0.75) * scale;
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07 * scale, 0.11 * scale, trunkH, 6),
+    new THREE.MeshStandardMaterial({ color: 0x6a4430, roughness: 0.9, flatShading: true })
+  );
+  trunk.position.y = trunkH * 0.5;
+  trunk.castShadow = true;
+  tree.add(trunk);
+
+  const greens = [0x3a7a3a, 0x2f6b34, 0x4a8a42, 0x356b3a];
+  if (kind === 'pine') {
+    for (let t = 0; t < 3; t++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry((0.55 - t * 0.1) * scale, 0.7 * scale, 7),
+        new THREE.MeshStandardMaterial({ color: greens[t % greens.length], roughness: 0.85, flatShading: true })
+      );
+      cone.position.y = (0.85 + t * 0.45) * scale;
+      cone.castShadow = true;
+      tree.add(cone);
+    }
+  } else {
+    const layers = kind === 'bushy' ? 4 : 3;
+    for (let i = 0; i < layers; i++) {
+      const r = (0.35 + Math.random() * 0.28) * scale;
+      const crown = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(r, 0),
+        new THREE.MeshStandardMaterial({
+          color: greens[i % greens.length],
+          roughness: 0.88,
+          flatShading: true,
+        })
+      );
+      crown.position.set(
+        (Math.random() - 0.5) * 0.25 * scale,
+        (0.85 + i * 0.22) * scale,
+        (Math.random() - 0.5) * 0.25 * scale
+      );
+      crown.castShadow = true;
+      tree.add(crown);
+    }
+  }
+  return tree;
+}
+
 export function createYardDecor() {
   const group = new THREE.Group();
   group.name = 'yardDecor';
 
-  for (let i = 0; i < 12; i++) {
-    const tree = new THREE.Group();
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.12, 0.7, 6),
-      new THREE.MeshStandardMaterial({ color: 0x6a4430, flatShading: true })
-    );
-    trunk.position.y = 0.35;
-    trunk.castShadow = true;
-    const crown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.55 + Math.random() * 0.25, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0x3f7a3a, flatShading: true })
-    );
-    crown.position.y = 1.0;
-    crown.castShadow = true;
-    tree.add(trunk, crown);
-    const ang = (i / 12) * Math.PI * 2;
-    tree.position.set(Math.cos(ang) * 11.5, 0, Math.sin(ang) * 11.5);
-    tree.userData.sway = 0.4 + Math.random() * 0.4;
+  const kinds = ['round', 'pine', 'bushy', 'round', 'pine', 'bushy'];
+  for (let i = 0; i < 14; i++) {
+    const kind = kinds[i % kinds.length];
+    const scale = 0.85 + (i % 5) * 0.08;
+    const tree = _makeTree(kind, scale);
+    const ang = (i / 14) * Math.PI * 2 + 0.15;
+    const radius = 10.8 + (i % 3) * 0.9;
+    tree.position.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
+    tree.rotation.y = ang;
+    tree.userData.sway = 0.35 + Math.random() * 0.45;
     tree.userData.swayPhase = Math.random() * Math.PI * 2;
     group.add(tree);
   }
 
-  // Cones / barriers
-  for (let i = 0; i < 6; i++) {
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.18, 0.45, 8),
-      new THREE.MeshStandardMaterial({ color: 0xff7043, flatShading: true })
+  // Low hedges near pad
+  for (let i = 0; i < 8; i++) {
+    const bush = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.28 + (i % 3) * 0.06, 0),
+      new THREE.MeshStandardMaterial({ color: 0x3d7a40, roughness: 0.9, flatShading: true })
     );
-    const ang = (i / 6) * Math.PI * 2;
-    cone.position.set(Math.cos(ang) * 5.2, 0.22, Math.sin(ang) * 5.2);
-    cone.castShadow = true;
-    group.add(cone);
+    const ang = (i / 8) * Math.PI * 2 + 0.4;
+    bush.position.set(Math.cos(ang) * 6.2, 0.22, Math.sin(ang) * 6.2);
+    bush.scale.y = 0.7;
+    bush.castShadow = true;
+    group.add(bush);
   }
 
-  // Shed
+  // Traffic cones with stripes
+  for (let i = 0; i < 6; i++) {
+    const coneG = new THREE.Group();
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.48, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff6a3a, roughness: 0.55, flatShading: true })
+    );
+    cone.position.y = 0.24;
+    cone.castShadow = true;
+    const stripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.14, 0.06, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.7, flatShading: true })
+    );
+    stripe.position.y = 0.22;
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.04, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0x2a3036, flatShading: true })
+    );
+    base.position.y = 0.02;
+    coneG.add(base, cone, stripe);
+    const ang = (i / 6) * Math.PI * 2;
+    coneG.position.set(Math.cos(ang) * 5.15, 0, Math.sin(ang) * 5.15);
+    group.add(coneG);
+  }
+
+  // Shed with door + window
   const shed = new THREE.Group();
   const shedBody = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 1.4, 1.6),
-    new THREE.MeshStandardMaterial({ color: 0x8d6e63, flatShading: true })
+    new THREE.BoxGeometry(2.4, 1.5, 1.7),
+    new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.85, flatShading: true })
   );
-  shedBody.position.y = 0.7;
+  shedBody.position.y = 0.75;
   shedBody.castShadow = true;
+  shedBody.receiveShadow = true;
   const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(2.4, 0.15, 1.8),
-    new THREE.MeshStandardMaterial({ color: 0x5d4037, flatShading: true })
+    new THREE.ConeGeometry(1.7, 0.55, 4),
+    new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8, flatShading: true })
   );
-  roof.position.y = 1.45;
-  roof.rotation.z = 0.08;
-  shed.add(shedBody, roof);
+  roof.position.y = 1.75;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.9, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x4e342e, flatShading: true })
+  );
+  door.position.set(0, 0.5, 0.88);
+  const win = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.35, 0.05),
+    new THREE.MeshStandardMaterial({
+      color: 0x9ad4ef,
+      emissive: 0x3a6a80,
+      emissiveIntensity: 0.2,
+      roughness: 0.35,
+      metalness: 0.1,
+    })
+  );
+  win.position.set(0.7, 0.95, 0.88);
+  shed.add(shedBody, roof, door, win);
   shed.position.set(-8.5, 0, -6);
   group.add(shed);
 
-  // Billboard
+  // Brand billboard
   const bill = new THREE.Group();
   const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.08, 2.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0x78909c, flatShading: true })
+    new THREE.CylinderGeometry(0.06, 0.08, 2.4, 6),
+    new THREE.MeshStandardMaterial({ color: 0x607080, roughness: 0.5, metalness: 0.4, flatShading: true })
   );
-  pole.position.y = 1.1;
+  pole.position.y = 1.2;
+  pole.castShadow = true;
   const board = new THREE.Mesh(
-    new THREE.BoxGeometry(2.4, 1.1, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0xffb347, flatShading: true, emissive: 0x442200, emissiveIntensity: 0.15 })
+    new THREE.BoxGeometry(2.6, 1.2, 0.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffb347,
+      flatShading: true,
+      emissive: 0x553300,
+      emissiveIntensity: 0.2,
+      roughness: 0.55,
+    })
   );
-  board.position.y = 2.3;
-  bill.add(pole, board);
+  board.position.y = 2.45;
+  board.castShadow = true;
+  const boardFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(2.75, 1.35, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x37474f, flatShading: true })
+  );
+  boardFrame.position.y = 2.45;
+  boardFrame.position.z = -0.04;
+  bill.add(pole, boardFrame, board);
   bill.position.set(9, 0, -4);
   group.add(bill);
+
+  // Fence posts along back
+  for (let i = 0; i < 10; i++) {
+    const post = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.9, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x7a5c42, flatShading: true })
+    );
+    post.position.set(-10 + i * 2.2, 0.45, -12);
+    post.castShadow = true;
+    group.add(post);
+    if (i < 9) {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 0.08, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x8d6e55, flatShading: true })
+      );
+      rail.position.set(-10 + i * 2.2 + 1.1, 0.55, -12);
+      group.add(rail);
+    }
+  }
 
   return group;
 }
