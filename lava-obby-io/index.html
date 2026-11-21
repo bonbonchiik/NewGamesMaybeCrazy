@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="description" content="Lava Obby IO — вертикальный паркур от поднимающейся лавы с ботами" />
+  <title>Lava Obby IO</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Russo+One&display=swap" rel="stylesheet" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <button id="mute-btn" type="button" aria-label="Звук" title="Звук">🔊</button>
+    <button id="pause-btn" class="hidden" type="button" aria-label="Пауза" title="Пауза">Ⅱ</button>
+
+    <div id="xp-hud">
+      <div class="xp-row">
+        <span class="xp-level">Ур. <span id="xp-level-value">1</span></span>
+        <div class="xp-track"><div id="xp-fill"></div></div>
+        <span class="xp-text"><span id="xp-value">0</span>/<span id="xp-next">68</span></span>
+      </div>
+    </div>
+
+    <div id="event-banner" class="hidden" role="status"></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-pill" id="height-pill">▲ <span id="height-value">0</span> м</div>
+        <div class="hud-pill coin-pill">◆ <span id="coin-value">0</span></div>
+        <div class="hud-pill" id="place-pill">#<span id="place-value">1</span>/21</div>
+      </div>
+      <div class="hud-lava">
+        <div class="lava-bar"><div id="lava-fill"></div></div>
+        <span id="lava-label">Лава +0 м</span>
+      </div>
+      <div id="jetpack-timer" class="hidden">🚀 <span id="jetpack-secs">5</span>с</div>
+      <div id="gold-rush-timer" class="hidden">✦ x2 <span id="gold-rush-secs">20</span>с</div>
+      <div id="float-scores"></div>
+      <div id="onboarding" class="hidden">
+        <div class="onboard-card">
+          <div class="onboard-arrow" aria-hidden="true">↑</div>
+          <p id="onboard-text">Беги вверх от лавы!</p>
+          <p class="onboard-hint">WASD · Пробел</p>
+        </div>
+      </div>
+    </div>
+
+    <button id="quest-card" class="hidden" type="button">
+      <span class="quest-label">Задание</span>
+      <span id="quest-text">Прыгни 5 раз</span>
+      <span id="quest-progress">0/5</span>
+      <span id="quest-reward" class="hidden">Забрать ◆20</span>
+      <span id="quest-x2" class="hidden">x2 ▶</span>
+    </button>
+
+    <div id="mobile-controls" class="hidden">
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+      <button id="jump-btn" type="button" aria-label="Прыжок">прыг</button>
+    </div>
+
+    <div id="ad-buttons" class="hidden">
+      <button id="revive-btn" class="ad-btn" type="button">▶ Воскрешение</button>
+      <button id="jetpack-btn" class="ad-btn" type="button">▶ Рюкзак 5с</button>
+    </div>
+
+    <div id="menu" class="screen menu-live">
+      <div class="menu-panel glass">
+        <p class="brand">LAVA OBBY<span>.IO</span></p>
+        <h1>Побег из лавы</h1>
+        <p class="tagline">Забеги по башне на 150 м. Обгони ботов, копи XP и лови ивенты.</p>
+        <button id="play-btn" class="primary-btn play-pulse" type="button">ИГРАТЬ</button>
+        <div class="menu-actions">
+          <button id="shop-btn" class="ghost-btn" type="button">Магазин</button>
+          <button id="help-btn" class="ghost-btn" type="button">Управление</button>
+        </div>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество графики">
+            <button id="quality-low" type="button">Низкое</button>
+            <button id="quality-high" type="button" class="active">Высокое</button>
+          </div>
+        </div>
+        <p class="menu-meta">◆ <span id="menu-coins">0</span> · Ур. <span id="menu-level">1</span></p>
+      </div>
+    </div>
+
+    <div id="help" class="screen hidden">
+      <div class="help-panel glass">
+        <h2>Управление</h2>
+        <ul class="help-list">
+          <li><strong>ПК:</strong> WASD / стрелки — бег, мышь — камера, пробел — прыжок (двойной прыжок в воздухе)</li>
+          <li><strong>Мобильные:</strong> левый стик — бег, свайп справа — камера, кнопка ПРЫГ</li>
+          <li><strong>Цель:</strong> заберись на 150 м раньше лавы и ботов, копи XP и монеты</li>
+          <li><strong>Ивенты:</strong> золотая лихорадка, ящики и гемы появляются каждые ~50 сек</li>
+        </ul>
+        <button id="help-close" class="primary-btn" type="button">Понятно</button>
+      </div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="pause-panel glass">
+        <h2>Пауза</h2>
+        <p class="tagline">Башня ждёт. Продолжи забег или выйди в меню.</p>
+        <div class="menu-actions">
+          <button id="resume-btn" class="primary-btn" type="button">Продолжить</button>
+          <button id="pause-menu-btn" class="ghost-btn" type="button">В меню</button>
+        </div>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle">
+            <button id="pause-quality-low" type="button">Низкое</button>
+            <button id="pause-quality-high" type="button">Высокое</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="levelup" class="screen hidden">
+      <div class="levelup-panel glass">
+        <p class="bonus-badge">Новый уровень</p>
+        <h2>Уровень <span id="levelup-value">2</span>!</h2>
+        <p id="levelup-reward">+23 ◆ и новый тир контента</p>
+        <button id="levelup-ok" class="primary-btn" type="button">Отлично</button>
+      </div>
+    </div>
+
+    <div id="daily-bonus" class="screen hidden">
+      <div class="bonus-panel glass">
+        <p class="bonus-badge">Ежедневный бонус</p>
+        <h2 id="bonus-title">С возвращением!</h2>
+        <p id="bonus-subtitle">Забери награду за вход</p>
+        <p class="bonus-amount">◆ <span id="bonus-coins">25</span></p>
+        <div class="menu-actions">
+          <button id="bonus-claim" class="primary-btn" type="button">Забрать</button>
+          <button id="bonus-double" class="ad-btn inline-ad" type="button">Забрать x2 ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shop" class="screen hidden">
+      <div class="shop-panel glass">
+        <header class="shop-head">
+          <h2>Магазин</h2>
+          <button id="shop-close" class="ghost-btn" type="button">Назад</button>
+        </header>
+        <p class="shop-balance">Баланс: ◆ <span id="shop-coins">0</span> · Ур. <span id="shop-level">1</span></p>
+        <div class="shop-scroll">
+          <section>
+            <h3>Скины</h3>
+            <div id="skin-grid" class="shop-grid"></div>
+          </section>
+          <section>
+            <h3>Следы</h3>
+            <div id="trail-grid" class="shop-grid"></div>
+          </section>
+          <section>
+            <h3>Шляпы</h3>
+            <div id="hat-grid" class="shop-grid"></div>
+          </section>
+          <section>
+            <h3>Ауры</h3>
+            <div id="aura-grid" class="shop-grid"></div>
+          </section>
+          <section>
+            <h3>Темы башни</h3>
+            <div id="theme-grid" class="shop-grid"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div id="result" class="screen hidden">
+      <div class="result-panel glass">
+        <h2 id="result-title">Финиш!</h2>
+        <p id="result-subtitle">Ты добрался до вершины</p>
+        <ul class="result-stats">
+          <li>Высота: <strong id="result-height">0</strong> м</li>
+          <li>Место: <strong id="result-place">1</strong></li>
+          <li>Монеты: <strong id="result-coins">+0</strong></li>
+          <li>Опыт: <strong id="result-xp">+0</strong> XP</li>
+        </ul>
+        <div class="menu-actions">
+          <button id="retry-btn" class="primary-btn" type="button">Ещё раз</button>
+          <button id="menu-btn" class="ghost-btn" type="button">Меню</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ad-overlay" class="hidden" aria-hidden="true">
+      <div class="ad-card">
+        <p class="ad-label">Реклама</p>
+        <div class="ad-progress"><div id="ad-progress-fill"></div></div>
+        <p id="ad-status">Загрузка…</p>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
