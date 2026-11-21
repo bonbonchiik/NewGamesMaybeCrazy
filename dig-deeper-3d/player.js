@@ -83,18 +83,19 @@ export class Player {
   }
 
   _buildMesh() {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.55, metalness: 0.1 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2433, roughness: 0.7 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a68e0, roughness: 0.5, metalness: 0.15 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2433, roughness: 0.72 });
     const accent = new THREE.MeshStandardMaterial({
       color: 0xffc94a,
-      roughness: 0.35,
-      metalness: 0.45,
+      roughness: 0.32,
+      metalness: 0.5,
       emissive: 0xffb000,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.32,
     });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xffd3a8, roughness: 0.7 });
-    const strap = new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.8 });
-    const metal = new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xffd3a8, roughness: 0.68 });
+    const strap = new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.82 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.72, roughness: 0.32 });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xe8752f, roughness: 0.55, metalness: 0.1 });
 
     this.body = new THREE.Group();
     this.group.add(this.body);
@@ -104,7 +105,13 @@ export class Player {
     torso.castShadow = true;
     this.body.add(torso);
 
-    // Нагрудный ремень / пряжка
+    // карманы / нашивки
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.06), orange);
+    pocket.position.set(-0.2, 0.78, 0.22);
+    const pocketR = pocket.clone();
+    pocketR.position.x = 0.2;
+    this.body.add(pocket, pocketR);
+
     const belt = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.46), strap);
     belt.position.y = 0.58;
     this.body.add(belt);
@@ -120,6 +127,9 @@ export class Player {
     const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), accent);
     helmet.position.y = 1.7;
     this.body.add(helmet);
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.62), accent);
+    brim.position.y = 1.58;
+    this.body.add(brim);
     const visor = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, 0.12, 0.08),
       new THREE.MeshStandardMaterial({ color: 0x1a2a44, emissive: 0x224466, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.25 }),

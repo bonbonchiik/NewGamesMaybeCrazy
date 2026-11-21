@@ -7,6 +7,7 @@ import { PlatformSDK } from './platform_sdk.js';
 import { Progress } from './progress.js';
 import { QuestSystem } from './quests.js';
 import { EventSystem } from './events.js';
+import { createGrassTexture, createDirtTexture, createSkyTexture, createMetalTexture } from './textures.js';
 
 class DigDeeperGame {
   constructor() {
@@ -169,31 +170,117 @@ class DigDeeperGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    this.renderer.setClearColor(0x5ba6e0, 1);
 
     this.scene = new THREE.Scene();
-    const sky = new THREE.Color(0x87b7e8);
-    this.scene.background = sky;
-    this.scene.fog = new THREE.Fog(sky, 28, 72);
+    this._skyTex = createSkyTexture();
+    // фон без тонального маппинга даёт «живой» синий; скайдом рисует градиент поверх
+    this.scene.background = null;
+    this.scene.fog = new THREE.FogExp2(0xa8cce4, 0.007);
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+    // Скайдом с вершинным градиентом (надёжнее canvas-текстуры на горизонте)
+    const skyGeo = new THREE.SphereGeometry(180, 48, 24);
+    const skyCols = skyGeo.attributes.position.count;
+    const colors = new Float32Array(skyCols * 3);
+    const pos = skyGeo.attributes.position;
+    const cTop = new THREE.Color(0x1a6ec8);
+    const cMid = new THREE.Color(0x6aade8);
+    const cHorizon = new THREE.Color(0xf0d9a0);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < skyCols; i++) {
+      const y = pos.getY(i) / 180; // -1..1
+      // сдвиг: больше синего уже у горизонта
+      const t = THREE.MathUtils.clamp(y * 0.55 + 0.58, 0, 1);
+      if (t > 0.45) tmp.copy(cMid).lerp(cTop, (t - 0.45) / 0.55);
+      else tmp.copy(cHorizon).lerp(cMid, t / 0.45);
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
+    }
+    skyGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const skyMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+      toneMapped: false,
+    });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.skyDome.frustumCulled = false;
+    this.skyDome.renderOrder = -1000;
+    this.scene.add(this.skyDome);
 
-    this.hemi = new THREE.HemisphereLight(0xcfe8ff, 0x3a2a18, 0.85);
+    // Солнце + облака-билборды
+    const sunC = document.createElement('canvas');
+    sunC.width = sunC.height = 128;
+    const sctx = sunC.getContext('2d');
+    const sg = sctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    sg.addColorStop(0, 'rgba(255,252,230,1)');
+    sg.addColorStop(0.35, 'rgba(255,220,120,0.55)');
+    sg.addColorStop(1, 'rgba(255,200,80,0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 128, 128);
+    const sunTex = new THREE.CanvasTexture(sunC);
+    sunTex.colorSpace = THREE.SRGBColorSpace;
+    this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sunTex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+    }));
+    this.sunSprite.renderOrder = -999;
+    this.sunSprite.position.set(48, 42, 28);
+    this.sunSprite.scale.set(28, 28, 1);
+    this.scene.add(this.sunSprite);
+
+    this.cloudSprites = [];
+    const cloudC = document.createElement('canvas');
+    cloudC.width = 256;
+    cloudC.height = 128;
+    const cctx = cloudC.getContext('2d');
+    cctx.clearRect(0, 0, 256, 128);
+    for (let i = 0; i < 6; i++) {
+      cctx.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.35})`;
+      cctx.beginPath();
+      cctx.ellipse(40 + i * 30, 64 + (i % 3) * 8, 36 + i * 4, 18 + (i % 2) * 6, 0, 0, Math.PI * 2);
+      cctx.fill();
+    }
+    const cloudTex = new THREE.CanvasTexture(cloudC);
+    cloudTex.colorSpace = THREE.SRGBColorSpace;
+    for (let i = 0; i < 8; i++) {
+      const cloud = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cloudTex, transparent: true, opacity: 0.65 + (i % 3) * 0.1, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+      }));
+      cloud.renderOrder = -998;
+      const a = (i / 8) * Math.PI * 2;
+      cloud.position.set(Math.cos(a) * 70, 28 + (i % 4) * 6, Math.sin(a) * 70);
+      cloud.scale.set(22 + (i % 3) * 6, 10 + (i % 2) * 3, 1);
+      this.scene.add(cloud);
+      this.cloudSprites.push(cloud);
+    }
+
+    this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 220);
+
+    this.hemi = new THREE.HemisphereLight(0xd8ecff, 0x5a4020, 0.7);
     this.scene.add(this.hemi);
-    this.ambient = new THREE.AmbientLight(0x6e7f95, 0.28);
+    this.ambient = new THREE.AmbientLight(0x8fa3b8, 0.32);
     this.scene.add(this.ambient);
 
-    this.sun = new THREE.DirectionalLight(0xfff0d2, 1.15);
-    this.sun.position.set(18, 30, 12);
+    this.sun = new THREE.DirectionalLight(0xffe6c0, 1.35);
+    this.sun.position.set(22, 34, 14);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 2;
-    this.sun.shadow.camera.far = 80;
-    this.sun.shadow.camera.left = -30;
-    this.sun.shadow.camera.right = 30;
-    this.sun.shadow.camera.top = 30;
-    this.sun.shadow.camera.bottom = -30;
-    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.camera.far = 90;
+    this.sun.shadow.camera.left = -34;
+    this.sun.shadow.camera.right = 34;
+    this.sun.shadow.camera.top = 34;
+    this.sun.shadow.camera.bottom = -34;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun);
+
+    const fill = new THREE.DirectionalLight(0xa8c8ff, 0.25);
+    fill.position.set(-12, 10, -8);
+    this.scene.add(fill);
 
     const lavaGlow = new THREE.PointLight(0xff4d2a, 0.55, 50, 2);
     lavaGlow.position.set(0, -WORLD.depth + 4, 0);
@@ -204,176 +291,298 @@ class DigDeeperGame {
   _buildBase() {
     this.baseGroup = new THREE.Group();
     this.baseGroup.name = 'base';
+    const metalMap = createMetalTexture(0x7a8798);
+    const metalMat = new THREE.MeshStandardMaterial({
+      map: metalMap,
+      color: 0xffffff,
+      roughness: 0.55,
+      metalness: 0.45,
+    });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2c3340, roughness: 0.5, metalness: 0.55 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.85 });
 
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.5, 4.8, 0.45, 28),
-      new THREE.MeshStandardMaterial({ color: 0x6d7c8f, roughness: 0.75, metalness: 0.25 }),
-    );
-    pad.position.set(5.5, 0.15, -1);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.8, 0.4, 32), metalMat);
+    pad.position.set(5.5, 0.12, -1);
     pad.receiveShadow = true;
     pad.castShadow = true;
     this.baseGroup.add(pad);
 
-    // Кольцо площадки
+    // плитки на площадке
+    for (let i = 0; i < 8; i++) {
+      const tile = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.06, 1.1),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x5d6a7a : 0x6d7c8f, roughness: 0.7, metalness: 0.2 }),
+      );
+      const a = (i / 8) * Math.PI * 2;
+      tile.position.set(5.5 + Math.cos(a) * 2.2, 0.34, -1 + Math.sin(a) * 2.2);
+      tile.receiveShadow = true;
+      this.baseGroup.add(tile);
+    }
+
     const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(4.55, 0.08, 8, 40),
-      new THREE.MeshStandardMaterial({ color: 0xf0b429, metalness: 0.5, roughness: 0.4 }),
+      new THREE.TorusGeometry(4.55, 0.07, 10, 48),
+      new THREE.MeshStandardMaterial({ color: 0xe8a830, metalness: 0.55, roughness: 0.35, emissive: 0x663300, emissiveIntensity: 0.15 }),
     );
     rim.rotation.x = Math.PI / 2;
-    rim.position.set(5.5, 0.38, -1);
+    rim.position.set(5.5, 0.34, -1);
     this.baseGroup.add(rim);
 
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 1.9, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x3a3f4b, roughness: 0.55, metalness: 0.4 }),
-    );
-    body.position.set(5.5, 1.2, -1);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.85, 1.55), darkMetal);
+    body.position.set(5.5, 1.18, -1);
     body.castShadow = true;
     this.baseGroup.add(body);
 
-    // Боковые панели / заклёпки
-    for (const x of [-0.95, 0.95]) {
-      const panel = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 1.4, 1.2),
-        new THREE.MeshStandardMaterial({ color: 0x2a303c, metalness: 0.5, roughness: 0.45 }),
-      );
+    // крыша-скат
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(2.05, 0.18, 1.75),
+      new THREE.MeshStandardMaterial({ color: 0x1e2430, metalness: 0.4, roughness: 0.55 }),
+    );
+    roof.position.set(5.5, 2.2, -1);
+    this.baseGroup.add(roof);
+
+    for (const x of [-1.0, 1.0]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.35, 1.25), metalMat);
       panel.position.set(5.5 + x, 1.15, -1);
       this.baseGroup.add(panel);
     }
 
     const mouth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 0.58, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0xff6b2d, emissive: 0xff3b00, emissiveIntensity: 0.95 }),
+      new THREE.BoxGeometry(0.8, 0.62, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xff6b2d, emissive: 0xff3b00, emissiveIntensity: 1.05 }),
     );
-    mouth.position.set(5.5, 0.9, -0.2);
+    mouth.position.set(5.5, 0.95, -0.18);
     this.baseGroup.add(mouth);
 
-    const grate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.08, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x1a1a22, metalness: 0.7, roughness: 0.3 }),
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.78, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x11151c, metalness: 0.6, roughness: 0.35 }),
     );
-    grate.position.set(5.5, 0.72, -0.12);
-    this.baseGroup.add(grate);
+    frame.position.set(5.5, 0.95, -0.12);
+    this.baseGroup.add(frame);
 
-    const chimney = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.26, 1.3, 10),
-      new THREE.MeshStandardMaterial({ color: 0x2a2e38 }),
-    );
-    chimney.position.set(5.95, 2.35, -1.35);
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.35, 12), darkMetal);
+    chimney.position.set(5.95, 2.45, -1.35);
     this.baseGroup.add(chimney);
     this.chimney = chimney;
+    const chimneyCap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.12, 12), metalMat);
+    chimneyCap.position.set(5.95, 3.15, -1.35);
+    this.baseGroup.add(chimneyCap);
 
-    // Вентилятор на крыше
-    const fanHub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10),
-      new THREE.MeshStandardMaterial({ color: 0x8899aa, metalness: 0.7, roughness: 0.3 }),
-    );
-    fanHub.position.set(5.1, 2.25, -1.35);
+    const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 12), metalMat);
+    fanHub.position.set(5.1, 2.35, -1.35);
     this.baseGroup.add(fanHub);
     const fan = new THREE.Group();
     for (let i = 0; i < 3; i++) {
       const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.06, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0xa8b4c4, metalness: 0.5, roughness: 0.4 }),
+        new THREE.BoxGeometry(0.58, 0.05, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0xb0bec8, metalness: 0.6, roughness: 0.35 }),
       );
-      blade.rotation.y = (i / 3) * Math.PI * 2;
-      blade.position.x = Math.cos((i / 3) * Math.PI * 2) * 0.2;
-      blade.position.z = Math.sin((i / 3) * Math.PI * 2) * 0.2;
+      const a = (i / 3) * Math.PI * 2;
+      blade.position.set(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22);
+      blade.rotation.y = a;
       fan.add(blade);
     }
     fan.position.copy(fanHub.position);
     this.baseGroup.add(fan);
     this.fanMeshes.push(fan);
 
-    const light = new THREE.PointLight(0xff6b2d, 1.2, 12, 2);
-    light.position.set(5.5, 1.2, -0.15);
+    const light = new THREE.PointLight(0xff6b2d, 1.35, 14, 2);
+    light.position.set(5.5, 1.15, -0.05);
     this.baseGroup.add(light);
     this.smelterLight = light;
 
-    // Вывеска на столбах
-    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), new THREE.MeshStandardMaterial({ color: 0x5a4632 }));
-    postL.position.set(4.5, 2.0, -0.2);
+    // Вывеска «ПЛАВИЛЬНЯ»
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, 0.12), woodMat);
+    postL.position.set(4.45, 1.85, -0.15);
     const postR = postL.clone();
-    postR.position.x = 6.5;
+    postR.position.x = 6.55;
     this.baseGroup.add(postL, postR);
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 256;
+    signCanvas.height = 64;
+    const sctx = signCanvas.getContext('2d');
+    sctx.fillStyle = '#d4921a';
+    sctx.fillRect(0, 0, 256, 64);
+    sctx.strokeStyle = '#5a3a10';
+    sctx.lineWidth = 6;
+    sctx.strokeRect(3, 3, 250, 58);
+    sctx.fillStyle = '#1a1206';
+    sctx.font = 'bold 28px Trebuchet MS, sans-serif';
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    sctx.fillText('ПЛАВИЛЬНЯ', 128, 34);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
     const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 0.55, 0.12),
-      new THREE.MeshStandardMaterial({ color: 0xf0b429, emissive: 0xaa7700, emissiveIntensity: 0.3 }),
+      new THREE.PlaneGeometry(2.15, 0.55),
+      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65, metalness: 0.1 }),
     );
-    sign.position.set(5.5, 2.55, -0.2);
+    sign.position.set(5.5, 2.5, -0.08);
     this.baseGroup.add(sign);
 
-    // Ящики с рудой у базы
     for (let i = 0; i < 3; i++) {
       const crate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.4, 0.55),
-        new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 }),
+        new THREE.BoxGeometry(0.55, 0.42, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 }),
       );
-      crate.position.set(3.6 + i * 0.2, 0.45, 0.6 + i * 0.15);
-      crate.rotation.y = i * 0.4;
+      crate.position.set(3.55 + i * 0.22, 0.45, 0.55 + i * 0.12);
+      crate.rotation.y = 0.2 + i * 0.35;
       crate.castShadow = true;
       this.baseGroup.add(crate);
     }
+
+    // фонарь у базы
+    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 8), darkMetal);
+    lampPost.position.set(7.8, 1.1, 0.4);
+    const lampHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xffe6a0, emissive: 0xffcc66, emissiveIntensity: 0.9 }),
+    );
+    lampHead.position.set(7.8, 2.25, 0.4);
+    const lampLight = new THREE.PointLight(0xffd090, 0.7, 10, 2);
+    lampLight.position.copy(lampHead.position);
+    this.baseGroup.add(lampPost, lampHead, lampLight);
 
     this.baseGroup.scale.set(0.01, 0.01, 0.01);
     this._baseSpawn = 0;
     this.scene.add(this.baseGroup);
     this.smelter = body;
 
+    this._grassTex = createGrassTexture();
+    this._dirtTex = createDirtTexture();
+    this._grassTex.repeat.set(5, 5);
+    this._dirtTex.repeat.set(4, 4);
     const ground = new THREE.Mesh(
-      new THREE.CylinderGeometry(WORLD.sizeX * 0.55, WORLD.sizeX * 0.58, 0.6, 48),
-      new THREE.MeshStandardMaterial({ color: 0x4f8f46, roughness: 0.9 }),
+      new THREE.CylinderGeometry(WORLD.sizeX * 0.62, WORLD.sizeX * 0.68, 1.1, 64),
+      new THREE.MeshStandardMaterial({ map: this._grassTex, roughness: 0.95, metalness: 0 }),
     );
-    ground.position.y = -0.2;
+    ground.position.y = -0.45;
     ground.receiveShadow = true;
     this.scene.add(ground);
     this.ground = ground;
+
+    // земляной уступ по краю острова
+    const cliff = new THREE.Mesh(
+      new THREE.CylinderGeometry(WORLD.sizeX * 0.62, WORLD.sizeX * 0.7, 2.4, 64, 1, true),
+      new THREE.MeshStandardMaterial({ map: this._dirtTex, roughness: 1, metalness: 0, side: THREE.DoubleSide }),
+    );
+    cliff.position.y = -1.5;
+    cliff.receiveShadow = true;
+    this.scene.add(cliff);
+    this.cliff = cliff;
+
+    // Кольцо земли вокруг кратера
+    const craterRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.6, 4.2, 48),
+      new THREE.MeshStandardMaterial({ map: this._dirtTex, roughness: 1, metalness: 0, side: THREE.DoubleSide }),
+    );
+    craterRing.rotation.x = -Math.PI / 2;
+    craterRing.position.y = 0.02;
+    this.scene.add(craterRing);
+    this.craterRing = craterRing;
   }
 
   _buildEnvironmentDecor() {
-    // Деревья / камни на поверхности
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f4a, roughness: 0.75 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a8494, roughness: 0.85 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f4a, roughness: 0.78 });
+    const leafDark = new THREE.MeshStandardMaterial({ color: 0x2e6b38, roughness: 0.82 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.85 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.9 });
 
-    for (let i = 0; i < 10; i++) {
-      const ang = (i / 10) * Math.PI * 2 + 0.3;
-      const r = 11 + (i % 3) * 1.4;
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + 0.25;
+      const r = 10.5 + (i % 4) * 1.15;
       const x = Math.cos(ang) * r;
       const z = Math.sin(ang) * r;
+      // не ставим деревья на площадку плавильни
+      if (Math.hypot(x - 5.5, z + 1) < 6) continue;
       const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.1, 6), trunkMat);
-      trunk.position.y = 0.55;
+      const h = 1.0 + (i % 3) * 0.25;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, h, 7), trunkMat);
+      trunk.position.y = h * 0.5;
       trunk.castShadow = true;
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.3, 7), leafMat);
-      crown.position.y = 1.5;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.65 + (i % 3) * 0.08, 1.15, 8), leafMat);
+      crown.position.y = h + 0.35;
       crown.castShadow = true;
-      tree.add(trunk, crown);
+      const crown2 = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 7), leafDark);
+      crown2.position.y = h + 0.85;
+      crown2.castShadow = true;
+      tree.add(trunk, crown, crown2);
       tree.position.set(x, 0, z);
+      tree.rotation.y = ang;
       this.scene.add(tree);
       this.envDecor.push(tree);
     }
 
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35 + Math.random() * 0.25, 0), rockMat);
-      rock.position.set(Math.cos(ang) * 8.5, 0.25, Math.sin(ang) * 8.5);
-      rock.rotation.set(Math.random(), Math.random(), Math.random());
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + 0.1;
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.28 + (i % 4) * 0.08, 0),
+        new THREE.MeshStandardMaterial({ color: 0x6e7888 + ((i * 0x050505) & 0x101010), roughness: 0.9 }),
+      );
+      const rr = 7.2 + (i % 3) * 1.1;
+      rock.position.set(Math.cos(ang) * rr, 0.22, Math.sin(ang) * rr);
+      if (Math.hypot(rock.position.x - 5.5, rock.position.z + 1) < 5) continue;
+      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
       rock.castShadow = true;
+      rock.receiveShadow = true;
       this.scene.add(rock);
       this.envDecor.push(rock);
     }
 
-    // Шахтный вход — рама
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.8 });
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.25), frameMat);
-    beam.position.set(0, 1.35, 1.6);
-    const postA = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.5, 0.22), frameMat);
-    postA.position.set(-1.4, 0.75, 1.6);
+    // Шахтный портал с табличкой
+    const portal = new THREE.Group();
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, 0.28), woodMat);
+    beam.position.set(0, 1.45, 1.55);
+    const postA = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.6, 0.26), woodMat);
+    postA.position.set(-1.5, 0.8, 1.55);
     const postB = postA.clone();
-    postB.position.x = 1.4;
-    this.scene.add(beam, postA, postB);
-    this.envDecor.push(beam, postA, postB);
+    postB.position.x = 1.5;
+    const braceL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.14), woodMat);
+    braceL.position.set(-0.85, 1.15, 1.55);
+    braceL.rotation.z = 0.55;
+    const braceR = braceL.clone();
+    braceR.position.x = 0.85;
+    braceR.rotation.z = -0.55;
+    portal.add(beam, postA, postB, braceL, braceR);
+
+    const signC = document.createElement('canvas');
+    signC.width = 256;
+    signC.height = 64;
+    const sx = signC.getContext('2d');
+    sx.fillStyle = '#5a3a1a';
+    sx.fillRect(0, 0, 256, 64);
+    sx.strokeStyle = '#c9a06a';
+    sx.lineWidth = 4;
+    sx.strokeRect(4, 4, 248, 56);
+    sx.fillStyle = '#f0d9a8';
+    sx.font = 'bold 26px Trebuchet MS, sans-serif';
+    sx.textAlign = 'center';
+    sx.textBaseline = 'middle';
+    sx.fillText('ШАХТА ↓', 128, 34);
+    const signTex = new THREE.CanvasTexture(signC);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const mineSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 0.45),
+      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7 }),
+    );
+    mineSign.position.set(0, 1.85, 1.72);
+    portal.add(mineSign);
+
+    // рельсы к кратеру
+    for (let i = 0; i < 4; i++) {
+      const sleeper = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.18), railMat);
+      sleeper.position.set(0, 0.04, 2.2 + i * 0.55);
+      portal.add(sleeper);
+    }
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 2.4), new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35 }));
+    railL.position.set(-0.45, 0.08, 3.0);
+    const railR = railL.clone();
+    railR.position.x = 0.45;
+    portal.add(railL, railR);
+
+    this.scene.add(portal);
+    this.envDecor.push(portal);
   }
 
   isNearSmelter() {
@@ -448,16 +657,16 @@ class DigDeeperGame {
   }
 
   _updateMenuCamera(dt) {
-    this._menuAngle += dt * 0.22;
-    const r = 14;
-    const cx = 3.5;
-    const cz = -1;
+    this._menuAngle += dt * 0.18;
+    const r = 12.5;
+    const cx = 3.2;
+    const cz = -0.4;
     this.camera.position.set(
       cx + Math.cos(this._menuAngle) * r,
-      6.5 + Math.sin(this._menuAngle * 0.7) * 1.2,
+      4.4 + Math.sin(this._menuAngle * 0.6) * 0.7,
       cz + Math.sin(this._menuAngle) * r,
     );
-    this.camera.lookAt(5.2, 1.2, -1);
+    this.camera.lookAt(4.5, 2.2, -0.4);
     if (this.player) {
       this.player.position.set(5.5, 1.35, 1.2);
       this.player.yaw = this._menuAngle + Math.PI;
@@ -496,6 +705,27 @@ class DigDeeperGame {
       const s = 1 + Math.sin(this._baseSpawn * Math.PI) * 0.08;
       const ease = 1 - (1 - this._baseSpawn) ** 3;
       this.baseGroup.scale.setScalar(Math.max(0.01, ease * s));
+    }
+
+    // небо следует за камерой
+    if (this.skyDome) this.skyDome.position.copy(this.camera.position);
+    if (this.sunSprite) {
+      this.sunSprite.position.set(
+        this.camera.position.x + 48,
+        this.camera.position.y + 36,
+        this.camera.position.z + 24,
+      );
+    }
+    if (this.cloudSprites) {
+      for (let i = 0; i < this.cloudSprites.length; i++) {
+        const a = (i / this.cloudSprites.length) * Math.PI * 2 + now * 0.00005;
+        const c = this.cloudSprites[i];
+        c.position.set(
+          this.camera.position.x + Math.cos(a) * 70,
+          this.camera.position.y + 22 + (i % 4) * 5,
+          this.camera.position.z + Math.sin(a) * 70,
+        );
+      }
     }
 
     // Анимации окружения всегда
@@ -612,14 +842,23 @@ class DigDeeperGame {
     }
 
     const t = THREE.MathUtils.clamp(depth / 70, 0, 1);
-    const sky = new THREE.Color().setHSL(0.58, 0.45, 0.72 - t * 0.55);
-    this.scene.background.copy(sky);
-    this.scene.fog.color.copy(sky);
-    this.scene.fog.near = 18 + t * 4;
-    this.scene.fog.far = 55 - t * 18;
-    this.hemi.intensity = 0.85 - t * 0.7;
-    this.sun.intensity = 1.15 - t * 0.95;
-    this.lavaGlow.intensity = 0.4 + t * 1.2;
+    const surface = t < 0.12;
+    if (this.skyDome) this.skyDome.visible = surface;
+    if (this.sunSprite) this.sunSprite.visible = surface;
+    if (this.cloudSprites) for (const c of this.cloudSprites) c.visible = surface;
+    if (surface) {
+      this.renderer.setClearColor(0x5ba6e0, 1);
+      this.scene.fog.color.setHex(0xa8cce4);
+      this.scene.fog.density = 0.007 + t * 0.012;
+    } else {
+      const deep = new THREE.Color().setHSL(0.62, 0.35, 0.52 - t * 0.4);
+      this.renderer.setClearColor(deep, 1);
+      this.scene.fog.color.copy(deep);
+      this.scene.fog.density = 0.022 + t * 0.04;
+    }
+    this.hemi.intensity = 0.7 - t * 0.55;
+    this.sun.intensity = 1.35 - t * 1.1;
+    this.lavaGlow.intensity = 0.4 + t * 1.35;
 
     for (const fl of this.floatingLabels) {
       fl.age += dt;

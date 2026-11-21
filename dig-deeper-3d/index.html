@@ -6,6 +6,9 @@
   <meta name="description" content="Dig Deeper 3D — копай шахту до ядра Земли, продавай руду и прокачивай бур." />
   <title>Dig Deeper 3D — Шахта до ядра Земли</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -54,30 +57,35 @@
     </div>
 
     <div id="hud" class="hidden">
-      <div class="xp-row">
-        <div class="xp-label">Ур. <span id="level-value">1</span></div>
-        <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
-        <div class="xp-text" id="xp-text">0 / 35</div>
-        <button type="button" class="icon-btn" id="btn-pause" aria-label="Пауза" title="Пауза">❚❚</button>
-      </div>
-
-      <div class="hud-top">
-        <div class="stat-pill" id="coins-pill">
-          <span class="stat-label">Монеты</span>
-          <span class="stat-value" id="coins-value">0</span>
-        </div>
-        <div class="stat-pill" id="depth-pill">
-          <span class="stat-label">Глубина</span>
-          <span class="stat-value" id="depth-value">0 м</span>
-        </div>
-        <div class="stat-pill backpack-pill">
-          <span class="stat-label">Рюкзак</span>
-          <div class="bar-track">
-            <div class="bar-fill" id="backpack-fill"></div>
+      <div class="hud-chrome">
+        <div class="hud-bar">
+          <div class="xp-cluster">
+            <div class="xp-label">Ур.&nbsp;<span id="level-value">1</span></div>
+            <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+            <div class="xp-text" id="xp-text">0 / 35</div>
           </div>
-          <span class="stat-value" id="backpack-value">0 / 12</span>
+          <div class="stat-cluster">
+            <div class="stat" id="coins-pill">
+              <span class="stat-label">Монеты</span>
+              <span class="stat-value" id="coins-value">0</span>
+            </div>
+            <div class="stat" id="depth-pill">
+              <span class="stat-label">Глубина</span>
+              <span class="stat-value" id="depth-value">0 м</span>
+            </div>
+            <div class="stat backpack-stat">
+              <span class="stat-label">Рюкзак</span>
+              <div class="bar-track">
+                <div class="bar-fill" id="backpack-fill"></div>
+              </div>
+              <span class="stat-value" id="backpack-value">0 / 12</span>
+            </div>
+          </div>
+          <div class="hud-tools">
+            <button type="button" class="icon-btn" id="btn-mute" aria-label="Звук" aria-pressed="false" title="Звук">🔊</button>
+            <button type="button" class="icon-btn" id="btn-pause" aria-label="Пауза" title="Пауза">❚❚</button>
+          </div>
         </div>
-        <button type="button" class="icon-btn" id="btn-mute" aria-label="Звук" aria-pressed="false" title="Звук">🔊</button>
       </div>
 
       <div id="quest-card" class="quest-card">
@@ -91,11 +99,11 @@
       </div>
 
       <div class="hud-hint" id="hint-text">
-        WASD — ходьба · ЛКМ / Копать — бур · Пробел / ↑ — джетпак · E — плавильня
+        WASD — ходьба · ЛКМ — бур · Пробел — джетпак · E — плавильня
       </div>
 
       <div id="event-banner" class="hidden"></div>
-      <div id="super-drill-banner" class="hidden">⚡ Супер-бур активен: <span id="super-drill-timer">60</span>с</div>
+      <div id="super-drill-banner" class="hidden">⚡ Супер-бур: <span id="super-drill-timer">60</span>с</div>
       <div id="toast" class="hidden"></div>
       <div id="levelup-splash" class="hidden">
         <div class="levelup-card">
@@ -105,24 +113,25 @@
         </div>
       </div>
 
-      <div class="hud-bottom">
-        <button type="button" class="action-btn" id="btn-teleport" title="Телепорт на базу">⬆ База</button>
-        <button type="button" class="action-btn action-primary" id="btn-shop" title="Плавильня и апгрейды">🔥 Плавильня</button>
-        <div class="jetpack-meter" id="jetpack-meter" title="Запас джетпака">
-          <div class="jetpack-fill" id="jetpack-fill"></div>
-          <span>Джетпак</span>
+      <div class="hud-dock">
+        <div class="hud-bottom">
+          <button type="button" class="action-btn" id="btn-teleport" title="Телепорт на базу">⬆ База</button>
+          <button type="button" class="action-btn action-primary" id="btn-shop" title="Плавильня и апгрейды">🔥 Плавильня</button>
+          <div class="jetpack-meter" id="jetpack-meter" title="Запас джетпака">
+            <div class="jetpack-fill" id="jetpack-fill"></div>
+            <span>Джетпак</span>
+          </div>
         </div>
-      </div>
-
-      <div class="ad-row">
-        <button type="button" class="ad-btn" id="btn-super-drill">
-          <span class="ad-badge">AD</span>
-          Супер-бур 60с
-        </button>
-        <button type="button" class="ad-btn" id="btn-instant-sell">
-          <span class="ad-badge">AD</span>
-          Продажа ×2
-        </button>
+        <div class="ad-row">
+          <button type="button" class="ad-btn" id="btn-super-drill">
+            <span class="ad-badge">AD</span>
+            Супер-бур
+          </button>
+          <button type="button" class="ad-btn" id="btn-instant-sell">
+            <span class="ad-badge">AD</span>
+            Продажа ×2
+          </button>
+        </div>
       </div>
     </div>
 

@@ -1,23 +1,25 @@
 import * as THREE from 'three';
+import { createBlockTexture } from './textures.js';
 
 /** Расширенные типы блоков: ~3× контента слоёв и руд. */
 export const BLOCK_TYPES = {
-  dirt:     { id: 1,  name: 'Земля',         color: 0x8b5a2b, strength: 1,  price: 1,   rarity: 1,    xp: 2 },
-  sand:     { id: 2,  name: 'Песок',         color: 0xd2b48c, strength: 1,  price: 1,   rarity: 0.3,  xp: 2 },
-  clay:     { id: 3,  name: 'Глина',         color: 0xa0522d, strength: 1.4, price: 2,  rarity: 0.2,  xp: 3 },
-  stone:    { id: 4,  name: 'Камень',        color: 0x7a8494, strength: 2,  price: 2,   rarity: 1,    xp: 3 },
-  coal:     { id: 5,  name: 'Уголь',         color: 0x2a2a32, strength: 3,  price: 5,   rarity: 0.18, xp: 5 },
-  copper:   { id: 6,  name: 'Медь',          color: 0xc87533, strength: 3.5, price: 8,  rarity: 0.14, xp: 6 },
-  iron:     { id: 7,  name: 'Железо',        color: 0xb0c4d8, strength: 5,  price: 12,  rarity: 0.12, xp: 8 },
-  silver:   { id: 8,  name: 'Серебро',       color: 0xd8dee9, strength: 6,  price: 18,  rarity: 0.09, xp: 10 },
-  gold:     { id: 9,  name: 'Золото',        color: 0xffc94a, strength: 8,  price: 30,  rarity: 0.07, xp: 14 },
-  ruby:     { id: 10, name: 'Рубин',         color: 0xe63946, strength: 10, price: 48,  rarity: 0.05, xp: 18 },
-  emerald:  { id: 11, name: 'Изумруд',       color: 0x2ed573, strength: 12, price: 75,  rarity: 0.04, xp: 22 },
-  diamond:  { id: 12, name: 'Алмаз',         color: 0x7fdbff, strength: 14, price: 110, rarity: 0.03, xp: 28 },
-  mythril:  { id: 13, name: 'Мифрил',        color: 0x9b7ede, strength: 16, price: 150, rarity: 0.025, xp: 34 },
-  obsidian: { id: 14, name: 'Обсидиан',      color: 0x3b1f5e, strength: 18, price: 140, rarity: 0.03, xp: 32 },
-  magma:    { id: 15, name: 'Магма-камень',  color: 0xff5a1f, strength: 20, price: 200, rarity: 0.04, xp: 40 },
-  core:     { id: 16, name: 'Кристалл ядра', color: 0xff2d55, strength: 26, price: 320, rarity: 0.02, xp: 55 },
+  grass:    { id: 1,  name: 'Дёрн',          color: 0x4a9c3f, strength: 1,  price: 1,   rarity: 1,    xp: 1 },
+  dirt:     { id: 2,  name: 'Земля',         color: 0x8b5a2b, strength: 1,  price: 1,   rarity: 1,    xp: 2 },
+  sand:     { id: 3,  name: 'Песок',         color: 0xd2b48c, strength: 1,  price: 1,   rarity: 0.3,  xp: 2 },
+  clay:     { id: 4,  name: 'Глина',         color: 0xa0522d, strength: 1.4, price: 2,  rarity: 0.2,  xp: 3 },
+  stone:    { id: 5,  name: 'Камень',        color: 0x7a8494, strength: 2,  price: 2,   rarity: 1,    xp: 3 },
+  coal:     { id: 6,  name: 'Уголь',         color: 0x2a2a32, strength: 3,  price: 5,   rarity: 0.18, xp: 5 },
+  copper:   { id: 7,  name: 'Медь',          color: 0xc87533, strength: 3.5, price: 8,  rarity: 0.14, xp: 6 },
+  iron:     { id: 8,  name: 'Железо',        color: 0xb0c4d8, strength: 5,  price: 12,  rarity: 0.12, xp: 8 },
+  silver:   { id: 9,  name: 'Серебро',       color: 0xd8dee9, strength: 6,  price: 18,  rarity: 0.09, xp: 10 },
+  gold:     { id: 10, name: 'Золото',        color: 0xffc94a, strength: 8,  price: 30,  rarity: 0.07, xp: 14 },
+  ruby:     { id: 11, name: 'Рубин',         color: 0xe63946, strength: 10, price: 48,  rarity: 0.05, xp: 18 },
+  emerald:  { id: 12, name: 'Изумруд',       color: 0x2ed573, strength: 12, price: 75,  rarity: 0.04, xp: 22 },
+  diamond:  { id: 13, name: 'Алмаз',         color: 0x7fdbff, strength: 14, price: 110, rarity: 0.03, xp: 28 },
+  mythril:  { id: 14, name: 'Мифрил',        color: 0x9b7ede, strength: 16, price: 150, rarity: 0.025, xp: 34 },
+  obsidian: { id: 15, name: 'Обсидиан',      color: 0x3b1f5e, strength: 18, price: 140, rarity: 0.03, xp: 32 },
+  magma:    { id: 16, name: 'Магма-камень',  color: 0xff5a1f, strength: 20, price: 200, rarity: 0.04, xp: 40 },
+  core:     { id: 17, name: 'Кристалл ядра', color: 0xff2d55, strength: 26, price: 320, rarity: 0.02, xp: 55 },
 };
 
 const TYPE_BY_ID = Object.fromEntries(
@@ -166,17 +168,21 @@ export class VoxelWorld {
 
   _buildMaterials() {
     this.materials = {};
+    this._textures = [];
     for (const [key, type] of Object.entries(BLOCK_TYPES)) {
       const shiny = ['gold', 'silver', 'diamond', 'mythril', 'ruby', 'emerald', 'core'].includes(key);
       const hot = ['magma', 'obsidian', 'core', 'ruby'].includes(key);
+      const map = createBlockTexture(key, type.color);
+      this._textures.push(map);
       this.materials[key] = new THREE.MeshStandardMaterial({
-        color: type.color,
-        roughness: shiny ? 0.28 : hot ? 0.55 : 0.85,
-        metalness: shiny || key === 'iron' || key === 'copper' ? 0.55 : hot ? 0.35 : 0.05,
+        map,
+        color: 0xffffff,
+        roughness: shiny ? 0.32 : hot ? 0.55 : 0.88,
+        metalness: shiny || key === 'iron' || key === 'copper' ? 0.45 : hot ? 0.3 : 0.04,
         emissive: hot ? type.color : shiny ? type.color : 0x000000,
-        emissiveIntensity: key === 'magma' || key === 'core' ? 0.45
-          : key === 'obsidian' ? 0.2
-            : shiny ? 0.12 : 0,
+        emissiveIntensity: key === 'magma' || key === 'core' ? 0.35
+          : key === 'obsidian' ? 0.15
+            : shiny ? 0.08 : 0,
       });
     }
   }
@@ -234,7 +240,8 @@ export class VoxelWorld {
       for (let z = 0; z < this.sizeZ; z++) {
         for (let x = 0; x < this.sizeX; x++) {
           if (y === 0 && Math.abs(x - cx) <= 1 && Math.abs(z - cz) <= 1) continue;
-          const key = layerKey(y, this.luckBonus);
+          let key = layerKey(y, this.luckBonus);
+          if (y === 0) key = Math.random() < 0.12 ? 'sand' : 'grass';
           this._setBlock(x, y, z, key);
         }
       }
@@ -471,6 +478,8 @@ export class VoxelWorld {
     }
     for (const mat of Object.values(this.materials)) mat.dispose();
     this.materials = {};
+    for (const tex of this._textures || []) tex.dispose();
+    this._textures = [];
     this.instanceMeta.clear();
     this.particles.length = 0;
   }

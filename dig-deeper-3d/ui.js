@@ -294,6 +294,17 @@ export class UI {
     this.els.pause.classList.add('hidden');
     this.els.hud.classList.remove('hidden');
     this.els.mobile.classList.remove('hidden');
+    if (this.els.hint) {
+      this.els.hint.style.opacity = '0.9';
+      this.els.hint.classList.remove('hidden');
+      clearTimeout(this._hintTimer);
+      this._hintTimer = setTimeout(() => {
+        if (!this.els.hint) return;
+        this.els.hint.style.transition = 'opacity 0.8s ease';
+        this.els.hint.style.opacity = '0';
+        setTimeout(() => this.els.hint?.classList.add('hidden'), 850);
+      }, 6000);
+    }
     this.refreshQuest();
   }
 
