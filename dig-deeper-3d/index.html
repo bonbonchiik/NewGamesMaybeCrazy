@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Dig Deeper 3D — копай шахту до ядра Земли, продавай руду и прокачивай бур." />
+  <title>Dig Deeper 3D — Шахта до ядра Земли</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+    <div id="float-layer" aria-hidden="true"></div>
+
+    <!-- Стартовое меню -->
+    <div id="start-menu">
+      <div class="menu-panel">
+        <p class="menu-eyebrow">CrazyGames · Idle Dig Simulator</p>
+        <h1 class="menu-title">Dig Deeper 3D</h1>
+        <p class="menu-sub">Копай до ядра Земли. Продавай. Прокачивай. Открывай тиры руд.</p>
+        <button type="button" class="play-btn" id="btn-play">ИГРАТЬ</button>
+        <div class="quality-row">
+          <span>Графика</span>
+          <div class="quality-toggle" role="group" aria-label="Качество графики">
+            <button type="button" class="quality-btn" data-quality="low" id="btn-quality-low">Низкое</button>
+            <button type="button" class="quality-btn active" data-quality="high" id="btn-quality-high">Высокое</button>
+          </div>
+        </div>
+        <div class="controls-help">
+          <div><kbd>WASD</kbd> ходьба</div>
+          <div><kbd>ЛКМ</kbd> / ⛏ копать</div>
+          <div><kbd>Пробел</kbd> джетпак</div>
+          <div><kbd>E</kbd> плавильня · <kbd>Esc</kbd> пауза</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Пауза -->
+    <div id="pause-overlay" class="hidden">
+      <div class="pause-panel">
+        <h2>Пауза</h2>
+        <button type="button" class="play-btn compact" id="btn-resume">Продолжить</button>
+        <button type="button" class="action-btn" id="btn-pause-menu">В меню</button>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-chrome">
+        <div class="hud-bar">
+          <div class="xp-cluster">
+            <div class="xp-label">Ур.&nbsp;<span id="level-value">1</span></div>
+            <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+            <div class="xp-text" id="xp-text">0 / 35</div>
+          </div>
+          <div class="stat-cluster">
+            <div class="stat" id="coins-pill">
+              <span class="stat-label">Монеты</span>
+              <span class="stat-value" id="coins-value">0</span>
+            </div>
+            <div class="stat" id="depth-pill">
+              <span class="stat-label">Глубина</span>
+              <span class="stat-value" id="depth-value">0 м</span>
+            </div>
+            <div class="stat backpack-stat">
+              <span class="stat-label">Рюкзак</span>
+              <div class="bar-track">
+                <div class="bar-fill" id="backpack-fill"></div>
+              </div>
+              <span class="stat-value" id="backpack-value">0 / 12</span>
+            </div>
+          </div>
+          <div class="hud-tools">
+            <button type="button" class="icon-btn" id="btn-mute" aria-label="Звук" aria-pressed="false" title="Звук">🔊</button>
+            <button type="button" class="icon-btn" id="btn-pause" aria-label="Пауза" title="Пауза">❚❚</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="quest-card" class="quest-card">
+        <div class="quest-eyebrow">Задание</div>
+        <div class="quest-text" id="quest-text">—</div>
+        <div class="quest-reward" id="quest-reward"></div>
+        <div class="quest-actions hidden" id="quest-actions">
+          <button type="button" class="primary-btn compact" id="btn-quest-claim">Забрать</button>
+          <button type="button" class="ad-btn compact" id="btn-quest-x2"><span class="ad-badge">AD</span> ×2</button>
+        </div>
+      </div>
+
+      <div class="hud-hint" id="hint-text">
+        WASD — ходьба · ЛКМ — бур · Пробел — джетпак · E — плавильня
+      </div>
+
+      <div id="event-banner" class="hidden"></div>
+      <div id="super-drill-banner" class="hidden">⚡ Супер-бур: <span id="super-drill-timer">60</span>с</div>
+      <div id="toast" class="hidden"></div>
+      <div id="levelup-splash" class="hidden">
+        <div class="levelup-card">
+          <h2>Уровень <span id="levelup-num">2</span>!</h2>
+          <p id="levelup-tier"></p>
+          <p id="levelup-reward"></p>
+        </div>
+      </div>
+
+      <div class="hud-dock">
+        <div class="hud-bottom">
+          <button type="button" class="action-btn" id="btn-teleport" title="Телепорт на базу">⬆ База</button>
+          <button type="button" class="action-btn action-primary" id="btn-shop" title="Плавильня и апгрейды">🔥 Плавильня</button>
+          <div class="jetpack-meter" id="jetpack-meter" title="Запас джетпака">
+            <div class="jetpack-fill" id="jetpack-fill"></div>
+            <span>Джетпак</span>
+          </div>
+        </div>
+        <div class="ad-row">
+          <button type="button" class="ad-btn" id="btn-super-drill">
+            <span class="ad-badge">AD</span>
+            Супер-бур
+          </button>
+          <button type="button" class="ad-btn" id="btn-instant-sell">
+            <span class="ad-badge">AD</span>
+            Продажа ×2
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="mobile-controls" class="hidden" aria-hidden="true">
+      <div class="stick-zone" id="move-stick">
+        <div class="stick-base"></div>
+        <div class="stick-knob" id="move-knob"></div>
+      </div>
+      <div class="mobile-actions">
+        <button type="button" class="mobile-btn" id="btn-jet">↑</button>
+        <button type="button" class="mobile-btn dig" id="btn-dig">⛏</button>
+      </div>
+    </div>
+
+    <div id="onboard" class="hidden">
+      <div class="onboard-card">
+        <div class="onboard-arrow">⬇</div>
+        <p><strong>Зажми копание</strong> и спускайся в шахту</p>
+        <p class="onboard-sub">Наполни рюкзак → продай у плавильни → прокачай бур</p>
+        <button type="button" class="primary-btn" id="btn-onboard-ok">Понятно</button>
+      </div>
+    </div>
+
+    <div id="daily-overlay" class="hidden">
+      <div class="modal-panel">
+        <h2 id="daily-title">Ежедневный бонус</h2>
+        <p class="daily-amount" id="daily-amount">+40 🪙</p>
+        <p class="daily-sub">Забери награду за возвращение в шахту</p>
+        <div class="daily-actions">
+          <button type="button" class="primary-btn" id="btn-daily-claim">Забрать</button>
+          <button type="button" class="ad-btn" id="btn-daily-x2">
+            <span class="ad-badge">AD</span>
+            Забрать ×2
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shop-overlay" class="hidden">
+      <div class="shop-panel">
+        <header class="shop-header">
+          <h1>Плавильня</h1>
+          <p id="shop-tier-line">Продай руду и прокачай бур</p>
+          <button type="button" class="close-btn" id="btn-close-shop" aria-label="Закрыть">×</button>
+        </header>
+
+        <section class="shop-section">
+          <h2>Инвентарь</h2>
+          <div id="inventory-list" class="inventory-list"></div>
+          <div class="sell-row">
+            <span id="sell-total">Итого: 0 🪙</span>
+            <button type="button" class="primary-btn" id="btn-sell">Продать всё</button>
+          </div>
+        </section>
+
+        <section class="shop-section">
+          <h2>Прокачка</h2>
+          <div id="upgrades-list" class="upgrades-list"></div>
+        </section>
+
+        <section class="shop-section">
+          <h2>Бур и тиры</h2>
+          <div id="tiers-list" class="tiers-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="loader-card">
+        <h1>Dig Deeper 3D</h1>
+        <p>Копай глубже. Продавай. Прокачивай.</p>
+        <div class="loader-bar"><div id="loader-fill"></div></div>
+        <span id="loader-text">Загрузка шахты…</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
