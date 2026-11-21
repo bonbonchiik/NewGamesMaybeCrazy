@@ -38,113 +38,212 @@ export class Level {
   }
 
   _buildSky() {
-    const hemi = new THREE.HemisphereLight(0x9ec9ff, 0xff6a2a, 0.85);
+    const hemi = new THREE.HemisphereLight(0xb8d7ff, 0xff5a22, 1.05);
     this.scene.add(hemi);
     this.hemi = hemi;
 
-    const sun = new THREE.DirectionalLight(0xfff2d8, this.highQuality ? 1.05 : 0.85);
-    sun.position.set(28, 80, 18);
+    const sun = new THREE.DirectionalLight(0xfff1dc, this.highQuality ? 1.25 : 0.95);
+    sun.position.set(32, 90, 22);
     sun.castShadow = this.highQuality;
     if (this.highQuality) {
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 220;
-      sun.shadow.camera.left = -60;
-      sun.shadow.camera.right = 60;
-      sun.shadow.camera.top = 60;
-      sun.shadow.camera.bottom = -60;
+      sun.shadow.camera.left = -70;
+      sun.shadow.camera.right = 70;
+      sun.shadow.camera.top = 70;
+      sun.shadow.camera.bottom = -70;
       sun.shadow.bias = -0.00025;
-      sun.shadow.normalBias = 0.03;
+      sun.shadow.normalBias = 0.035;
     }
     this.scene.add(sun);
     this.sun = sun;
 
-    const fill = new THREE.PointLight(0xff5a1f, 0.55, 120, 2);
+    const fill = new THREE.PointLight(0xff5a1f, 0.85, 140, 1.8);
     fill.position.set(0, 8, 0);
     this.scene.add(fill);
     this.fill = fill;
 
+    const rim = new THREE.DirectionalLight(0x3db8ff, 0.28);
+    rim.position.set(-40, 20, -30);
+    this.scene.add(rim);
+    this.rimLight = rim;
+
     this.scene.background = new THREE.Color(this.theme.sky);
-    this.scene.fog = new THREE.Fog(this.theme.fog, 45, this.highQuality ? 145 : 110);
+    this.scene.fog = new THREE.Fog(this.theme.fog, 28, this.highQuality ? 120 : 95);
   }
 
   _buildLava() {
-    const segs = this.highQuality ? 48 : 24;
-    const geo = new THREE.CylinderGeometry(55, 58, 4, segs, 1, false);
+    const segs = this.highQuality ? 56 : 28;
+    const geo = new THREE.CylinderGeometry(58, 62, 5.5, segs, 1, false);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xff3b10,
-      emissive: 0xff5a18,
-      emissiveIntensity: 1.35,
-      roughness: 0.55,
-      metalness: 0.05,
+      color: 0xff2f08,
+      emissive: 0xff5514,
+      emissiveIntensity: 1.55,
+      roughness: 0.42,
+      metalness: 0.08,
     });
     this.lava = new THREE.Mesh(geo, mat);
-    this.lava.position.y = this.lavaHeight - 2;
+    this.lava.position.y = this.lavaHeight - 2.4;
     this.lava.receiveShadow = true;
     this.group.add(this.lava);
 
-    const glow = new THREE.PointLight(0xff4d18, 2.2, 70, 2);
+    const crust = new THREE.Mesh(
+      new THREE.CylinderGeometry(56, 59, 1.2, segs, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0x4a1808,
+        emissive: 0xff3b10,
+        emissiveIntensity: 0.55,
+        roughness: 0.9,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      }),
+    );
+    crust.position.y = 2.1;
+    this.lava.add(crust);
+
+    const glow = new THREE.PointLight(0xff4d18, 3.1, 85, 1.7);
+    glow.position.y = 3;
     this.lava.add(glow);
     this.lavaGlow = glow;
 
-    const rimGeo = new THREE.RingGeometry(52, 56, segs);
+    const hotSpot = new THREE.PointLight(0xffe27a, 1.4, 36, 2);
+    hotSpot.position.set(8, 4, -6);
+    this.lava.add(hotSpot);
+    this.lavaHot = hotSpot;
+
+    const rimGeo = new THREE.RingGeometry(50, 58, segs);
     const rimMat = new THREE.MeshBasicMaterial({
-      color: 0xff9a3c,
+      color: 0xffb347,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.42,
       side: THREE.DoubleSide,
+      depthWrite: false,
     });
     this.lavaRim = new THREE.Mesh(rimGeo, rimMat);
     this.lavaRim.rotation.x = -Math.PI / 2;
+    this.lavaRim.position.y = 2.8;
     this.lava.add(this.lavaRim);
 
-    // Secondary heat haze ring
     const haze = new THREE.Mesh(
-      new THREE.RingGeometry(48, 61, segs),
+      new THREE.RingGeometry(46, 66, segs),
       new THREE.MeshBasicMaterial({
         color: 0xff6b4a,
         transparent: true,
-        opacity: 0.12,
+        opacity: 0.16,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     haze.rotation.x = -Math.PI / 2;
-    haze.position.y = 0.6;
+    haze.position.y = 3.4;
     this.lava.add(haze);
+    this.lavaHaze = haze;
+
+    // Bright unlit surface so lava reads as molten even under flat lighting
+    const surface = new THREE.Mesh(
+      new THREE.CircleGeometry(54, segs),
+      new THREE.MeshBasicMaterial({
+        color: 0xff6a1a,
+        transparent: true,
+        opacity: 0.88,
+      }),
+    );
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = 2.75;
+    this.lava.add(surface);
+
+    this.lavaBlobs = [];
+    const blobCount = this.highQuality ? 18 : 8;
+    for (let i = 0; i < blobCount; i += 1) {
+      const blob = new THREE.Mesh(
+        new THREE.SphereGeometry(0.7 + Math.random() * 1.4, 8, 8),
+        new THREE.MeshBasicMaterial({
+          color: i % 2 ? 0xffe27a : 0xff9a3c,
+          transparent: true,
+          opacity: 0.55,
+        }),
+      );
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 6 + Math.random() * 38;
+      blob.position.set(Math.cos(ang) * rad, 2.9 + Math.random() * 0.6, Math.sin(ang) * rad);
+      blob.scale.y = 0.35;
+      this.lava.add(blob);
+      this.lavaBlobs.push({
+        mesh: blob,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.2 + Math.random() * 1.8,
+        baseY: blob.position.y,
+      });
+    }
   }
 
   _buildDecor() {
-    // Central tower spines
+    // Slim translucent guide spines instead of solid black bars
     for (let i = 0; i < 4; i += 1) {
       const a = (i / 4) * Math.PI * 2;
       const pillar = new THREE.Mesh(
-        this._shared.box,
+        new THREE.CylinderGeometry(0.35, 0.55, TOWER_HEIGHT + 14, 8),
         new THREE.MeshStandardMaterial({
-          color: 0x1c2a3a,
-          roughness: 0.85,
-          metalness: 0.05,
+          color: 0x1e3348,
+          emissive: 0x3db8ff,
+          emissiveIntensity: 0.12,
+          roughness: 0.35,
+          metalness: 0.45,
+          transparent: true,
+          opacity: 0.42,
         }),
       );
-      pillar.scale.set(1.2, TOWER_HEIGHT + 10, 1.2);
-      pillar.position.set(Math.cos(a) * 16, TOWER_HEIGHT * 0.5, Math.sin(a) * 16);
-      pillar.castShadow = this.highQuality;
-      pillar.receiveShadow = true;
+      pillar.position.set(Math.cos(a) * 18, TOWER_HEIGHT * 0.48, Math.sin(a) * 18);
       this.group.add(pillar);
+
+      if (this.highQuality) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(1.1, 0.08, 8, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0x7af0ff,
+            transparent: true,
+            opacity: 0.35,
+          }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(Math.cos(a) * 18, 6 + i * 18, Math.sin(a) * 18);
+        this.group.add(ring);
+      }
+    }
+
+    // Distant horizon silhouettes for depth
+    if (this.highQuality) {
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const ridge = new THREE.Mesh(
+          this._shared.box,
+          new THREE.MeshStandardMaterial({
+            color: 0x0c1520,
+            roughness: 1,
+            metalness: 0,
+          }),
+        );
+        const h = 8 + (i % 3) * 5;
+        ridge.scale.set(10 + (i % 2) * 6, h, 4);
+        ridge.position.set(Math.cos(a) * 70, h * 0.35 - 4, Math.sin(a) * 70);
+        this.group.add(ridge);
+      }
     }
 
     // Floating ash / ember particles around the tower
-    const emberCount = this.highQuality ? 40 : 16;
-    const emberGeo = new THREE.SphereGeometry(0.08, 6, 6);
+    const emberCount = this.highQuality ? 56 : 20;
+    const emberGeo = new THREE.SphereGeometry(0.07, 6, 6);
     for (let i = 0; i < emberCount; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xffe27a : 0xff6b4a,
+        color: i % 3 === 0 ? 0xffe27a : i % 3 === 1 ? 0xff6b4a : 0xff9a3c,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.75,
+        depthWrite: false,
       });
       const mesh = new THREE.Mesh(emberGeo, mat);
       const angle = Math.random() * Math.PI * 2;
-      const radius = 6 + Math.random() * 18;
+      const radius = 5 + Math.random() * 22;
       mesh.position.set(
         Math.cos(angle) * radius,
         Math.random() * TOWER_HEIGHT,
@@ -154,7 +253,7 @@ export class Level {
       this.embers.push({
         mesh,
         mat,
-        speed: 0.4 + Math.random() * 1.2,
+        speed: 0.45 + Math.random() * 1.35,
         sway: 0.5 + Math.random(),
         phase: Math.random() * Math.PI * 2,
         baseX: mesh.position.x,
@@ -229,7 +328,7 @@ export class Level {
   }
 
   _buildTower() {
-    this._makePlatform({ type: 'normal', x: 0, y: 0.3, z: 0, w: 8, d: 8, h: 0.7 });
+    this._makePlatform({ type: 'normal', x: 0, y: 0.3, z: 0, w: 11, d: 11, h: 0.75 });
 
     let y = 2.4;
     let angle = 0;
@@ -333,10 +432,28 @@ export class Level {
     this.elapsed += dt;
     const speed = this.lavaSpeed + this.elapsed * this.lavaAccel;
     this.lavaHeight += speed * dt;
-    this.lava.position.y = this.lavaHeight - 2;
+    this.lava.position.y = this.lavaHeight - 2.4;
     this.fill.position.y = Math.max(6, this.lavaHeight + 10);
-    this.lavaGlow.intensity = 2 + Math.sin(time * 4) * 0.35;
-    this.lava.rotation.y += dt * 0.08;
+    const pulse = 0.5 + Math.sin(time * 3.6) * 0.5;
+    this.lavaGlow.intensity = 2.6 + pulse * 0.9;
+    if (this.lavaHot) this.lavaHot.intensity = 1.1 + pulse * 0.6;
+    if (this.lava.material?.emissiveIntensity != null) {
+      this.lava.material.emissiveIntensity = 1.35 + pulse * 0.35;
+    }
+    if (this.lavaRim) this.lavaRim.scale.setScalar(1 + pulse * 0.015);
+    if (this.lavaHaze) {
+      this.lavaHaze.material.opacity = 0.12 + pulse * 0.08;
+      this.lavaHaze.rotation.z += dt * 0.12;
+    }
+    if (this.lavaBlobs) {
+      for (const b of this.lavaBlobs) {
+        const s = 0.85 + Math.sin(time * b.speed + b.phase) * 0.25;
+        b.mesh.scale.set(s, 0.28 + s * 0.2, s);
+        b.mesh.position.y = b.baseY + Math.sin(time * b.speed * 0.7 + b.phase) * 0.25;
+        b.mesh.material.opacity = 0.4 + Math.sin(time * b.speed + b.phase) * 0.2;
+      }
+    }
+    this.lava.rotation.y += dt * 0.1;
 
     for (const e of this.embers) {
       e.mesh.position.y += e.speed * dt;
@@ -497,6 +614,7 @@ export class Level {
     if (this.hemi) this.scene.remove(this.hemi);
     if (this.sun) this.scene.remove(this.sun);
     if (this.fill) this.scene.remove(this.fill);
+    if (this.rimLight) this.scene.remove(this.rimLight);
     this.platforms.length = 0;
     this.spawnAnims.length = 0;
     this.pickups.length = 0;

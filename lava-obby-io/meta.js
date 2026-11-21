@@ -69,8 +69,8 @@ export const THEMES = [
     name: 'Классика',
     price: 0,
     tier: 1,
-    fog: 0x152538,
-    sky: 0x152538,
+    fog: 0x1a3048,
+    sky: 0x12263a,
     platform: {
       normal: 0x4aa3ff,
       moving: 0x2ee6a6,

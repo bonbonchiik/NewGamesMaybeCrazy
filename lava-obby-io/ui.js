@@ -732,8 +732,8 @@ export class UIController {
     }
     this.els.onboard.classList.remove('hidden');
     this.els.onboardText.textContent = isMobile
-      ? 'Стик — бег, ПРЫГ — прыжок. Беги вверх!'
-      : 'WASD — бег, пробел — прыжок. Беги вверх!';
+      ? 'Стик + ПРЫГ — беги вверх!'
+      : 'WASD + пробел — беги вверх!';
   }
 
   completeOnboarding() {

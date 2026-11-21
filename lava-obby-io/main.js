@@ -182,11 +182,11 @@ class Game {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 220);
-    this.camera.position.set(0, 4, 10);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 240);
+    this.camera.position.set(0, 5, 12);
 
     this.level = null;
     this.bots = null;
@@ -1016,29 +1016,29 @@ class Game {
     if (this.state === 'menu' || this.state === 'result') {
       const t = this.time;
       this.camera.position.set(
-        Math.sin(t * 0.18) * 18,
-        10 + Math.sin(t * 0.12) * 2,
-        Math.cos(t * 0.18) * 18,
+        Math.sin(t * 0.14) * 16,
+        7.5 + Math.sin(t * 0.1) * 1.4,
+        Math.cos(t * 0.14) * 16,
       );
-      this.camera.lookAt(0, 8 + Math.sin(t * 0.2) * 2, 0);
+      this.camera.lookAt(0, 4.5 + Math.sin(t * 0.18) * 1.2, 0);
       return;
     }
 
     const p = this.player;
     if (!p) return;
 
-    const dist = 8.5;
-    const height = 3.2;
+    const dist = 7.8;
+    const height = 2.85;
     const yaw = this.look.yaw;
     const pitch = this.look.pitch;
     const offset = new THREE.Vector3(
       Math.sin(yaw) * Math.cos(pitch) * dist,
-      height + Math.sin(pitch) * dist * 0.65,
+      height + Math.sin(pitch) * dist * 0.7,
       Math.cos(yaw) * Math.cos(pitch) * dist,
     );
-    const target = p.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0));
+    const target = p.mesh.position.clone().add(new THREE.Vector3(0, 0.95, 0));
     const desired = target.clone().add(offset);
-    this.camera.position.lerp(desired, 1 - Math.exp(-8 * dt));
+    this.camera.position.lerp(desired, 1 - Math.exp(-9 * dt));
 
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
@@ -1076,12 +1076,14 @@ class Game {
 
     if (this.state === 'menu') {
       if (this.level) this.level.update(dt * 0.35, this.time);
-      if (this.bots) this.bots.update(dt * 0.55, this.time);
+      if (this.bots) this.bots.update(dt * 0.55, this.time, this.camera.position);
       this.particles.update(dt);
       this._updateCamera(dt);
     } else if (this.state === 'playing' || this.state === 'downed' || this.state === 'result') {
       if (this.level) this.level.update(dt, this.time);
-      if (this.bots && this.state !== 'result') this.bots.update(dt, this.time);
+      if (this.bots && this.state !== 'result') {
+        this.bots.update(dt, this.time, this.player?.mesh?.position || null);
+      }
       if (this.state === 'playing') {
         this.runSurvive += dt;
         this.ui.bumpQuest('survive', Math.floor(this.runSurvive), true);

@@ -21,20 +21,39 @@ function makeLabel(text) {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 256, 64);
-  ctx.font = 'bold 28px Exo 2, Arial, sans-serif';
+  ctx.font = 'bold 26px Exo 2, Arial, sans-serif';
+  const measured = Math.ceil(ctx.measureText(text).width);
+  const bw = Math.min(236, measured + 36);
+  const bx = (256 - bw) / 2;
+  const by = 14;
+  const bh = 36;
+  const r = 12;
+  ctx.fillStyle = 'rgba(6, 12, 20, 0.72)';
+  ctx.beginPath();
+  ctx.moveTo(bx + r, by);
+  ctx.arcTo(bx + bw, by, bx + bw, by + bh, r);
+  ctx.arcTo(bx + bw, by + bh, bx, by + bh, r);
+  ctx.arcTo(bx, by + bh, bx, by, r);
+  ctx.arcTo(bx, by, bx + bw, by, r);
+  ctx.closePath();
+  ctx.fill();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(0,0,0,0.65)';
-  ctx.strokeText(text, 128, 32);
   ctx.fillStyle = '#f4f7fb';
   ctx.fillText(text, 128, 32);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    opacity: 0.92,
+  });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.4, 0.6, 1);
-  sprite.position.y = 1.55;
+  sprite.scale.set(1.85, 0.46, 1);
+  sprite.position.y = 1.72;
+  sprite.renderOrder = 2;
   return { sprite, tex, mat };
 }
 
@@ -62,11 +81,12 @@ export class BotCrowd {
     const label = makeLabel(nick);
     mesh.add(label.sprite);
 
-    const angle = (index / 20) * Math.PI * 2;
+    const angle = (index / 20) * Math.PI * 2 + index * 0.11;
     const spawn = this.level.getSpawnPoint().clone();
-    spawn.x += Math.cos(angle) * 2.2;
-    spawn.z += Math.sin(angle) * 2.2;
-    spawn.y += Math.random() * 0.4;
+    const ring = 3.2 + (index % 4) * 0.7;
+    spawn.x += Math.cos(angle) * ring;
+    spawn.z += Math.sin(angle) * ring;
+    spawn.y += (index % 5) * 0.05;
     mesh.position.copy(spawn);
     mesh.scale.setScalar(0.01);
     this.group.add(mesh);
@@ -119,7 +139,7 @@ export class BotCrowd {
     bot.targetPlatform = best;
   }
 
-  update(dt, time) {
+  update(dt, time, playerPos = null) {
     const gravity = 28;
 
     for (const bot of this.bots) {
@@ -129,6 +149,16 @@ export class BotCrowd {
         const t = Math.min(1, (bot.spawnT - bot.spawnDelay) / 0.28);
         const e = 1 - (1 - t) ** 3;
         bot.mesh.scale.setScalar(THREE.MathUtils.lerp(0.01, 1, e));
+      }
+
+      if (bot.label?.sprite) {
+        bot._labelDist = Infinity;
+        if (playerPos && bot.alive) {
+          const dx = bot.mesh.position.x - playerPos.x;
+          const dy = bot.mesh.position.y - playerPos.y;
+          const dz = bot.mesh.position.z - playerPos.z;
+          bot._labelDist = Math.hypot(dx, dy, dz);
+        }
       }
 
       if (!bot.alive || bot.finished) continue;
@@ -231,6 +261,20 @@ export class BotCrowd {
         bot.mesh.rotation.y = Math.atan2(bot.vel.x, bot.vel.z);
       }
       animateCharacter(bot.mesh, time + bot.id, moving || !bot.onGround, 1);
+    }
+
+    // Only the nearest few labels — avoids nametag soup on the spawn pad
+    const labeled = this.bots
+      .filter((b) => b.alive && b.label?.sprite && b._labelDist < 9)
+      .sort((a, b) => a._labelDist - b._labelDist);
+    const show = new Set(labeled.slice(0, 5));
+    for (const bot of this.bots) {
+      if (!bot.label?.sprite) continue;
+      const on = show.has(bot);
+      bot.label.sprite.visible = on;
+      if (on) {
+        bot.label.mat.opacity = bot._labelDist < 4 ? 0.95 : 0.7;
+      }
     }
   }
 
